@@ -32,6 +32,7 @@ class PackData:
     def __init__(self, pack: str, verdant_root: Path):
         self.pack = pack
         self.verdant_root = verdant_root
+        self.textures_dir = verdant_root / "packs" / pack / "capture" / "textures"
 
         capture_path = verdant_root / "packs" / pack / "capture" / "current.json"
         if not capture_path.exists():
@@ -563,6 +564,11 @@ def make_handler(pack_data: PackData):
                 self.serve_file(BRAND_DIR / rel)
                 return
 
+            if path.startswith("/textures/"):
+                rel = path[len("/textures/"):]
+                self.serve_file(pack_data.textures_dir / rel)
+                return
+
             if path == "/api/meta":
                 self.send_json({
                     "pack": pack_data.pack,
@@ -598,6 +604,15 @@ def make_handler(pack_data: PackData):
                     self.send_error_json(f"Item not found: {item_id}", 404)
                     return
                 self.send_json(detail)
+                return
+
+            if path.startswith("/api/recipe/") and not path.startswith("/api/recipe-tree/"):
+                recipe_id = urllib.parse.unquote(path[len("/api/recipe/"):])
+                recipe = pack_data.recipes.get(recipe_id)
+                if recipe is None:
+                    self.send_error_json(f"Recipe not found: {recipe_id}", 404)
+                    return
+                self.send_json({"id": recipe_id, **recipe})
                 return
 
             if path.startswith("/api/recipe-tree/"):
@@ -705,9 +720,11 @@ def main():
     handler = make_handler(data)
     server = HTTPServer(("127.0.0.1", args.port), handler)
     url = f"http://localhost:{args.port}"
+    tex_count = sum(1 for _ in data.textures_dir.rglob("*.png")) if data.textures_dir.is_dir() else 0
     print(f"\nPack Forge running at {url}")
     print(f"  Pack: {data.meta.get('pack', args.pack)} ({args.pack})")
     print(f"  Items: {len(data.items):,}  Recipes: {len(data.recipes):,}")
+    print(f"  Textures: {tex_count:,}" + (" — run 'make textures' to populate" if not tex_count else ""))
     print(f"  cp-verdant: {verdant_root}")
     print(f"  Press Ctrl+C to stop.\n")
     try:
