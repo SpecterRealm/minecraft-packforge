@@ -52,6 +52,8 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .pager-info { flex: 1; font: 400 10px var(--font-sans); color: var(--ink-subtle); text-align: center; }
 .pager-size { font: 400 10px var(--font-sans); border: 1px solid var(--line-control); border-radius: 3px;
   background: var(--surface-100); color: var(--ink); padding: 2px 4px; cursor: pointer; }
+.filter-cat { width: 100%; margin-top: 4px; font: 400 11px var(--font-sans); border: 1px solid var(--line-control);
+  border-radius: 4px; background: var(--surface-100); color: var(--ink); padding: 4px 6px; cursor: pointer; }
 .active-filter-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px 2px 8px;
   border-radius: 4px; background: var(--primary-soft); border: 1px solid var(--primary);
   font: 500 11px var(--font-sans); color: var(--primary); }
@@ -470,6 +472,46 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
             <option value="t5">T5 Unified</option>
           </select>
         </div>
+        <select class="filter-cat" id="filter-cat" onchange="_pagerOffset=0;runSearch()">
+          <option value="">All categories</option>
+          <optgroup label="Equipment">
+            <option value="tag:c:tools">Tools (all)</option>
+            <option value="tag:c:armors">Armor (all)</option>
+            <option value="tag:minecraft:pickaxes">Pickaxes</option>
+            <option value="tag:minecraft:axes">Axes</option>
+            <option value="tag:minecraft:shovels">Shovels</option>
+            <option value="tag:minecraft:hoes">Hoes</option>
+            <option value="tag:c:tools/bow">Bows</option>
+            <option value="q:sword">Swords</option>
+            <option value="q:shield">Shields</option>
+          </optgroup>
+          <optgroup label="Materials">
+            <option value="tag:c:ores">Ores</option>
+            <option value="tag:c:ingots">Ingots</option>
+            <option value="tag:c:gems">Gems</option>
+            <option value="tag:c:raw_materials">Raw Materials</option>
+          </optgroup>
+          <optgroup label="Food &amp; Nature">
+            <option value="tag:c:foods">Food</option>
+            <option value="tag:c:crops">Crops</option>
+            <option value="tag:c:seeds">Seeds</option>
+            <option value="tag:minecraft:logs">Logs</option>
+            <option value="tag:minecraft:planks">Planks</option>
+            <option value="tag:minecraft:leaves">Leaves</option>
+            <option value="tag:minecraft:saplings">Saplings</option>
+          </optgroup>
+          <optgroup label="Building">
+            <option value="tag:minecraft:stairs">Stairs</option>
+            <option value="tag:minecraft:slabs">Slabs</option>
+            <option value="tag:minecraft:wool">Wool</option>
+            <option value="tag:minecraft:stone_bricks">Stone Bricks</option>
+          </optgroup>
+          <optgroup label="Other">
+            <option value="q:machine">Machines</option>
+            <option value="q:bucket">Buckets</option>
+            <option value="q:dust">Dusts</option>
+          </optgroup>
+        </select>
       </div>
       <div id="sidebar-active-filter" style="display:none;padding:4px 12px 0"></div>
       <div class="sidebar-pager" id="sidebar-pager">
@@ -480,6 +522,7 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
           <option value="20">20</option>
           <option value="50" selected>50</option>
           <option value="100">100</option>
+          <option value="150">150</option>
         </select>
       </div>
       <div class="sidebar-list" id="sidebar-list"></div>
@@ -741,7 +784,7 @@ function handleHash() {
 // ── Sidebar search ─────────────────────────────────────────────────────────────
 
 let _searchTimer=null;
-function schedSearch(){ _pagerOffset=0; _activeLayerFilter=null; _showActiveFilter(null); clearTimeout(_searchTimer); _searchTimer=setTimeout(runSearch,160); }
+function schedSearch(){ _pagerOffset=0; _activeLayerFilter=null; _showActiveFilter(null); clearTimeout(_searchTimer); _searchTimer=setTimeout(runSearch,200); }
 
 let _pagerOffset = 0;
 let _pagerTotal = 0;
@@ -772,9 +815,20 @@ async function runSearch() {
   const q=document.getElementById('q').value.trim();
   const mod=document.getElementById('filter-mod').value;
   const tier=document.getElementById('filter-tier').value;
+  const catVal=document.getElementById('filter-cat')?.value||'';
   const sz=_pagerSize();
   const p=new URLSearchParams({limit:sz, offset:_pagerOffset});
-  if(q) p.set('q',q); if(mod) p.set('mod',mod); if(tier) p.set('tier',tier);
+  if(catVal.startsWith('tag:')) {
+    p.set('tag', catVal.slice(4));
+    if(q) p.set('q',q); // text search within tag
+  } else if(catVal.startsWith('q:')) {
+    // category q-search; combine with user text if both set
+    const catQ=catVal.slice(2);
+    p.set('q', q ? catQ+' '+q : catQ);
+  } else {
+    if(q) p.set('q',q);
+  }
+  if(mod) p.set('mod',mod); if(tier) p.set('tier',tier);
   if(_activeLayerFilter!=null) p.set('layer',_activeLayerFilter);
   try {
     const data=await api('/api/items?'+p);

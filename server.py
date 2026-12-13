@@ -222,13 +222,14 @@ class PackData:
             total = len(candidates)
             return [self._item_summary(i) for i in candidates[offset:offset+limit]], total
 
+        q_terms = q_lower.split() if q_lower else []
         all_ids = []
         for item_id, item_mod, item_name, tok in self._search_tokens:
             if mod_lower and item_mod.lower() != mod_lower:
                 continue
             if tier_lower and self.item_to_tier.get(item_id, "").lower() != tier_lower:
                 continue
-            if q_lower and q_lower not in tok:
+            if q_terms and not all(t in tok for t in q_terms):
                 continue
             all_ids.append(item_id)
         total = len(all_ids)
