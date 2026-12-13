@@ -1,0 +1,1702 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pack Forge</title>
+<link rel="stylesheet" href="/brand/tokens/tokens.css">
+<link rel="stylesheet" href="/brand/tokens/bundle.css">
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--surface-000); font-family: var(--font-sans); font-size: 14px; color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+/* ── Shell ── */
+.app { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+.topbar { flex: none; height: 44px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  background: var(--surface-100); border-bottom: 1px solid var(--line); }
+.topbar-brand { font: 600 14px var(--font-sans); display: flex; align-items: center; gap: 8px; }
+.topbar-badge { font: 500 10px/14px var(--font-mono); letter-spacing: .08em; color: var(--secondary);
+  background: var(--secondary-soft); padding: 1px 5px; border-radius: 3px; }
+.topbar-nav { display: flex; gap: 2px; }
+.topbar-nav a { color: var(--ink-muted); text-decoration: none; font: 600 12px/16px var(--font-sans);
+  padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+.topbar-nav a:hover { color: var(--ink); background: var(--surface-200); }
+.topbar-nav a.active { color: var(--ink); background: var(--surface-300); }
+.topbar-meta { margin-left: auto; font-size: 11px; color: var(--ink-subtle); }
+
+/* ── Body ── */
+.body-wrap { flex: 1; overflow: hidden; display: flex; }
+
+/* ── Sidebar ── */
+.sidebar { flex: none; width: 280px; display: flex; flex-direction: column;
+  border-right: 1px solid var(--line); background: var(--surface-100); overflow: hidden; }
+.sidebar.hidden { display: none; }
+
+.sidebar-filters { flex: none; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+  border-bottom: 1px solid var(--line); }
+.sidebar-search { height: 34px; padding: 0 10px; border: 1px solid var(--line-control); border-radius: 4px;
+  background: var(--surface-000); color: var(--ink); font: 400 13px var(--font-sans); width: 100%; }
+.sidebar-search:focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.sidebar-search::placeholder { color: var(--ink-subtle); }
+.sidebar-filter-row { display: flex; gap: 6px; }
+.sidebar-filter-row select { flex: 1; min-width: 0; height: 30px; padding: 0 6px; border: 1px solid var(--line-control);
+  border-radius: 4px; background: var(--surface-100); color: var(--ink); font: 400 12px var(--font-sans); }
+.sidebar-count { font: 400 11px var(--font-sans); color: var(--ink-subtle); padding: 4px 12px 2px; flex: none; }
+.sidebar-pager { display: flex; align-items: center; gap: 4px; padding: 4px 8px 2px; flex: none; }
+.pager-btn { width: 24px; height: 24px; border: 1px solid var(--line-control); border-radius: 3px;
+  background: var(--surface-100); color: var(--ink); cursor: pointer; font-size: 14px;
+  display: flex; align-items: center; justify-content: center; }
+.pager-btn:hover:not(:disabled) { background: var(--surface-200); }
+.pager-btn:disabled { opacity: .35; cursor: default; }
+.pager-info { flex: 1; font: 400 10px var(--font-sans); color: var(--ink-subtle); text-align: center; }
+.pager-size { font: 400 10px var(--font-sans); border: 1px solid var(--line-control); border-radius: 3px;
+  background: var(--surface-100); color: var(--ink); padding: 2px 4px; cursor: pointer; }
+.filter-cat { width: 100%; margin-top: 4px; font: 400 11px var(--font-sans); border: 1px solid var(--line-control);
+  border-radius: 4px; background: var(--surface-100); color: var(--ink); padding: 4px 6px; cursor: pointer; }
+.active-filter-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px 2px 8px;
+  border-radius: 4px; background: var(--primary-soft); border: 1px solid var(--primary);
+  font: 500 11px var(--font-sans); color: var(--primary); }
+.active-filter-chip button { background: none; border: none; padding: 0; cursor: pointer;
+  color: var(--primary); font-size: 14px; line-height: 1; display: flex; align-items: center; }
+.active-filter-chip button:hover { opacity: .7; }
+
+.sidebar-list { flex: 1; overflow-y: auto; padding: 4px 0; }
+.sidebar-item { display: flex; align-items: center; gap: 8px; padding: 7px 12px; cursor: pointer; }
+.sidebar-item:hover { background: var(--surface-200); }
+.sidebar-item.active { background: var(--primary-soft); }
+.item-avatar { flex: none; width: 28px; height: 28px; border-radius: 5px; display: flex; align-items: center;
+  justify-content: center; font: 700 13px var(--font-sans); text-transform: uppercase; }
+.item-info { flex: 1; min-width: 0; }
+.item-info-name { font: 600 12px/16px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item-info-id { font: 400 10px/14px var(--font-mono); color: var(--ink-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sidebar-empty { padding: 32px 16px; text-align: center; color: var(--ink-subtle); font-size: 12px; }
+.sidebar-empty strong { display: block; color: var(--ink-muted); font-size: 13px; margin-bottom: 4px; }
+
+/* ── Detail panel ── */
+.detail-wrap { flex: 1; overflow: hidden; display: flex; flex-direction: column; background: var(--surface-000); }
+.detail-wrap.hidden { display: none; }
+
+.detail-empty { flex: 1; display: flex; align-items: center; justify-content: center;
+  color: var(--ink-subtle); font-size: 13px; text-align: center; }
+.detail-empty p { max-width: 240px; line-height: 1.6; }
+.detail-empty strong { display: block; font-size: 15px; color: var(--ink-muted); margin-bottom: 8px; }
+
+.detail-item { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+
+.item-header { flex: none; padding: 0 0 0; background: var(--surface-100);
+  border-bottom: 1px solid var(--line); border-top: 4px solid var(--surface-300); }
+.item-header[data-tier="t0"] { border-top-color: var(--tier-0); }
+.item-header[data-tier="t1"] { border-top-color: var(--tier-1); }
+.item-header[data-tier="t2"] { border-top-color: var(--tier-2); }
+.item-header[data-tier="t3"] { border-top-color: var(--tier-3); }
+.item-header[data-tier="t4"] { border-top-color: var(--tier-4); }
+.item-header[data-tier="t5"] { border-top-color: var(--tier-5); }
+.item-header-inner { padding: 14px 20px 0; }
+.item-header-top { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 10px; }
+.item-avatar-lg { flex: none; width: 60px; height: 60px; border-radius: 10px; display: flex; align-items: center;
+  justify-content: center; font: 700 26px var(--font-sans); text-transform: uppercase;
+  box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.item-header-text { flex: 1; min-width: 0; }
+.item-header-name { font: 600 20px/26px var(--font-sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item-back-btn { height: 22px; padding: 0 8px; border: 1px solid var(--line-control); border-radius: 3px;
+  background: var(--surface-200); color: var(--ink-muted); font: 500 11px var(--font-sans); cursor: pointer; }
+.item-back-btn:hover { background: var(--surface-300); color: var(--ink); }
+.item-id-row { display: flex; align-items: center; gap: 6px; margin-top: 2px; width: fit-content; max-width: 100%; }
+.item-header-id { font: 400 12px/18px var(--font-mono); color: var(--ink-muted); min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.copy-btn { flex: none; height: 20px; padding: 0 6px; border: 1px solid var(--line-control);
+  border-radius: 3px; background: var(--surface-200); color: var(--ink-muted); font: 500 10px var(--font-mono);
+  cursor: pointer; white-space: nowrap; }
+.copy-btn:hover { background: var(--surface-300); color: var(--ink); }
+.copy-btn.copied { background: var(--pass-soft); color: var(--pass); border-color: var(--pass); }
+.item-header-badges { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+
+/* Stat cards in Info pane */
+.stat-row { display: flex; gap: 10px; margin: 16px 0 20px; flex-wrap: wrap; }
+.stat-card { flex: 1; min-width: 110px; padding: 12px 14px; border-radius: 8px; text-align: left;
+  background: var(--surface-100); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px;
+  cursor: pointer; font: inherit; }
+.stat-card:hover { border-color: var(--line-control); background: var(--surface-200); }
+.stat-card:not([onclick]) { cursor: default; }
+.stat-card:not([onclick]):hover { background: var(--surface-100); border-color: var(--line); }
+.stat-label { font: 600 10px/14px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-muted); }
+.stat-value { font: 700 28px/32px var(--font-sans); }
+.stat-card.stat-made .stat-value { color: var(--primary); }
+.stat-card.stat-made:hover .stat-label { color: var(--primary); }
+.stat-card.stat-used .stat-value { color: var(--secondary); }
+.stat-card.stat-used:hover .stat-label { color: var(--secondary); }
+.stat-card.stat-tags .stat-value { color: var(--info); }
+.item-tabs { display: flex; gap: 2px; }
+.item-tab { height: 36px; padding: 0 14px; border: none; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  background: none; color: var(--ink-muted); font: 600 13px/16px var(--font-sans); cursor: pointer; }
+.item-tab:hover { color: var(--ink); }
+.item-tab.active { color: var(--ink); border-bottom-color: var(--primary); }
+
+.item-pane-wrap { flex: 1; overflow: hidden; position: relative; }
+.item-pane { position: absolute; inset: 0; overflow-y: auto; padding: 20px; display: none; }
+.item-pane.active { display: block; }
+
+/* ── Shared badges ── */
+.tier-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 6px;
+  border-radius: 3px; font: 600 11px/14px var(--font-sans); white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--tier-edge); }
+.tier-t0 { background: var(--tier-0); color: var(--on-tier-0); }
+.tier-t1 { background: var(--tier-1); color: var(--on-tier-1); }
+.tier-t2 { background: var(--tier-2); color: var(--on-tier-2); }
+.tier-t3 { background: var(--tier-3); color: var(--on-tier-3); }
+.tier-t4 { background: var(--tier-4); color: var(--on-tier-4); }
+.tier-t5 { background: var(--tier-5); color: var(--on-tier-5); }
+.tier-t6 { background: var(--tier-6); color: var(--on-tier-6); }
+.layer-badge { background: var(--surface-200); color: var(--ink-muted); font-family: var(--font-mono); }
+.mod-badge { font: 500 11px/14px var(--font-sans); padding: 2px 6px; border-radius: 3px;
+  background: var(--surface-200); color: var(--ink-muted); border: none; cursor: pointer; }
+.mod-badge:hover { background: var(--surface-300); color: var(--ink); }
+
+/* ── Info pane ── */
+.info-dl { display: grid; grid-template-columns: 120px 1fr; gap: 5px 16px; font-size: 13px;
+  line-height: 20px; max-width: 540px; margin: 0; }
+.info-dl dt { color: var(--ink-muted); }
+.info-dl dd { margin: 0; }
+.info-section { font: 600 10px/14px var(--font-sans); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--ink-muted); margin: 20px 0 8px; }
+.tag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Info pane clickable row links */
+.info-link-btn { background: none; border: none; padding: 0; color: inherit; font: inherit;
+  cursor: pointer; text-align: left; }
+.info-link-btn:hover { color: var(--primary); text-decoration: underline; }
+.info-link-btn .tier-badge, .info-link-btn .layer-badge { pointer-events: none; }
+
+/* Used In recipe card */
+.used-in-card { display: flex; align-items: center; gap: 14px; padding: 16px 18px;
+  margin-top: 10px; background: var(--surface-100); border: 1px solid var(--line-control);
+  border-radius: 8px; cursor: pointer; }
+.used-in-card:hover { border-color: var(--primary); background: var(--surface-200); }
+.used-in-card-type { font: 500 11px/14px var(--font-mono); padding: 3px 6px; border-radius: 3px;
+  background: var(--surface-200); border: 1px solid var(--line); color: var(--ink-muted);
+  flex: none; white-space: nowrap; }
+.used-in-card-result { flex: 1; min-width: 0; }
+.used-in-card-nav { font: 600 12px var(--font-sans); color: var(--primary); flex: none; }
+
+/* Tags page */
+.tags-page { display: flex; height: 100%; overflow: hidden; }
+.tags-sidebar { width: 300px; flex: none; border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; overflow: hidden; }
+.tags-search-wrap { padding: 12px; border-bottom: 1px solid var(--line); }
+.tags-search { width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--line-control);
+  border-radius: 4px; background: var(--surface-000); color: var(--ink); font: 400 13px var(--font-sans); }
+.tags-list { flex: 1; overflow-y: auto; }
+.tags-list-row { display: flex; align-items: center; padding: 8px 14px; cursor: pointer;
+  border-bottom: 1px solid var(--line); gap: 8px; }
+.tags-list-row:hover, .tags-list-row.active { background: var(--surface-200); }
+.tags-list-row.active { background: var(--primary-soft); }
+.tags-list-row-id { font: 400 12px var(--font-mono); flex: 1; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tags-list-row-count { font: 500 11px var(--font-mono); color: var(--ink-muted); flex: none; }
+.tags-detail { flex: 1; overflow-y: auto; padding: 16px 20px; }
+.tags-detail-empty { color: var(--ink-subtle); font-size: 13px; padding: 20px 0; }
+.tags-detail-header { margin-bottom: 14px; }
+.tags-detail-title { font: 600 15px var(--font-mono); word-break: break-all; }
+.tags-detail-sub { font: 400 12px var(--font-sans); color: var(--ink-muted); margin-top: 4px; }
+
+/* Split tag pill: left = filter, right = go to Tags page */
+.tag-pill { display: inline-flex; align-items: stretch; border-radius: 5px;
+  border: 1px solid var(--line-control); background: var(--surface-100); overflow: hidden; }
+.tag-pill-filter { display: flex; align-items: center; gap: 7px; padding: 6px 10px;
+  font: 400 12px/16px var(--font-mono); background: none; border: none; cursor: pointer;
+  color: var(--ink); text-align: left; }
+.tag-pill-filter:hover { background: var(--surface-200); }
+.tag-pill-count { font-size: 10px; padding: 1px 5px; border-radius: 3px;
+  background: var(--surface-300); color: var(--ink-muted); flex: none; }
+.tag-pill-goto { display: flex; align-items: center; padding: 0 10px;
+  border: none; border-left: 1px solid var(--line-control); background: none;
+  color: var(--primary); font-size: 14px; cursor: pointer; flex: none; }
+.tag-pill-goto:hover { background: var(--primary-soft); }
+
+.tag-chip { font: 400 11px/14px var(--font-mono); padding: 2px 6px; border-radius: 3px;
+  background: var(--surface-200); color: var(--ink-muted); cursor: pointer; border: none; }
+.tag-chip:hover { background: var(--surface-300); color: var(--ink); }
+.tag-chip-count { margin-left: 4px; opacity: .6; font-size: 10px; }
+
+/* ── Used In pane ── */
+.used-in-list { display: flex; flex-direction: column; gap: 5px; }
+.used-in-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  background: var(--surface-100); border: 1px solid var(--line); border-radius: 5px; cursor: pointer; }
+.used-in-row:hover { border-color: var(--primary); background: var(--surface-200); }
+.used-in-name { font: 600 13px/18px var(--font-sans); flex: 1; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.used-in-id { font: 400 11px/14px var(--font-mono); color: var(--ink-muted); display: block; }
+.used-in-type { font: 500 11px/14px var(--font-mono); color: var(--ink-subtle); flex: none; }
+.pane-hint { font-size: 12px; color: var(--ink-subtle); margin-bottom: 12px; line-height: 1.6; }
+
+/* ── Vertical recipe tree (root at top, ingredients below) ── */
+.tree-scroll { overflow: auto; padding-bottom: 20px; }
+/* Crafting grid */
+.craft-wrap { display: flex; align-items: center; gap: 10px; margin: 0 auto 16px; padding: 12px 14px;
+  background: var(--surface-200); border: 1px solid var(--line); border-radius: 6px; flex-wrap: wrap;
+  width: fit-content; }
+.craft-grid { display: grid; grid-template-columns: repeat(3,54px); gap: 3px; }
+.craft-grid-2x2 { grid-template-columns: repeat(2,54px); }
+.craft-slot { width: 54px; height: 54px; border: 1px solid #3a3a3a; border-radius: 2px;
+  background: #2a2a2f; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 2px; cursor: default; overflow: hidden; }
+.craft-slot:not(.craft-slot-empty) { background: #38383f; border-color: #555; cursor: pointer; }
+.craft-slot:not(.craft-slot-empty):hover { background: #454550; border-color: var(--primary); }
+.craft-slot-empty { opacity: .4; }
+.craft-slot-name { font: 600 10px/12px var(--font-sans); color: #e0e0e0; text-align: center;
+  word-break: break-all; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden; }
+.craft-slot-tag { font: 400 8px/10px var(--font-mono); color: #8a8; text-align: center; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+.craft-arrow { font-size: 20px; color: var(--ink-subtle); padding: 0 4px; flex: none; }
+.craft-result-slot { width: 68px; height: 68px; border: 2px solid var(--primary); border-radius: 3px;
+  background: #38383f; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; padding: 3px; cursor: pointer; }
+.craft-result-slot:hover { background: #454550; }
+.craft-result-name { font: 700 10px/12px var(--font-sans); color: #fff; text-align: center;
+  word-break: break-all; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+  overflow: hidden; }
+.craft-result-count { font: 600 8px/10px var(--font-mono); color: var(--primary); margin-top: 1px; }
+.craft-ing-row { display: flex; flex-wrap: wrap; gap: 3px; max-width: 220px; }
+.craft-type-label { font: 500 10px/13px var(--font-mono); color: var(--ink-subtle); margin-left: auto;
+  align-self: flex-end; white-space: nowrap; }
+.tree-root { display: block; }
+
+/* The card */
+.tn-card { display: inline-flex; flex-direction: column; justify-content: center;
+  width: 200px; min-height: 60px; padding: 8px 10px; background: var(--surface-100);
+  border: 1px solid var(--line-control); border-radius: 6px; cursor: pointer; vertical-align: top; }
+.tn-card:hover { border-color: var(--primary); background: var(--surface-200); }
+.tn-card.tn-root { border-color: var(--primary); background: var(--primary-soft); }
+.tn-card.tn-visited { border-style: dashed; opacity: .7; }
+.tn-name { font: 600 12px/16px var(--font-sans); margin-bottom: 2px; }
+.tn-id { font: 400 10px/14px var(--font-mono); color: var(--ink-muted); }
+.tn-meta { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; align-items: center; }
+.tn-via { font: 500 10px/13px var(--font-mono); color: var(--ink-subtle); background: var(--surface-000);
+  border: 1px solid var(--line); padding: 1px 4px; border-radius: 2px; }
+
+.tn-card[data-tier="t0"] { border-left: 3px solid var(--tier-0); }
+.tn-card[data-tier="t1"] { border-left: 3px solid var(--tier-1); }
+.tn-card[data-tier="t2"] { border-left: 3px solid var(--tier-2); }
+.tn-card[data-tier="t3"] { border-left: 3px solid var(--tier-3); }
+.tn-card[data-tier="t4"] { border-left: 3px solid var(--tier-4); }
+.tn-card[data-tier="t5"] { border-left: 3px solid var(--tier-5); }
+
+/* Centered top-down org chart */
+.tn-node { display: flex; flex-direction: column; align-items: center; }
+.tn-down-line { width: 2px; height: 20px; background: var(--line); flex: none; }
+.tn-children-row { display: flex; flex-direction: row; align-items: flex-start; }
+.tn-child-slot {
+  display: flex; flex-direction: column; align-items: center;
+  position: relative; padding: 20px 10px 0;
+}
+/* Horizontal bar between siblings */
+.tn-child-slot::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--line);
+}
+.tn-child-slot:first-child::before { left: 50%; }
+.tn-child-slot:last-child::before { right: 50%; }
+/* Vertical drop from bar to card */
+.tn-child-slot::after {
+  content: ''; position: absolute; top: 0; left: 50%;
+  width: 2px; height: 20px; background: var(--line); transform: translateX(-50%);
+}
+
+/* Recipe nav (prev/next instead of pills) */
+.recipe-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: nowrap; }
+.recipe-nav { display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+  padding: 8px 12px; background: var(--surface-100); border: 1px solid var(--line);
+  border-radius: 6px; width: fit-content; }
+.recipe-nav-btn { width: 28px; height: 28px; border: 1px solid var(--line-control);
+  border-radius: 4px; background: var(--surface-200); color: var(--ink); font-size: 14px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.recipe-nav-btn:hover { background: var(--surface-300); }
+.recipe-nav-btn:disabled { opacity: .35; cursor: default; }
+.recipe-nav-label { font: 500 12px/16px var(--font-mono); color: var(--ink-muted); width: 180px; min-width: 180px; }
+.recipe-toolbar-sep { width: 1px; height: 18px; background: var(--line-control); margin: 0 2px; }
+.depth-row { display: flex; align-items: center; gap: 8px; margin-bottom: 14px;
+  font-size: 12px; color: var(--ink-muted); }
+.depth-row select { height: 28px; padding: 0 6px; border: 1px solid var(--line-control); border-radius: 4px;
+  background: var(--surface-100); color: var(--ink); font: 400 12px var(--font-sans); }
+
+/* ── Full-width views ── */
+.full-view { flex: 1; overflow: hidden; display: none; flex-direction: column; }
+.full-view.active { display: flex; }
+
+.board-toolbar { flex: none; padding: 10px 16px; border-bottom: 1px solid var(--line);
+  background: var(--surface-100); display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--ink-muted); }
+.board-scroll { flex: 1; overflow: auto; padding: 16px 20px; }
+.board-provisional { padding: 8px 12px; border-radius: 4px; background: var(--warn-soft);
+  color: var(--warn); font-size: 12px; margin-bottom: 12px; }
+.board-columns { display: flex; gap: 12px; min-height: 100%; align-items: flex-start; }
+.board-col { width: 200px; flex: none; display: flex; flex-direction: column; gap: 6px; }
+.board-col-head { padding: 8px 10px; border-radius: 4px; font: 600 13px/18px var(--font-sans); }
+.board-col-items { display: flex; flex-direction: column; gap: 4px; min-height: 60px; padding: 4px;
+  border: 1px dashed var(--line); border-radius: 4px; }
+.board-col-items.drag-over { background: var(--primary-soft); border-color: var(--primary); }
+.board-card { padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--surface-100); cursor: grab; }
+.board-card:hover { border-color: var(--line-control); background: var(--surface-200); }
+.board-card-name { font-weight: 600; font-size: 12px; line-height: 16px; }
+.board-card-meta { font-size: 11px; color: var(--ink-subtle); margin-top: 1px; }
+
+.check-toolbar { flex: none; padding: 10px 20px; border-bottom: 1px solid var(--line);
+  background: var(--surface-100); display: flex; gap: 20px; align-items: center; }
+.check-scroll { flex: 1; overflow: auto; padding: 20px; }
+.check-sh { font: 600 10px/14px var(--font-sans); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--ink-muted); margin: 0 0 10px; }
+.check-table { width: 100%; border-collapse: separate; border-spacing: 0; background: var(--surface-100);
+  border: 1px solid var(--line); border-radius: 6px; overflow: hidden; font-size: 13px; line-height: 18px; margin-bottom: 24px; }
+.check-table th { background: var(--surface-200); text-align: left; height: 32px; padding: 0 12px;
+  font: 600 10px/14px var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-muted);
+  border-bottom: 1px solid var(--line-strong); }
+.check-table td { height: 36px; padding: 0 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.check-table tr:last-child td { border-bottom: none; }
+.check-table tr.fail-row td { background: color-mix(in srgb, var(--fail-soft) 55%, var(--surface-100)); }
+.check-table tbody tr:hover td { background: var(--surface-200); cursor: pointer; }
+
+.loading { padding: 32px; color: var(--ink-subtle); font-size: 13px; }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+
+/* ── JEI-style icon browser grid ── */
+.sidebar { flex: none; width: 240px; display: flex; flex-direction: column;
+  border-right: 1px solid var(--line); background: var(--surface-100); overflow: hidden; }
+.browser-grid { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px;
+  overflow-y: auto; flex: 1; align-content: flex-start; }
+.browser-icon { width: 36px; height: 36px; display: flex; align-items: center;
+  justify-content: center; border: 1px solid transparent; border-radius: 3px;
+  cursor: pointer; position: relative; flex: none; }
+.browser-icon:hover { background: var(--surface-200); border-color: var(--line-control); }
+.browser-icon.active { background: var(--primary-soft); border-color: var(--primary); }
+.browser-icon img { width: 28px; height: 28px; image-rendering: pixelated; object-fit: contain; }
+.browser-icon-letter { font: 700 13px var(--font-sans); text-transform: uppercase; }
+.browser-count { flex: none; padding: 2px 10px 6px; font: 400 10px var(--font-mono);
+  color: var(--ink-subtle); }
+
+/* ── Interactive craft workspace (shown when no item selected) ── */
+.craft-workspace { flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 20px; padding: 32px; }
+.craft-ws-title { font: 700 13px/18px var(--font-sans); letter-spacing: .08em;
+  text-transform: uppercase; color: var(--ink-muted); }
+.craft-ws-hint { font: 400 12px var(--font-sans); color: var(--ink-subtle); text-align: center;
+  max-width: 260px; line-height: 1.6; }
+.icraft-wrap { display: flex; align-items: center; gap: 20px; }
+.icraft-grid { display: grid; grid-template-columns: repeat(3, 56px); gap: 4px; }
+.icraft-slot { width: 56px; height: 56px; border: 2px solid var(--line-control); border-radius: 4px;
+  background: var(--surface-200); display: flex; align-items: center; justify-content: center;
+  cursor: pointer; position: relative; transition: border-color .1s; }
+.icraft-slot:hover, .icraft-slot.drag-over { border-color: var(--primary); background: var(--primary-soft); }
+.icraft-slot.filled { background: #38383f; border-color: #555; }
+.icraft-slot.filled:hover { border-color: var(--primary); }
+.icraft-slot img { width: 40px; height: 40px; image-rendering: pixelated; object-fit: contain; }
+.icraft-slot-x { position: absolute; top: 1px; right: 1px; width: 14px; height: 14px;
+  background: var(--fail-soft); color: var(--fail); border-radius: 2px; font: 700 10px/14px sans-serif;
+  text-align: center; display: none; cursor: pointer; z-index: 1; border: none; padding: 0; }
+.icraft-slot.filled:hover .icraft-slot-x { display: block; }
+.icraft-arrow-lg { font-size: 28px; color: var(--ink-subtle); }
+.icraft-result-wrap { position: relative; width: 72px; height: 72px; }
+.icraft-result { width: 72px; height: 72px; border: 2px dashed var(--line-control); border-radius: 6px;
+  background: var(--surface-100); display: flex; align-items: center; justify-content: center;
+  cursor: default; }
+.icraft-result.has-result { border: 2px solid var(--primary); background: #38383f; cursor: pointer; }
+.icraft-result img { width: 52px; height: 52px; image-rendering: pixelated; object-fit: contain; }
+.icraft-result-count { position: absolute; bottom: 3px; right: 5px;
+  font: 700 11px var(--font-mono); color: var(--primary); pointer-events: none; }
+.icraft-result-name { margin-top: 6px; font: 600 12px var(--font-sans); color: var(--ink-muted); text-align: center; }
+
+/* ── Item detail: single-scroll, no tabs ── */
+.item-content { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+.item-content > * { width: 100%; max-width: 640px; }
+.item-section { font: 600 10px/14px var(--font-sans); letter-spacing: .12em;
+  text-transform: uppercase; color: var(--ink-muted); margin: 20px 0 10px; padding-top: 16px;
+  border-top: 1px solid var(--line); }
+.item-section:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+.item-info-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+.used-in-icon-grid { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.used-in-icon { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line-control); border-radius: 4px; background: var(--surface-100);
+  cursor: pointer; position: relative; }
+.used-in-icon:hover { border-color: var(--primary); background: var(--primary-soft); }
+.used-in-icon img { width: 32px; height: 32px; image-rendering: pixelated; object-fit: contain; }
+
+/* ── Item picker modal ── */
+.picker-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 200;
+  display: flex; align-items: center; justify-content: center; }
+.picker-overlay.hidden { display: none; }
+.picker-modal { width: 380px; max-height: 70vh; background: var(--surface-000);
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+  display: flex; flex-direction: column; box-shadow: 0 8px 32px rgba(0,0,0,.4); }
+.picker-header { padding: 12px 14px; border-bottom: 1px solid var(--line);
+  display: flex; gap: 8px; align-items: center; }
+.picker-search { flex: 1; height: 32px; padding: 0 10px; border: 1px solid var(--line-control);
+  border-radius: 4px; background: var(--surface-100); color: var(--ink);
+  font: 400 13px var(--font-sans); }
+.picker-close { width: 28px; height: 28px; border: 1px solid var(--line-control); border-radius: 4px;
+  background: var(--surface-200); color: var(--ink-muted); font-size: 16px; cursor: pointer; }
+.picker-grid { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-wrap: wrap;
+  gap: 2px; align-content: flex-start; }
+.picker-icon { width: 40px; height: 40px; display: flex; align-items: center;
+  justify-content: center; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
+.picker-icon:hover { background: var(--surface-200); border-color: var(--line-control); }
+.picker-icon img { width: 32px; height: 32px; image-rendering: pixelated; object-fit: contain; }
+.picker-icon-letter { font: 700 12px var(--font-sans); text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="topbar-brand">Pack Forge <span class="topbar-badge">prototype</span></div>
+    <nav class="topbar-nav">
+      <a id="nav-browse" class="active" onclick="goSearch()">Items</a>
+      <a id="nav-tags" onclick="goView('tags')">Tags</a>
+      <a id="nav-tiers" onclick="goView('tiers')">Tier Board</a>
+      <a id="nav-check" onclick="goView('check')">Quest Check</a>
+    </nav>
+    <span class="topbar-meta" id="meta-display"></span>
+  </div>
+
+  <div class="body-wrap" id="body-wrap">
+
+    <div class="sidebar" id="sidebar">
+      <div class="sidebar-filters">
+        <input class="sidebar-search" id="q" type="search" placeholder="Search items…" autocomplete="off" oninput="schedSearch()">
+        <div class="sidebar-filter-row">
+          <select id="filter-mod" onchange="_pagerOffset=0;_activeLayerFilter=null;_showActiveFilter(null);runSearch()"><option value="">All mods</option></select>
+          <select id="filter-tier" onchange="_pagerOffset=0;_activeLayerFilter=null;_showActiveFilter(null);runSearch()">
+            <option value="">All tiers</option>
+            <option value="t0">T0 Survive</option>
+            <option value="t1">T1 Foothold</option>
+            <option value="t2">T2 Path entry</option>
+            <option value="t3">T3 Bridges</option>
+            <option value="t4">T4 Colonial</option>
+            <option value="t5">T5 Unified</option>
+          </select>
+        </div>
+        <select class="filter-cat" id="filter-cat" onchange="_pagerOffset=0;runSearch()">
+          <option value="">All categories</option>
+          <optgroup label="Equipment">
+            <option value="tag:c:tools">Tools (all)</option>
+            <option value="tag:c:armors">Armor (all)</option>
+            <option value="tag:minecraft:pickaxes">Pickaxes</option>
+            <option value="tag:minecraft:axes">Axes</option>
+            <option value="tag:minecraft:shovels">Shovels</option>
+            <option value="tag:minecraft:hoes">Hoes</option>
+            <option value="tag:c:tools/bow">Bows</option>
+            <option value="q:sword">Swords</option>
+            <option value="q:shield">Shields</option>
+          </optgroup>
+          <optgroup label="Materials">
+            <option value="tag:c:ores">Ores</option>
+            <option value="tag:c:ingots">Ingots</option>
+            <option value="tag:c:gems">Gems</option>
+            <option value="tag:c:raw_materials">Raw Materials</option>
+          </optgroup>
+          <optgroup label="Food &amp; Nature">
+            <option value="tag:c:foods">Food</option>
+            <option value="tag:c:crops">Crops</option>
+            <option value="tag:c:seeds">Seeds</option>
+            <option value="tag:minecraft:logs">Logs</option>
+            <option value="tag:minecraft:planks">Planks</option>
+            <option value="tag:minecraft:leaves">Leaves</option>
+            <option value="tag:minecraft:saplings">Saplings</option>
+          </optgroup>
+          <optgroup label="Building">
+            <option value="tag:minecraft:stairs">Stairs</option>
+            <option value="tag:minecraft:slabs">Slabs</option>
+            <option value="tag:minecraft:wool">Wool</option>
+            <option value="tag:minecraft:stone_bricks">Stone Bricks</option>
+          </optgroup>
+          <optgroup label="Other">
+            <option value="q:machine">Machines</option>
+            <option value="q:bucket">Buckets</option>
+            <option value="q:dust">Dusts</option>
+          </optgroup>
+        </select>
+      </div>
+      <div id="sidebar-active-filter" style="display:none;padding:4px 12px 0"></div>
+      <div class="sidebar-pager" id="sidebar-pager">
+        <button class="pager-btn" id="pager-prev" onclick="goPagerPage(-1)" title="Previous page">‹</button>
+        <span class="pager-info" id="pager-info"></span>
+        <button class="pager-btn" id="pager-next" onclick="goPagerPage(1)" title="Next page">›</button>
+        <select class="pager-size" id="pager-size" onchange="onPageSizeChange()">
+          <option value="20">20</option>
+          <option value="50" selected>50</option>
+          <option value="100">100</option>
+          <option value="150">150</option>
+        </select>
+      </div>
+      <div class="sidebar-list" id="sidebar-list"></div>
+    </div>
+
+    <div class="detail-wrap" id="detail-wrap">
+      <!-- craft workspace: shown when no item is selected -->
+      <div class="craft-workspace" id="detail-empty">
+        <div class="craft-ws-title">Crafting Table</div>
+        <div class="icraft-wrap">
+          <div class="icraft-grid" id="icraft-grid"><!-- slots injected by JS --></div>
+          <div class="icraft-arrow-lg">→</div>
+          <div>
+            <div class="icraft-result-wrap">
+              <div class="icraft-result" id="icraft-result"></div>
+              <div class="icraft-result-count" id="icraft-result-count"></div>
+            </div>
+            <div class="icraft-result-name" id="icraft-result-name">—</div>
+          </div>
+        </div>
+        <div class="craft-ws-hint">Click a slot to pick an item, or drag from the browser.<br>See what it makes.</div>
+      </div>
+      <!-- picker modal -->
+      <div class="picker-overlay hidden" id="picker-overlay" onclick="if(event.target===this)closePicker()">
+        <div class="picker-modal">
+          <div class="picker-header">
+            <input class="picker-search" id="picker-search" placeholder="Search items…" oninput="pickerSearch()">
+            <button class="picker-close" onclick="closePicker()">✕</button>
+          </div>
+          <div class="picker-grid" id="picker-grid"></div>
+        </div>
+      </div>
+      <div class="detail-item" id="detail-item" style="display:none">
+        <div class="item-header">
+          <div class="item-header-inner">
+          <div id="item-back-row" style="display:none;margin-bottom:6px">
+            <button class="item-back-btn" id="item-back-btn" onclick="goBack()">&#8592; Back</button>
+          </div>
+          <div class="item-header-top">
+            <div class="item-avatar-lg" id="item-avatar-lg">?</div>
+            <div class="item-header-text">
+              <div class="item-header-name" id="item-header-name">—</div>
+              <div class="item-id-row">
+                <span class="item-header-id" id="item-header-id">—</span>
+                <button class="copy-btn" id="copy-id-btn" onclick="copyItemId()" title="Copy item ID">copy</button>
+              </div>
+              <div class="item-header-badges" id="item-header-badges"></div>
+            </div>
+          </div>
+          </div>
+        </div>
+        <div class="item-content" id="item-content"><div class="loading">Loading…</div></div>
+      </div>
+    </div>
+
+    <div class="full-view" id="view-tags">
+      <div class="tags-page">
+        <div class="tags-sidebar">
+          <div class="tags-search-wrap">
+            <input class="tags-search" id="tags-search" placeholder="Filter tags…" oninput="filterTagsList()">
+          </div>
+          <div class="tags-list" id="tags-list"><div class="loading">Loading…</div></div>
+        </div>
+        <div class="tags-detail" id="tags-detail">
+          <div class="tags-detail-empty">Select a tag to see its items</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="full-view" id="view-tiers">
+      <div class="board-toolbar">
+        Milestone items from milestones.json. Drag a card to move it — saves immediately.
+        <span style="margin-left:auto;font-size:12px" id="board-status"></span>
+      </div>
+      <div class="board-scroll">
+        <div id="board-provisional-note"></div>
+        <div class="board-columns" id="board-columns"><div class="loading">Loading…</div></div>
+      </div>
+    </div>
+
+    <div class="full-view" id="view-check">
+      <div class="check-toolbar">
+        <span id="check-violations"></span>
+        <span id="check-unresolved"></span>
+        <span id="check-checked"></span>
+      </div>
+      <div class="check-scroll" id="check-scroll"><div class="loading">Loading…</div></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ── Utils ──────────────────────────────────────────────────────────────────────
+
+async function api(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(r.status + ' ' + path);
+  return r.json();
+}
+async function post(path, body) {
+  const r = await fetch(path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return r.json();
+}
+function esc(s) {
+  return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function displayName(id) {
+  if (!id) return '?';
+  const p = id.split(':');
+  return (p[1]||p[0]).replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+}
+
+// Avatar color: deterministic from string
+const ACOLORS = [
+  ['#8a6748','#fff'],['#e08a4c','#111'],['#ecc650','#111'],
+  ['#6f9c3e','#111'],['#52c4b2','#111'],['#6f8fe8','#111'],['#cfaaf7','#111'],
+  ['#c45c5c','#fff'],['#5c8cc4','#111'],
+];
+const TIER_ACOLORS = {t0:['#8a6748','#fff'],t1:['#e08a4c','#111'],t2:['#ecc650','#111'],
+  t3:['#6f9c3e','#111'],t4:['#52c4b2','#111'],t5:['#6f8fe8','#111']};
+
+function avatarColor(str) {
+  let h=0; for(const c of str) h=((h*31)+c.charCodeAt(0))&0xffff;
+  return ACOLORS[h%ACOLORS.length];
+}
+function itemColor(item) {
+  return (item.tier && TIER_ACOLORS[item.tier]) || avatarColor(item.mod_id||item.id||'');
+}
+
+function tierBadge(t) {
+  if (!t) return '';
+  return '<span class="tier-badge tier-'+esc(t)+'">T'+t.replace(/\D/g,'')+'</span>';
+}
+function layerBadge(l) {
+  return l!=null ? '<span class="tier-badge layer-badge">Layer '+l+'</span>' : '';
+}
+function modBadge(m) {
+  return '<button class="mod-badge" onclick="filterByMod(\''+esc(m)+'\')" title="Filter items from this mod">'+esc(m)+'</button>';
+}
+let _activeLayerFilter=null;
+
+function _showActiveFilter(label, clearFn) {
+  const wrap=document.getElementById('sidebar-active-filter');
+  if(!label) { wrap.style.display='none'; wrap.innerHTML=''; return; }
+  wrap.style.display='block';
+  wrap.innerHTML='<span class="active-filter-chip">'+label+
+    '<button onclick="('+clearFn+')()" title="Clear filter">&#x2715;</button></span>';
+}
+
+function filterByMod(mod) {
+  goSearch();
+  _activeLayerFilter=null; _showActiveFilter(null);
+  const sel=document.getElementById('filter-mod');
+  if(sel) { sel.value=mod; runSearch(); }
+}
+function filterByTier(tier) {
+  goSearch();
+  _activeLayerFilter=null; _showActiveFilter(null);
+  const sel=document.getElementById('filter-tier');
+  if(sel) { sel.value=tier; runSearch(); }
+}
+function filterByLayer(layer) {
+  goSearch();
+  _activeLayerFilter=layer;
+  document.getElementById('q').value='';
+  document.getElementById('filter-mod').value='';
+  document.getElementById('filter-tier').value='';
+  _pagerOffset=0;
+  _showActiveFilter('Layer '+layer, 'clearLayerFilter');
+  runSearch();
+}
+function clearLayerFilter() {
+  _activeLayerFilter=null;
+  _showActiveFilter(null);
+  runSearch();
+}
+let _tagCounts={};
+function goTagBrowse(tag) {
+  goView('tags');
+  // highlight this tag and load its items in the tags page
+  _tagsFilterActive=tag;
+  _loadTagItems(tag);
+}
+
+// ── Meta ───────────────────────────────────────────────────────────────────────
+
+api('/api/meta').then(m=>{
+  document.getElementById('meta-display').textContent = m.pack_display+' · '+m.item_count.toLocaleString()+' items';
+}).catch(()=>{});
+
+api('/api/mods').then(d=>{
+  const sel=document.getElementById('filter-mod');
+  d.mods.forEach(mod=>{
+    const o=document.createElement('option'); o.value=mod.id;
+    o.textContent=mod.name+' ('+mod.count+')'; sel.appendChild(o);
+  });
+}).catch(()=>{});
+
+api('/api/tags').then(d=>{
+  d.tags.forEach(t=>{ _tagCounts[t.id]=t.count; });
+  if(_tagsLoaded) return; // tags page already has them
+  _allTags=d.tags;
+}).catch(()=>{});
+
+// ── Routing ───────────────────────────────────────────────────────────────────
+
+let _activeView='browse';
+
+function setNavActive(id) {
+  document.querySelectorAll('.topbar-nav a').forEach(a=>a.classList.remove('active'));
+  const el=document.getElementById(id); if(el) el.classList.add('active');
+}
+
+function goSearch() {
+  _activeView='browse';
+  document.getElementById('sidebar').classList.remove('hidden');
+  document.getElementById('detail-wrap').classList.remove('hidden');
+  document.querySelectorAll('.full-view').forEach(v=>v.classList.remove('active'));
+  setNavActive('nav-browse');
+  // If no item is selected, show the craft workspace
+  if(!_currentItemId) {
+    document.getElementById('detail-empty').style.display='';
+    document.getElementById('detail-item').style.display='none';
+  }
+}
+
+function goView(name) {
+  _activeView=name;
+  document.getElementById('sidebar').classList.add('hidden');
+  document.getElementById('detail-wrap').classList.add('hidden');
+  document.querySelectorAll('.full-view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+name).classList.add('active');
+  setNavActive('nav-'+name);
+  window.location.hash=name;
+  if(name==='tiers'&&!_boardLoaded) loadBoard();
+  if(name==='check'&&!_checkLoaded) loadCheck();
+  if(name==='tags'&&!_tagsLoaded) loadTags();
+}
+
+window.addEventListener('hashchange',handleHash);
+function handleHash() {
+  const h=window.location.hash.slice(1);
+  if(h==='tiers'){ goView('tiers'); return; }
+  if(h==='check'){ goView('check'); return; }
+  if(h==='tags'){ goView('tags'); return; }
+  if(h.startsWith('item/')){
+    goSearch();
+    const id=decodeURIComponent(h.slice(5));
+    _currentItemId=id;
+    document.getElementById('detail-empty').style.display='none';
+    document.getElementById('detail-item').style.display='flex';
+    loadItemDetail(id);
+    return;
+  }
+  goSearch();
+}
+
+// ── Sidebar search ─────────────────────────────────────────────────────────────
+
+let _searchTimer=null;
+function schedSearch(){ _pagerOffset=0; _activeLayerFilter=null; _showActiveFilter(null); clearTimeout(_searchTimer); _searchTimer=setTimeout(runSearch,200); }
+
+let _pagerOffset = 0;
+let _pagerTotal = 0;
+
+function _pagerSize() {
+  return parseInt(document.getElementById('pager-size')?.value || '50', 10);
+}
+function onPageSizeChange() { _pagerOffset=0; runSearch(); }
+function goPagerPage(dir) {
+  const sz=_pagerSize();
+  _pagerOffset=Math.max(0, Math.min(_pagerOffset+dir*sz, _pagerTotal-sz));
+  if(_pagerOffset<0) _pagerOffset=0;
+  runSearch();
+}
+function _updatePager() {
+  const sz=_pagerSize();
+  const page=Math.floor(_pagerOffset/sz)+1;
+  const pages=Math.max(1,Math.ceil(_pagerTotal/sz));
+  const info=document.getElementById('pager-info');
+  const prev=document.getElementById('pager-prev');
+  const next=document.getElementById('pager-next');
+  if(info) info.textContent=page+' / '+pages+' ('+_pagerTotal.toLocaleString()+')';
+  if(prev) prev.disabled=_pagerOffset<=0;
+  if(next) next.disabled=_pagerOffset+sz>=_pagerTotal;
+}
+
+async function runSearch() {
+  const q=document.getElementById('q').value.trim();
+  const mod=document.getElementById('filter-mod').value;
+  const tier=document.getElementById('filter-tier').value;
+  const catVal=document.getElementById('filter-cat')?.value||'';
+  const sz=_pagerSize();
+  const p=new URLSearchParams({limit:sz, offset:_pagerOffset});
+  if(catVal.startsWith('tag:')) {
+    p.set('tag', catVal.slice(4));
+    if(q) p.set('q',q); // text search within tag
+  } else if(catVal.startsWith('q:')) {
+    // category q-search; combine with user text if both set
+    const catQ=catVal.slice(2);
+    p.set('q', q ? catQ+' '+q : catQ);
+  } else {
+    if(q) p.set('q',q);
+  }
+  if(mod) p.set('mod',mod); if(tier) p.set('tier',tier);
+  if(_activeLayerFilter!=null) p.set('layer',_activeLayerFilter);
+  try {
+    const data=await api('/api/items?'+p);
+    _pagerTotal=data.total??data.items.length;
+    _updatePager();
+    renderSidebarList(data.items);
+  } catch(e) {
+    document.getElementById('sidebar-list').innerHTML=
+      '<div style="padding:16px;color:var(--fail);font-size:12px">'+esc(e.message)+'</div>';
+  }
+}
+
+function _browserIcon(item) {
+  const letter=(item.name||'?')[0].toUpperCase();
+  const [bg,fg]=itemColor(item);
+  const texUrl=_texUrl(item.id);
+  const content=texUrl
+    ? '<img src="'+texUrl+'" width="28" height="28" draggable="false" alt="" '+
+        'style="object-fit:contain;image-rendering:pixelated" '+
+        'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'\'">'+
+      '<span class="browser-icon-letter" style="display:none;color:'+fg+'">'+esc(letter)+'</span>'
+    : '<span class="browser-icon-letter" style="color:'+fg+'">'+esc(letter)+'</span>';
+  return '<div class="browser-icon'+((_currentItemId===item.id)?' active':'')+
+    '" onclick="goItem(\''+esc(item.id)+'\')" title="'+esc(item.name)+'\n'+esc(item.id)+'"'+
+    ' draggable="true" data-id="'+esc(item.id)+'"'+
+    ' ondragstart="browserDragStart(event)"'+
+    '>'+content+'</div>';
+}
+
+function renderSidebarList(items) {
+  if(!items.length){
+    document.getElementById('sidebar-list').innerHTML=
+      '<div class="sidebar-empty"><strong>No results</strong>try different terms</div>'; return;
+  }
+  document.getElementById('sidebar-list').innerHTML=
+    '<div class="browser-grid">'+items.map(_browserIcon).join('')+'</div>';
+}
+
+// ── Item detail ────────────────────────────────────────────────────────────────
+
+let _currentItemId=null, _currentItem=null, _itemCache={}, _treeCache={}, _navStack=[];
+
+function goItem(id, fromTree) {
+  if(fromTree && _currentItemId && _currentItemId!==id) _navStack.push(_currentItemId);
+  _currentItemId=id;
+  window.location.hash='item/'+encodeURIComponent(id);
+  // Highlight active icon in browser grid
+  document.querySelectorAll('.browser-icon').forEach(el=>
+    el.classList.toggle('active', el.dataset.id===id));
+  loadItemDetail(id);
+}
+function goBack() {
+  const prev=_navStack.pop();
+  if(prev) { _currentItemId=prev; window.location.hash='item/'+encodeURIComponent(prev); loadItemDetail(prev); }
+}
+
+// ── Interactive craft workspace ───────────────────────────────────────────────
+
+const _craftGrid = Array(9).fill(null); // item IDs in slots
+let _pickerSlot = null;
+let _pickerItems = [];
+
+function initCraftWorkspace() {
+  const grid = document.getElementById('icraft-grid');
+  if(!grid || grid.children.length) return;
+  for(let i=0;i<9;i++){
+    const slot=document.createElement('div');
+    slot.className='icraft-slot';
+    slot.dataset.slot=i;
+    slot.onclick=()=>openPicker(i);
+    slot.ondragover=e=>{e.preventDefault();slot.classList.add('drag-over');};
+    slot.ondragleave=()=>slot.classList.remove('drag-over');
+    slot.ondrop=e=>{
+      e.preventDefault(); slot.classList.remove('drag-over');
+      const id=e.dataTransfer.getData('text/plain');
+      if(id) setSlot(i,id);
+    };
+    const x=document.createElement('button');
+    x.className='icraft-slot-x'; x.textContent='✕';
+    x.onclick=e=>{e.stopPropagation(); clearSlot(i);};
+    slot.appendChild(x);
+    grid.appendChild(slot);
+  }
+}
+
+function browserDragStart(e) {
+  e.dataTransfer.setData('text/plain', e.currentTarget.dataset.id);
+  e.dataTransfer.effectAllowed='copy';
+}
+
+function setSlot(i, itemId) {
+  _craftGrid[i]=itemId;
+  const slot=document.getElementById('icraft-grid')?.children[i];
+  if(!slot) return;
+  slot.classList.add('filled');
+  const texUrl=_texUrl(itemId);
+  const name=displayName(itemId);
+  // Clear old content (keep the ✕ button)
+  while(slot.children.length>1) slot.removeChild(slot.children[0]);
+  const img=document.createElement('img');
+  img.width=40; img.height=40;
+  img.style.cssText='object-fit:contain;image-rendering:pixelated';
+  img.alt=name; img.title=name+'\n'+itemId;
+  img.src=texUrl||'';
+  img.onerror=()=>{
+    img.style.display='none';
+    const sp=document.createElement('span');
+    sp.style.cssText='font:700 11px var(--font-sans);text-transform:uppercase';
+    sp.textContent=name[0]||'?';
+    slot.insertBefore(sp,slot.querySelector('.icraft-slot-x'));
+  };
+  slot.insertBefore(img,slot.querySelector('.icraft-slot-x'));
+  runCraft();
+}
+
+function clearSlot(i) {
+  _craftGrid[i]=null;
+  const slot=document.getElementById('icraft-grid')?.children[i];
+  if(!slot) return;
+  slot.classList.remove('filled');
+  while(slot.children.length>1) slot.removeChild(slot.children[0]);
+  runCraft();
+}
+
+async function runCraft() {
+  const res=document.getElementById('icraft-result');
+  const cnt=document.getElementById('icraft-result-count');
+  const nm=document.getElementById('icraft-result-name');
+  if(!res) return;
+  const anyFilled=_craftGrid.some(x=>x);
+  if(!anyFilled){ res.className='icraft-result'; res.innerHTML=''; cnt.textContent=''; nm.textContent='—'; return; }
+  try {
+    const data=await fetch('/api/craft',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({grid:_craftGrid})}).then(r=>r.json());
+    if(data.result){
+      const r=data.result;
+      const texUrl=_texUrl(r.id);
+      res.className='icraft-result has-result';
+      res.onclick=()=>goItem(r.id);
+      res.title=r.name+'\n'+r.id;
+      if(texUrl){
+        res.innerHTML='<img src="'+texUrl+'" width="52" height="52" alt="'+esc(r.name)+'" '+
+          'style="object-fit:contain;image-rendering:pixelated" '+
+          'onerror="this.style.display=\'none\'">';
+      } else {
+        res.innerHTML='<span style="font:700 18px var(--font-sans)">'+esc((r.name||'?')[0])+'</span>';
+      }
+      cnt.textContent=r.count>1?'×'+r.count:'';
+      nm.textContent=r.name;
+    } else {
+      res.className='icraft-result'; res.innerHTML=''; res.onclick=null;
+      cnt.textContent=''; nm.textContent='No recipe';
+    }
+  } catch(e){ res.className='icraft-result'; res.innerHTML=''; cnt.textContent=''; nm.textContent='—'; }
+}
+
+// Item picker modal
+function openPicker(slotIdx) {
+  _pickerSlot=slotIdx;
+  document.getElementById('picker-overlay').classList.remove('hidden');
+  document.getElementById('picker-search').value='';
+  document.getElementById('picker-search').focus();
+  renderPickerGrid([]);
+  pickerSearch();
+}
+function closePicker() {
+  document.getElementById('picker-overlay').classList.add('hidden');
+  _pickerSlot=null;
+}
+async function pickerSearch() {
+  const q=document.getElementById('picker-search').value.trim();
+  try {
+    const data=await api('/api/items?'+(q?'q='+encodeURIComponent(q)+'&':'')+'limit=200');
+    renderPickerGrid(data.items||[]);
+  } catch(e){ renderPickerGrid([]); }
+}
+function renderPickerGrid(items) {
+  const grid=document.getElementById('picker-grid');
+  if(!grid) return;
+  grid.innerHTML=items.map(item=>{
+    const letter=(item.name||'?')[0].toUpperCase();
+    const texUrl=_texUrl(item.id);
+    const content=texUrl
+      ? '<img src="'+texUrl+'" width="32" height="32" draggable="false" alt="" '+
+          'style="object-fit:contain;image-rendering:pixelated" '+
+          'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'\'">'+
+        '<span class="picker-icon-letter" style="display:none">'+esc(letter)+'</span>'
+      : '<span class="picker-icon-letter">'+esc(letter)+'</span>';
+    return '<div class="picker-icon" title="'+esc(item.name)+'\n'+esc(item.id)+'"'+
+      ' onclick="pickItem(\''+esc(item.id)+'\')">'+ content+'</div>';
+  }).join('');
+}
+function pickItem(id) {
+  if(_pickerSlot===null) return;
+  setSlot(_pickerSlot, id);
+  closePicker();
+}
+
+function switchItemTab(tab) {} // kept for compatibility
+
+async function loadItemDetail(id) {
+  document.getElementById('detail-empty').style.display='none';
+  const di=document.getElementById('detail-item');
+  di.style.display='flex';
+
+  // Placeholder while loading
+  const av=document.getElementById('item-avatar-lg');
+  const texUrl=_texUrl(id);
+  av.innerHTML=texUrl
+    ? '<img src="'+texUrl+'" width="44" height="44" alt="" style="object-fit:contain;image-rendering:pixelated" '+
+        'onerror="this.parentElement.innerHTML=\''+((displayName(id)||'?')[0].toUpperCase())+'\';'+
+        'this.parentElement.style.background=\'var(--surface-200)\';this.parentElement.style.color=\'var(--ink-muted)\'">'
+    : (displayName(id)||'?')[0].toUpperCase();
+  av.style.background=texUrl?'var(--surface-300)':'var(--surface-200)';
+  av.style.color='var(--ink-muted)';
+  document.querySelector('.item-header').removeAttribute('data-tier');
+  document.getElementById('item-header-name').textContent=displayName(id);
+  document.getElementById('item-header-id').textContent=id;
+  document.getElementById('item-header-badges').innerHTML='';
+  document.getElementById('item-back-row').style.display=_navStack.length?'block':'none';
+  if(_navStack.length){
+    const prevName=(_itemCache[_navStack[_navStack.length-1]]?.name)||displayName(_navStack[_navStack.length-1]);
+    document.getElementById('item-back-btn').textContent='← '+prevName;
+  }
+  const content=document.getElementById('item-content');
+  content.innerHTML='<div class="loading">Loading…</div>';
+
+  try {
+    const item=_itemCache[id]||(await api('/api/item/'+encodeURIComponent(id)));
+    _itemCache[id]=item;
+    _currentItem=item;
+
+    const letter=(item.name||'?')[0].toUpperCase();
+    const [bg,fg]=itemColor(item);
+    // Update header avatar with real color
+    if(!_texUrl(id)){av.textContent=letter; av.style.background=bg; av.style.color=fg;}
+    document.getElementById('item-header-name').textContent=item.name;
+    document.getElementById('item-header-id').textContent=item.id;
+    document.getElementById('item-header-badges').innerHTML=
+      modBadge(item.mod)+(item.tier?' '+tierBadge(item.tier):'')+(item.layer!=null?' '+layerBadge(item.layer):'');
+    const hdr=document.querySelector('.item-header');
+    if(item.tier) hdr.dataset.tier=item.tier; else hdr.removeAttribute('data-tier');
+
+    // Render single-scroll content
+    let html='<div class="item-info-row">'+
+      modBadge(item.mod)+
+      (item.tier?' '+tierBadge(item.tier):'')+
+      (item.layer!=null?' '+layerBadge(item.layer):'')+
+      '<span style="font-size:11px;color:var(--ink-subtle);margin-left:4px">Stack: '+esc(String(item.stack||'?'))+'</span>'+
+    '</div>';
+
+    // Recipes section
+    const recipes=item.made_by||[];
+    if(recipes.length){
+      html+='<div class="item-section">Recipes ('+recipes.length+')</div>';
+      recipes.forEach((r,i)=>{
+        html+='<div class="recipe-card-wrap" id="rcard-'+i+'"><div class="loading" style="padding:8px 0;font-size:12px">Loading…</div></div>';
+      });
+    } else {
+      html+='<div class="pane-hint" style="margin-top:16px">No crafting recipe.'+
+        (item.layer!=null?' This item comes from world sources (layer '+item.layer+').':'')+'</div>';
+    }
+
+    // Used In section
+    const usedIn=item.used_in||[];
+    if(usedIn.length){
+      html+='<div class="item-section">Used In ('+usedIn.length+')</div>';
+      html+='<div class="used-in-icon-grid">'+usedIn.map(u=>{
+        const rid=u.result||''; const rname=u.result_name||displayName(rid);
+        const texUrl=_texUrl(rid);
+        const img=texUrl
+          ? '<img src="'+texUrl+'" width="32" height="32" alt="" style="object-fit:contain;image-rendering:pixelated" '+
+              'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'\'">'+
+            '<span style="display:none;font:700 10px var(--font-sans)">'+esc(rname[0]||'?')+'</span>'
+          : '<span style="font:700 10px var(--font-sans)">'+esc(rname[0]||'?')+'</span>';
+        return '<div class="used-in-icon" onclick="goItem(\''+esc(rid)+'\')" title="'+esc(rname)+'\n'+esc(rid)+'">'+img+'</div>';
+      }).join('')+'</div>';
+    }
+
+    // Tags section
+    const tags=item.tags||[];
+    if(tags.length){
+      html+='<div class="item-section">Tags ('+tags.length+')</div>';
+      html+='<div class="tag-list">'+tags.map(_tagPill).join('')+'</div>';
+    }
+
+    content.innerHTML=html;
+
+    // Async-load each recipe card's craft grid
+    recipes.forEach(async(r,i)=>{
+      const el=document.getElementById('rcard-'+i);
+      if(!el) return;
+      try {
+        const recipe=await api('/api/recipe/'+encodeURIComponent(r.id));
+        el.innerHTML=renderCraftGrid(recipe);
+      } catch(e){ el.innerHTML=''; }
+    });
+
+  } catch(e) {
+    content.innerHTML='<div style="color:var(--fail);font-size:13px">'+esc(e.message)+'</div>';
+  }
+}
+
+// ── Info pane ──────────────────────────────────────────────────────────────────
+
+function _tabCount(n) {
+  return n ? ' <span style="font:500 10px/13px var(--font-mono);opacity:.65;margin-left:2px">('+n+')</span>' : '';
+}
+
+function renderInfo(item) {
+  const tags=item.tags||[];
+  const madeCount=(item.made_by||[]).length;
+  const usedCount=(item.used_in||[]).length;
+
+  // Update tab labels with counts
+  const tTree=document.getElementById('tab-tree');
+  const tUsed=document.getElementById('tab-used');
+  const tTags=document.getElementById('tab-tags');
+  if(tTree) tTree.innerHTML='Recipe Tree'+_tabCount(madeCount);
+  if(tUsed) tUsed.innerHTML='Used In'+_tabCount(usedCount);
+  if(tTags) tTags.innerHTML='Tags'+_tabCount(tags.length);
+
+  const pane=document.getElementById('itab-info');
+  pane.innerHTML=
+    '<dl class="info-dl">'+
+      '<dt>Item id</dt><dd><code style="font:400 12px/18px var(--font-mono)">'+esc(item.id)+'</code></dd>'+
+      '<dt>Mod</dt><dd>'+
+        '<button class="info-link-btn" onclick="filterByMod(\''+esc(item.mod)+'\')" title="Browse all items from this mod">'+esc(item.mod)+'</button>'+
+      '</dd>'+
+      (item.tier?'<dt>Tier</dt><dd>'+
+        '<button class="info-link-btn" onclick="filterByTier(\''+esc(item.tier)+'\')" title="Browse all items in this tier">'+tierBadge(item.tier)+'</button>'+
+      '</dd>':'')+
+      (item.layer!=null?'<dt>Layer (approx)</dt><dd>'+
+        '<button class="info-link-btn" onclick="filterByLayer('+item.layer+')" title="Browse all items in this layer">'+layerBadge(item.layer)+'</button>'+
+        ' <span style="font-size:11px;color:var(--ink-subtle)">provisional BFS, CP-642</span></dd>':'')+
+      '<dt>Stack size</dt><dd>'+esc(item.stack)+'</dd>'+
+    '</dl>';
+
+  renderTagsPane(item);
+}
+
+function _tagPill(t) {
+  const cnt=_tagCounts[t];
+  return '<div class="tag-pill">'+
+    '<button class="tag-pill-filter" onclick="searchTag(\''+esc(t)+'\')" title="Filter sidebar to items with this tag">'+
+      esc(t)+
+      (cnt!=null?'<span class="tag-pill-count">'+cnt+'</span>':'')+
+    '</button>'+
+    '<button class="tag-pill-goto" onclick="goTagBrowse(\''+esc(t)+'\')" title="Browse this tag">&#8594;</button>'+
+  '</div>';
+}
+
+function renderTagsPane(item) {
+  const tags=item.tags||[];
+  const pane=document.getElementById('itab-tags');
+  if(!pane) return;
+  if(!tags.length){ pane.innerHTML='<div class="pane-hint">This item has no tags.</div>'; return; }
+  pane.innerHTML='<div class="tag-list" style="padding:20px">'+tags.map(_tagPill).join('')+'</div>';
+}
+
+// ── Used In pane ───────────────────────────────────────────────────────────────
+
+let _usedInIdx={};
+
+function renderUsedIn(item) {
+  const pane=document.getElementById('itab-used');
+  const usedIn=item.used_in||[];
+  if(!usedIn.length){ pane.innerHTML='<div class="pane-hint">Not used as an ingredient in any known recipe.</div>'; return; }
+  const idx=_usedInIdx[item.id]||0;
+  pane.innerHTML=_usedInNav(item.id,idx,usedIn)+_usedInCard(usedIn[idx]);
+}
+
+function _usedInNav(id,idx,usedIn) {
+  const count=usedIn.length;
+  const r=usedIn[idx];
+  const typeName=r?.type?.split(':').pop()||'recipe';
+  return '<div class="recipe-nav">'+
+    '<button class="recipe-nav-btn" id="used-prev" onclick="pickPrevUsed(\''+id+'\')">&#8592;</button>'+
+    '<div class="recipe-nav-label" id="used-nav-label">'+esc(typeName)+'&nbsp;&nbsp;'+(idx+1)+' / '+count+'</div>'+
+    '<button class="recipe-nav-btn" id="used-next" onclick="pickNextUsed(\''+id+'\')">&#8594;</button>'+
+  '</div>';
+}
+
+function _usedInCard(r) {
+  if(!r) return '';
+  const name=r.result_name||displayName(r.result||'?');
+  const type=r.type?.split(':').pop()||'unknown';
+  const count=r.result_count>1?' ×'+r.result_count:'';
+  return '<div class="used-in-card" onclick="goItem(\''+esc(r.result)+'\',true)">'+
+    '<div class="used-in-card-type">'+esc(type)+'</div>'+
+    '<div class="used-in-card-result">'+
+      '<div class="used-in-name">'+esc(name)+esc(count)+'</div>'+
+      '<div class="used-in-id">'+esc(r.result)+'</div>'+
+    '</div>'+
+    '<div class="used-in-card-nav">View item &#8594;</div>'+
+  '</div>';
+}
+
+function pickPrevUsed(id) {
+  if(!_currentItem) return;
+  const usedIn=_currentItem.used_in||[];
+  _usedInIdx[id]=((_usedInIdx[id]||0)-1+usedIn.length)%usedIn.length;
+  const idx=_usedInIdx[id];
+  document.getElementById('used-nav-label').innerHTML=esc(usedIn[idx]?.type?.split(':').pop()||'recipe')+'&nbsp;&nbsp;'+(idx+1)+' / '+usedIn.length;
+  document.querySelector('.used-in-card')?.replaceWith(htmlToEl(_usedInCard(usedIn[idx])));
+}
+
+function pickNextUsed(id) {
+  if(!_currentItem) return;
+  const usedIn=_currentItem.used_in||[];
+  _usedInIdx[id]=((_usedInIdx[id]||0)+1)%usedIn.length;
+  const idx=_usedInIdx[id];
+  document.getElementById('used-nav-label').innerHTML=esc(usedIn[idx]?.type?.split(':').pop()||'recipe')+'&nbsp;&nbsp;'+(idx+1)+' / '+usedIn.length;
+  document.querySelector('.used-in-card')?.replaceWith(htmlToEl(_usedInCard(usedIn[idx])));
+}
+
+function htmlToEl(html) {
+  const div=document.createElement('div'); div.innerHTML=html;
+  const el=div.firstElementChild; el.onclick=()=>goItem(el.querySelector('.used-in-id')?.textContent,true); return el;
+}
+
+// ── Recipe tree (org-chart) ────────────────────────────────────────────────────
+
+let _treeRecipeIdx={};
+
+function renderTreeSetup(id,item) {
+  const pane=document.getElementById('itab-tree');
+  const recipes=item.made_by||[];
+  if(!recipes.length){
+    pane.innerHTML='<div class="pane-hint">No crafting recipe. This item comes from world sources'+(item.layer!=null?' (layer '+item.layer+')':'')+'.</div>';
+    return;
+  }
+  const idx=Math.min(_treeRecipeIdx[id]||0, recipes.length-1);
+  _treeRecipeIdx[id]=idx;
+  const count=recipes.length;
+  const typeName=recipes[idx]?.type?.split(':').pop()||'recipe';
+  const navBtns=count>1
+    ? '<button class="recipe-nav-btn" id="recipe-prev" onclick="pickPrevRecipe(\''+id+'\')">&#8592;</button>'+
+      '<button class="recipe-nav-btn" id="recipe-next" onclick="pickNextRecipe(\''+id+'\')">&#8594;</button>'+
+      '<div class="recipe-nav-label" id="recipe-nav-label">'+esc(typeName)+'&nbsp;&nbsp;'+(idx+1)+' / '+count+'</div>'+
+      '<div class="recipe-toolbar-sep"></div>'
+    : '';
+  pane.innerHTML=
+    '<div class="recipe-toolbar">'+navBtns+
+    '<span style="font:400 12px var(--font-sans);color:var(--ink-muted)">Depth</span>'+
+    '<select id="tree-depth" onchange="reloadTree(\''+id+'\')" style="height:28px;padding:0 6px;border:1px solid var(--line-control);border-radius:4px;background:var(--surface-100);color:var(--ink);font:400 13px var(--font-sans)">'+
+    '<option value="2">2</option><option value="3" selected>3</option>'+
+    '<option value="4">4</option><option value="5">5</option></select>'+
+    '</div>'+
+    '<div id="tree-grid"></div>'+
+    '<div class="tree-scroll"><div class="tree-root" id="tree-body"></div></div>';
+  loadOrgTree(id,idx);
+}
+
+function _updateRecipeNav(id) {
+  const item=_currentItem; if(!item) return;
+  const recipes=item.made_by||[]; const count=recipes.length;
+  const idx=_treeRecipeIdx[id]||0;
+  const typeName=recipes[idx]?.type?.split(':').pop()||'recipe';
+  const lbl=document.getElementById('recipe-nav-label');
+  const prev=document.getElementById('recipe-prev');
+  const next=document.getElementById('recipe-next');
+  if(lbl) lbl.innerHTML=esc(typeName)+'&nbsp;&nbsp;'+(idx+1)+' / '+count;
+  // arrows always enabled (wraps around)
+}
+
+function pickPrevRecipe(id) {
+  const count=(_currentItem?.made_by||[]).length;
+  _treeRecipeIdx[id]=((_treeRecipeIdx[id]||0)-1+count)%count;
+  _updateRecipeNav(id); loadOrgTree(id,_treeRecipeIdx[id]);
+}
+function pickNextRecipe(id) {
+  const count=(_currentItem?.made_by||[]).length;
+  _treeRecipeIdx[id]=((_treeRecipeIdx[id]||0)+1)%count;
+  _updateRecipeNav(id); loadOrgTree(id,_treeRecipeIdx[id]);
+}
+function reloadTree(id) { loadOrgTree(id,_treeRecipeIdx[id]||0); }
+
+// ── Crafting grid ─────────────────────────────────────────────────────────────
+
+function _ingLabel(ing) {
+  if(!ing) return null;
+  if(typeof ing==='string') return {id:ing,label:displayName(ing)};
+  if(Array.isArray(ing)) return _ingLabel(ing[0]);
+  if(ing.item) return {id:ing.item,label:displayName(ing.item)};
+  if(ing.tag) return {id:null,label:ing.tag.split(':').pop().replace(/_/g,' '),tag:true};
+  if(ing.ingredient) return _ingLabel(ing.ingredient);
+  return null;
+}
+
+function _texUrl(id) {
+  if(!id||!id.includes(':')) return null;
+  const [mod,name]=id.split(':');
+  return '/textures/'+encodeURIComponent(mod)+'/'+encodeURIComponent(name)+'.png';
+}
+function _craftImg(id,size) {
+  if(!id) return '';
+  const url=_texUrl(id);
+  if(!url) return '';
+  return '<img src="'+url+'" width="'+size+'" height="'+size+'" alt="" '+
+    'style="object-fit:contain;image-rendering:pixelated" '+
+    'onerror="this.style.display=\'none\';this.nextSibling&&(this.nextSibling.style.display=\'\')">';
+}
+
+function _craftSlot(item,isResult) {
+  if(!item) return '<div class="craft-slot craft-slot-empty"></div>';
+  const nav=item.id?'onclick="goItem(\''+esc(item.id)+'\')" title="'+esc(item.id)+'"':'';
+  if(isResult) {
+    const img=item.id?_craftImg(item.id,40):'';
+    const textStyle=img?'display:none':'';
+    return '<div class="craft-result-slot" '+nav+'>'+
+      img+
+      '<div class="craft-result-name" style="'+textStyle+'">'+esc(item.label)+'</div>'+
+      (item.count>1?'<div class="craft-result-count">×'+item.count+'</div>':'')+
+      '</div>';
+  }
+  if(item.tag) return '<div class="craft-slot" '+nav+'><div class="craft-slot-tag">#'+esc(item.label)+'</div></div>';
+  const img=item.id?_craftImg(item.id,32):'';
+  const textStyle=img?'display:none':'';
+  return '<div class="craft-slot" '+nav+'>'+
+    img+
+    '<div class="craft-slot-name" style="'+textStyle+'">'+esc(item.label)+'</div>'+
+    '</div>';
+}
+
+function _resultItem(recipe) {
+  const r=recipe.result||recipe.output;
+  if(!r) return null;
+  if(typeof r==='string') return {id:r,label:displayName(r),count:1};
+  const id=r.id||r.item;
+  return {id,label:displayName(id||'?'),count:r.count||1};
+}
+
+function renderCraftGrid(recipe) {
+  if(!recipe) return '';
+  const type=(recipe.type||'').split(':').pop();
+  const result=_resultItem(recipe);
+  const resultSlot=_craftSlot(result,true);
+
+  // Shaped crafting: pattern + key
+  if(type==='crafting_shaped') {
+    const key=recipe.key||{};
+    const pattern=recipe.pattern||[];
+    // Normalise to 3x3
+    const rows3=pattern.slice(0,3).map(r=>(r+'   ').slice(0,3));
+    while(rows3.length<3) rows3.push('   ');
+    const slots3x3=rows3.flatMap(row=>[...row].map(ch=>
+      ch===' '?null:_ingLabel(key[ch])));
+    // Detect if actually 2x2 (all rows len≤2 and 3 cols all empty)
+    const cols=[0,1,2].map(c=>rows3.some(r=>r[c]&&r[c]!==' '));
+    const col3used=cols[2]; const row3used=rows3[2].trim()!=='';
+    const is2x2=!col3used&&!row3used;
+    if(is2x2) {
+      const slots2=[slots3x3[0],slots3x3[1],slots3x3[3],slots3x3[4]];
+      return '<div class="craft-wrap">'+
+        '<div class="craft-grid craft-grid-2x2">'+slots2.map(s=>_craftSlot(s)).join('')+'</div>'+
+        '<div class="craft-arrow">→</div>'+resultSlot+
+        '<div class="craft-type-label">crafting</div>'+
+        '</div>';
+    }
+    return '<div class="craft-wrap">'+
+      '<div class="craft-grid">'+slots3x3.map(s=>_craftSlot(s)).join('')+'</div>'+
+      '<div class="craft-arrow">→</div>'+resultSlot+
+      '<div class="craft-type-label">crafting</div>'+
+      '</div>';
+  }
+
+  // Shapeless crafting
+  if(type==='crafting_shapeless') {
+    const ings=(recipe.ingredients||[]).map(_ingLabel);
+    const slots=ings.slice(0,9);
+    while(slots.length<9) slots.push(null);
+    return '<div class="craft-wrap">'+
+      '<div class="craft-grid" style="opacity:.85">'+slots.map(s=>_craftSlot(s)).join('')+'</div>'+
+      '<div class="craft-arrow">→</div>'+resultSlot+
+      '<div class="craft-type-label">shapeless</div>'+
+      '</div>';
+  }
+
+  // Furnace-family
+  if(['smelting','blasting','smoking','campfire_cooking'].includes(type)) {
+    const ing=_ingLabel(recipe.ingredient);
+    const label={smelting:'smelting',blasting:'blast furnace',smoking:'smoker',campfire_cooking:'campfire'}[type]||type;
+    return '<div class="craft-wrap">'+
+      _craftSlot(ing)+
+      '<div class="craft-arrow">→</div>'+resultSlot+
+      '<div class="craft-type-label">'+esc(label)+'</div>'+
+      '</div>';
+  }
+
+  // Stonecutter
+  if(type==='stonecutting') {
+    const ing=_ingLabel(recipe.ingredient);
+    return '<div class="craft-wrap">'+
+      _craftSlot(ing)+
+      '<div class="craft-arrow">→</div>'+resultSlot+
+      '<div class="craft-type-label">stonecutter</div>'+
+      '</div>';
+  }
+
+  // Generic: gather all ingredient-like fields
+  const ings=[];
+  for(const val of Object.values(recipe)) {
+    if(Array.isArray(val)) val.forEach(v=>{const x=_ingLabel(v); if(x) ings.push(x);});
+    else if(val&&typeof val==='object'&&(val.item||val.tag)) ings.push(_ingLabel(val));
+  }
+  if(!ings.length) return '';
+  const slots=ings.slice(0,9); while(slots.length<9) slots.push(null);
+  return '<div class="craft-wrap">'+
+    '<div class="craft-grid" style="opacity:.85">'+slots.map(s=>_craftSlot(s)).join('')+'</div>'+
+    '<div class="craft-arrow">→</div>'+resultSlot+
+    '<div class="craft-type-label">'+esc(type.replace(/_/g,' '))+'</div>'+
+    '</div>';
+}
+
+async function loadOrgTree(id,recipeIdx) {
+  const bodyEl=document.getElementById('tree-body');
+  if(!bodyEl) return;
+  bodyEl.innerHTML='<div class="loading" style="padding:12px 0">Building tree…</div>';
+  const depth=parseInt(document.getElementById('tree-depth')?.value||'3');
+  const cacheKey=id+'|'+recipeIdx+'|'+depth;
+
+  // Load crafting grid for the selected recipe
+  const gridEl=document.getElementById('tree-grid');
+  if(gridEl) {
+    const item=_currentItem;
+    const recipeId=item?.made_by?.[recipeIdx]?.id;
+    if(recipeId) {
+      api('/api/recipe/'+encodeURIComponent(recipeId))
+        .then(r=>{ if(gridEl) gridEl.innerHTML=renderCraftGrid(r); })
+        .catch(()=>{ if(gridEl) gridEl.innerHTML=''; });
+    } else {
+      gridEl.innerHTML='';
+    }
+  }
+
+  try {
+    const tree=_treeCache[cacheKey]||(await api('/api/recipe-tree/'+encodeURIComponent(id)+'?depth='+depth+'&recipe='+recipeIdx));
+    _treeCache[cacheKey]=tree;
+    bodyEl.innerHTML=renderOrgNode(tree,true);
+    bodyEl.querySelectorAll('[data-nav]').forEach(el=>
+      el.addEventListener('click',e=>{e.stopPropagation();goItem(el.dataset.nav,true);}));
+  } catch(e) {
+    bodyEl.innerHTML='<div style="color:var(--fail);font-size:13px">'+esc(e.message)+'</div>';
+  }
+}
+
+function renderOrgNode(node,isRoot) {
+  const name=node.name||displayName(node.id);
+  const hasChildren=node.children&&node.children.length>0;
+  const tierAttr=node.tier?' data-tier="'+esc(node.tier)+'"':'';
+  const cls='tn-card'+(isRoot?' tn-root':'')+(node.visited?' tn-visited':'');
+  const card=
+    '<div class="'+cls+'"'+tierAttr+' data-nav="'+esc(node.id)+'" title="'+esc(node.id)+'">'+
+      '<div class="tn-name">'+esc(name)+'</div>'+
+      '<div class="tn-id">'+esc(node.id)+'</div>'+
+      '<div class="tn-meta">'+
+        (node.recipe_type?'<span class="tn-via">'+esc(node.recipe_type.split(':').pop())+'</span>':'')+
+        tierBadge(node.tier)+layerBadge(node.layer)+
+      '</div>'+
+    '</div>';
+  if(!hasChildren) return '<div class="tn-node">'+card+'</div>';
+  // Centered top-down org chart: card → vertical line → horizontal bar → children
+  return '<div class="tn-node">'+card+
+    '<div class="tn-down-line"></div>'+
+    '<div class="tn-children-row">'+
+      node.children.map(c=>'<div class="tn-child-slot">'+renderOrgNode(c,false)+'</div>').join('')+
+    '</div>'+
+  '</div>';
+}
+
+function copyItemId() {
+  const id=document.getElementById('item-header-id').textContent;
+  if(!id||id==='—') return;
+  navigator.clipboard.writeText(id).then(()=>{
+    const btn=document.getElementById('copy-id-btn');
+    btn.textContent='copied!'; btn.classList.add('copied');
+    setTimeout(()=>{btn.textContent='copy'; btn.classList.remove('copied');},1800);
+  }).catch(()=>{});
+}
+
+function searchTag(tag) {
+  document.getElementById('q').value='';
+  document.getElementById('filter-mod').value='';
+  document.getElementById('filter-tier').value='';
+  _activeLayerFilter=null; _showActiveFilter(null); _pagerOffset=0;
+  goSearch();
+  // Use runSearch which now handles tag via q; use direct call for tag filter
+  const sz=_pagerSize();
+  api('/api/items?tag='+encodeURIComponent(tag)+'&limit='+sz+'&offset=0').then(data=>{
+    _pagerTotal=data.total??data.items.length;
+    _updatePager();
+    renderSidebarList(data.items);
+  });
+}
+
+// ── Tier Board ─────────────────────────────────────────────────────────────────
+
+// ── Tags page ──────────────────────────────────────────────────────────────────
+
+let _tagsLoaded=false, _allTags=[], _tagsFilterActive=null;
+
+async function loadTags() {
+  _tagsLoaded=true;
+  const data=await api('/api/tags');
+  _allTags=data.tags;
+  // Populate _tagCounts cache for the info pane chip counts
+  _allTags.forEach(t=>{ _tagCounts[t.id]=t.count; });
+  renderTagsList(_allTags);
+  if(_tagsFilterActive) _loadTagItems(_tagsFilterActive);
+}
+
+function renderTagsList(tags) {
+  const list=document.getElementById('tags-list');
+  if(!list) return;
+  list.innerHTML=tags.map(t=>
+    '<div class="tags-list-row'+(t.id===_tagsFilterActive?' active':'')+'" onclick="selectTag(\''+esc(t.id)+'\')">'+
+      '<div class="tags-list-row-id">'+esc(t.id)+'</div>'+
+      '<div class="tags-list-row-count">'+t.count+'</div>'+
+    '</div>'
+  ).join('')||'<div style="padding:12px;color:var(--ink-subtle);font-size:12px">No tags found</div>';
+}
+
+function filterTagsList() {
+  const q=document.getElementById('tags-search')?.value.toLowerCase()||'';
+  renderTagsList(q?_allTags.filter(t=>t.id.includes(q)):_allTags);
+}
+
+function selectTag(tag) {
+  _tagsFilterActive=tag;
+  document.querySelectorAll('.tags-list-row').forEach(r=>r.classList.toggle('active',r.textContent.trim().startsWith(tag)));
+  _loadTagItems(tag);
+}
+
+async function _loadTagItems(tag) {
+  const detail=document.getElementById('tags-detail');
+  if(!detail) return;
+  _tagsFilterActive=tag;
+  detail.innerHTML='<div class="loading">Loading…</div>';
+  const data=await api('/api/items?tag='+encodeURIComponent(tag)+'&limit=500');
+  const items=data.items||[];
+  detail.innerHTML=
+    '<div class="tags-detail-header">'+
+      '<div class="tags-detail-title">'+esc(tag)+'</div>'+
+      '<div class="tags-detail-sub">'+items.length+' item'+(items.length!==1?'s':'')+'</div>'+
+    '</div>'+
+    '<div class="used-in-list">'+items.map(it=>
+      '<div class="used-in-row" onclick="goSearch();goItem(\''+esc(it.id)+'\',false)">'+
+        '<div style="flex:1;min-width:0">'+
+          '<div class="used-in-name">'+esc(it.name)+'</div>'+
+          '<span class="used-in-id">'+esc(it.id)+'</span>'+
+        '</div>'+
+        (it.tier?tierBadge(it.tier):layerBadge(it.layer))+
+      '</div>'
+    ).join('')+'</div>';
+}
+
+// ── Tier Board ─────────────────────────────────────────────────────────────────
+
+let _boardLoaded=false,_boardData=null,_dragItem=null,_dragFromTier=null;
+
+async function loadBoard() {
+  _boardLoaded=true;
+  const data=await api('/api/tiers');
+  _boardData=data;
+  if(data.provisional){
+    document.getElementById('board-provisional-note').innerHTML=
+      '<div class="board-provisional">⚠ Layer numbers are provisional BFS — no tool-level filtering. CP-642 not merged. Tier assignments from milestones.json are correct.</div>';
+  }
+  renderBoard();
+}
+
+function renderBoard() {
+  if(!_boardData) return;
+  const colsEl=document.getElementById('board-columns');
+  colsEl.innerHTML='';
+  _boardData.columns.forEach(col=>{
+    const n=(col.id||'').replace(/\D/g,'');
+    const colEl=document.createElement('div'); colEl.className='board-col';
+    colEl.innerHTML=
+      '<div class="board-col-head" style="background:var(--tier-'+col.id+');color:var(--on-tier-'+n+')">'+
+        'T'+n+' '+esc(col.name)+' <span style="opacity:.7;font-size:10px">('+col.items.length+')</span>'+
+      '</div>'+
+      '<div class="board-col-items" data-tier="'+esc(col.id)+'">'+
+        col.items.map(item=>
+          '<div class="board-card" draggable="true" data-id="'+esc(item.id)+'" data-tier="'+esc(col.id)+'" title="'+esc(item.id)+
+          '" onclick="goItem(\''+item.id+'\');goSearch()">'+
+            '<div class="board-card-name">'+esc(item.name)+'</div>'+
+            '<div class="board-card-meta">'+esc(item.mod)+(item.layer!=null?' · L'+item.layer:'')+'</div>'+
+          '</div>'
+        ).join('')+
+      '</div>';
+    colsEl.appendChild(colEl);
+  });
+  colsEl.querySelectorAll('.board-card').forEach(card=>{
+    card.addEventListener('dragstart',e=>{_dragItem=card.dataset.id;_dragFromTier=card.dataset.tier;e.dataTransfer.effectAllowed='move';card.style.opacity='.4';});
+    card.addEventListener('dragend',()=>{card.style.opacity='';_dragItem=null;});
+  });
+  colsEl.querySelectorAll('.board-col-items').forEach(zone=>{
+    zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('drag-over');});
+    zone.addEventListener('dragleave',()=>zone.classList.remove('drag-over'));
+    zone.addEventListener('drop',async e=>{
+      e.preventDefault();zone.classList.remove('drag-over');
+      const toTier=zone.dataset.tier;
+      if(!_dragItem||!toTier||toTier===_dragFromTier) return;
+      const status=document.getElementById('board-status');
+      status.textContent='Saving…';
+      const result=await post('/api/tiers/move',{item:_dragItem,tier:toTier});
+      if(result.ok){
+        status.textContent='Moved '+_dragItem+' → '+toTier;
+        const col=_boardData.columns.find(c=>c.id===_dragFromTier);
+        const item=col?.items.find(i=>i.id===_dragItem);
+        if(col&&item) col.items.splice(col.items.indexOf(item),1);
+        const target=_boardData.columns.find(c=>c.id===toTier);
+        if(target&&item){item.tier=toTier;target.items.push(item);}
+        renderBoard();
+      } else { status.textContent='Error: '+result.error; }
+    });
+  });
+}
+
+// ── Quest Check ────────────────────────────────────────────────────────────────
+
+let _checkLoaded=false;
+
+async function loadCheck() {
+  _checkLoaded=true;
+  const data=await api('/api/violations');
+  const violations=data.violations||[], unresolved=data.unresolved||[];
+  document.getElementById('check-violations').innerHTML=
+    violations.length===0?'<span style="color:var(--pass)">✓ 0 violations</span>':
+    '<strong style="color:var(--fail)">'+violations.length+' violation'+(violations.length!==1?'s':'')+'</strong>';
+  document.getElementById('check-unresolved').innerHTML='<span style="color:var(--warn)">'+unresolved.length+' unresolved</span>';
+  document.getElementById('check-checked').textContent=(data.checked||0)+' quests checked';
+
+  const scroll=document.getElementById('check-scroll');
+  let html='';
+  if(violations.length){
+    html+='<div class="check-sh">Tier violations</div>'+
+      '<table class="check-table"><thead><tr><th>Chapter</th><th>Quest</th><th>Role</th><th>Item</th><th>Item tier</th><th>Chapter tier</th></tr></thead><tbody>'+
+      violations.map(v=>'<tr class="fail-row" onclick="goItem(\''+esc(v.item||'')+'\');goSearch()">'+
+        '<td class="mono">'+esc(v.chapter||'')+'</td><td class="mono">'+esc(v.quest||'')+'</td>'+
+        '<td><span style="font:500 10px var(--font-mono)">'+esc(v.role||'')+'</span></td>'+
+        '<td class="mono">'+esc(v.item||'')+'</td>'+
+        '<td>'+tierBadge(v.item_tier)+'</td><td>'+tierBadge(v.chapter_tier)+'</td>'+
+      '</tr>').join('')+'</tbody></table>';
+  } else {
+    html+='<div style="color:var(--pass);padding:12px;background:var(--pass-soft);border-radius:6px;margin-bottom:20px;font-size:13px">'+
+      '✓ No tier-order violations in '+(data.checked||0)+' checked quests.</div>';
+  }
+  if(unresolved.length){
+    html+='<div class="check-sh" style="margin-top:4px">Unresolved — in checked chapters but no known tier ('+unresolved.length+')</div>'+
+      '<table class="check-table"><thead><tr><th>Chapter</th><th>Quest</th><th>Role</th><th>Item</th></tr></thead><tbody>'+
+      unresolved.slice(0,100).map(u=>'<tr onclick="goItem(\''+esc(u.item||'')+'\');goSearch()">'+
+        '<td class="mono">'+esc(u.chapter||'')+'</td><td class="mono">'+esc(u.quest||'')+'</td>'+
+        '<td><span style="font:500 10px var(--font-mono)">'+esc(u.role||'')+'</span></td>'+
+        '<td class="mono">'+esc(u.item||'')+'</td>'+
+      '</tr>').join('')+
+      (unresolved.length>100?'<tr><td colspan="4" style="color:var(--ink-subtle)">…and '+(unresolved.length-100)+' more</td></tr>':'')+
+      '</tbody></table>';
+  }
+  scroll.innerHTML=html||'<div class="loading">No data.</div>';
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────────
+initCraftWorkspace();
+handleHash();
+runSearch(); // populate icon grid on load
+</script>
+</body>
+</html>

@@ -1,0 +1,139 @@
+/* Pack Forge tokens: generated from tokens.json. Load this file, then bundle.css. */
+
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("../fonts/IBMPlexSans-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("../fonts/IBMPlexSans-500.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap; src: url("../fonts/IBMPlexSans-600.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 700; font-display: swap; src: url("../fonts/IBMPlexSans-700.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("../fonts/IBMPlexMono-400.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("../fonts/IBMPlexMono-500.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 600; font-display: swap; src: url("../fonts/IBMPlexMono-600.woff2") format("woff2"); }
+
+/* Dark is the default theme. */
+:root, [data-theme="dark"] {
+  --surface-000: #161618;
+  --surface-100: #1d1d20;
+  --surface-200: #26262a;
+  --surface-300: #303035;
+  --line: #34343a;
+  --line-strong: #4a4a52;
+  --line-control: #7a7a83;
+  --ink: #ece7df;
+  --ink-muted: #b0aba2;
+  --ink-subtle: #928e86;
+  --primary: #5cc2b3;
+  --primary-hover: #7fd4c7;
+  --on-primary: #0d2622;
+  --primary-soft: #183531;
+  --secondary: #d6905e;
+  --on-secondary: #2a160a;
+  --secondary-soft: #3a2619;
+  --focus: #8fe6d8;
+  --pass: #6db3ee;
+  --pass-soft: #13283a;
+  --warn: #f0c04a;
+  --warn-soft: #33290f;
+  --fail: #ff8f5a;
+  --fail-soft: #3b1d12;
+  --info: #b9b2ec;
+  --info-soft: #25223d;
+  --tier-0: #8a6748;
+  --tier-1: #e08a4c;
+  --tier-2: #ecc650;
+  --tier-3: #6f9c3e;
+  --tier-4: #52c4b2;
+  --tier-5: #6f8fe8;
+  --tier-6: #cfaaf7;
+  --on-tier-0: #ffffff;
+  --on-tier-1: #141416;
+  --on-tier-2: #141416;
+  --on-tier-3: #141416;
+  --on-tier-4: #141416;
+  --on-tier-5: #141416;
+  --on-tier-6: #141416;
+  --tier-edge: #00000000;
+  --glyph-tier-2: #ecc650;
+  --shadow-drag: 0 8px 24px rgba(0,0,0,0.55);
+  --shadow-panel: 0 1px 0 rgba(255,255,255,0.03);
+}
+
+[data-theme="light"] {
+  --surface-000: #f3f0ea;
+  --surface-100: #fbfaf7;
+  --surface-200: #f0ece5;
+  --surface-300: #e6e0d6;
+  --line: #e0dbd1;
+  --line-strong: #cbc4b7;
+  --line-control: #8a8479;
+  --ink: #1e1e20;
+  --ink-muted: #57534c;
+  --ink-subtle: #6a665e;
+  --primary: #1b6e65;
+  --primary-hover: #14574f;
+  --on-primary: #ffffff;
+  --primary-soft: #d9eeea;
+  --secondary: #94502a;
+  --on-secondary: #ffffff;
+  --secondary-soft: #f4e3d6;
+  --focus: #0f5c54;
+  --pass: #0b5fa0;
+  --pass-soft: #dde9f5;
+  --warn: #835600;
+  --warn-soft: #faefd0;
+  --fail: #b23d0a;
+  --fail-soft: #f9dfd2;
+  --info: #5847a8;
+  --info-soft: #e8e5f7;
+  --tier-0: #6b4a2e;
+  --tier-1: #a8551c;
+  --tier-2: #d6a21e;
+  --tier-3: #41702a;
+  --tier-4: #1a7f74;
+  --tier-5: #3a5fc0;
+  --tier-6: #5b2d8f;
+  --on-tier-0: #ffffff;
+  --on-tier-1: #ffffff;
+  --on-tier-2: #141416;
+  --on-tier-3: #ffffff;
+  --on-tier-4: #ffffff;
+  --on-tier-5: #ffffff;
+  --on-tier-6: #ffffff;
+  --tier-edge: #0000002e;
+  --glyph-tier-2: #a97d10;
+  --shadow-drag: 0 8px 24px rgba(40,30,20,0.18);
+  --shadow-panel: 0 1px 2px rgba(40,30,20,0.06);
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --row-height: 32px;
+  --control-height: 32px;
+  --control-height-sm: 24px;
+  --panel-width: 360px;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+
+/* Type styles */
+.display { font-family: var(--font-sans); font-size: 48px; line-height: 52px; font-weight: 600; letter-spacing: -0.02em; }
+.title-1 { font-family: var(--font-sans); font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; }
+.title-2 { font-family: var(--font-sans); font-size: 18px; line-height: 24px; font-weight: 600; }
+.title-3 { font-family: var(--font-sans); font-size: 15px; line-height: 20px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.body-sm { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 400; }
+.label { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.01em; }
+.overline { font-family: var(--font-sans); font-size: 11px; line-height: 14px; font-weight: 600; letter-spacing: 0.12em; }
+.id { font-family: var(--font-mono); font-size: 13px; line-height: 18px; font-weight: 400; }
+.id-sm { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 400; }
+.id-strong { font-family: var(--font-mono); font-size: 13px; line-height: 18px; font-weight: 500; }
+.code { font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 400; }
