@@ -1,6 +1,6 @@
 # modpack-lab / capture make targets. Include from a pack Makefile:
-#   PACKFORGE_ROOT ?= ../../../../minecraft-packforge
-#   include $(PACKFORGE_ROOT)/capture/lab.mk
+#   PACKFORGE_ROOT ?= $(abspath ../../../minecraft-packforge)   # from <cp-verdant>/packs/<pack>
+#   -include $(PACKFORGE_ROOT)/capture/lab.mk
 # LAB_DIR defaults to this file's own directory (the capture/ dir in packforge), computed at include time.
 _CAPTURE_DIR := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 LAB_DIR     ?= $(_CAPTURE_DIR)
