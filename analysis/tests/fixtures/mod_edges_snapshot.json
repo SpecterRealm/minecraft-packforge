@@ -1,0 +1,72 @@
+{
+  "schema": 3,
+  "source": "server",
+  "meta": { "pack": "test", "version": "0.0.0" },
+  "items": {
+    "alpha:ingot": { "mod": "alpha", "stack": 64, "tags": ["c:ingots/steel"] },
+    "alpha:dust": { "mod": "alpha", "stack": 64, "tags": [] },
+    "beta:ingot": { "mod": "beta", "stack": 64, "tags": ["c:ingots/steel"] },
+    "beta:gear": { "mod": "beta", "stack": 64, "tags": [] },
+    "gamma:machine": { "mod": "gamma", "stack": 1, "tags": [] },
+    "minecraft:iron_ingot": { "mod": "minecraft", "stack": 64, "tags": [] }
+  },
+  "tags": {
+    "item": {
+      "c:ingots/steel": ["alpha:ingot", "beta:ingot"],
+      "c:dusts": ["alpha:dust"],
+      "c:gears": ["beta:gear", "#c:gears/nested"],
+      "c:gears/nested": ["gamma:machine"],
+      "alpha:private": ["alpha:dust", "beta:gear"]
+    },
+    "block": {},
+    "fluid": {}
+  },
+  "recipes": {
+    "alpha:crush": {
+      "type": "alpha:crushing",
+      "ingredient": { "item": "alpha:ingot" },
+      "result": { "id": "alpha:dust", "count": 2 }
+    },
+    "alpha:gear_from_beta": {
+      "type": "minecraft:crafting_shaped",
+      "pattern": ["BB", "BB"],
+      "key": { "B": { "item": "beta:ingot" } },
+      "result": { "id": "alpha:ingot", "count": 1 }
+    },
+    "alpha:steel_tag": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [{ "tag": "c:ingots/steel" }, { "item": "minecraft:iron_ingot" }],
+      "result": { "id": "alpha:dust", "count": 1 }
+    },
+    "beta:machine_part": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [{ "item": "alpha:dust" }, { "item": "alpha:ingot" }],
+      "result": { "id": "beta:gear", "count": 1 }
+    },
+    "gamma:assemble": {
+      "type": "gamma:assembling",
+      "inputs": ["alpha:dust", { "tag": "c:gears" }],
+      "result": { "id": "gamma:machine", "count": 1 }
+    },
+    "kubejs:bridge": {
+      "type": "beta:pressing",
+      "ingredient": { "item": "alpha:dust" },
+      "result": { "id": "beta:ingot", "count": 1 }
+    },
+    "gamma:self": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [{ "item": "gamma:machine" }],
+      "result": { "id": "alpha:ingot", "count": 1 }
+    }
+  },
+  "sources": {
+    "block": {
+      "alpha:blocks/ore": { "type": "minecraft:block", "pools": [] },
+      "beta:blocks/ore": { "type": "minecraft:block", "pools": [] }
+    },
+    "entity": { "alpha:entities/golem": { "type": "minecraft:entity", "pools": [] } },
+    "chest": {}
+  },
+  "gaps": [],
+  "done": {}
+}

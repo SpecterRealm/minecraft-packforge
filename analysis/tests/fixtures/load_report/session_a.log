@@ -1,0 +1,15 @@
+[11Dec2026 21:56:16.639] [main/INFO] [cpw.mods.modlauncher.Launcher/MODLAUNCHER]: ModLauncher running: args [--version, 1.21.1]
+[11Dec2026 21:56:17.164] [main/INFO] [net.neoforged.fml.loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "a.jar"
+[11Dec2026 21:56:19.000] [main/INFO] [net.neoforged.fml.loading.moddiscovery.ModDiscoverer/SCAN]: Found mod file "b.jar"
+[11Dec2026 21:56:30.000] [modloading-worker-0/INFO] [Applied Energistics 2/]: Registering content
+[11Dec2026 21:56:34.000] [modloading-worker-1/INFO] [Applied Energistics 2/]: Done in 3.5 s
+[11Dec2026 21:56:40.000] [modloading-worker-0/WARN] [Mekanism/]: Config value 12 missing
+[11Dec2026 21:56:41.000] [modloading-worker-0/WARN] [Mekanism/]: Config value 99 missing
+[11Dec2026 21:56:50.000] [modloading-worker-0/ERROR] [Mekanism/]: Failed to load recipe mekanism:foo
+java.lang.IllegalStateException: boom
+	at mekanism.Foo.bar(Foo.java:1)
+[11Dec2026 21:57:10.000] [modloading-worker-0/INFO] [KubeJS/]: Done in 58.16 ms
+[11Dec2026 21:57:20.000] [Render thread/INFO] [net.minecraft.client.Minecraft/]: Setting user: Dev
+[11Dec2026 21:57:30.000] [Render thread/ERROR] [Create/]: Missing texture create:foo
+[11Dec2026 21:58:16.000] [Render thread/INFO] [com.mojang.blaze3d.audio.Library/]: Sound engine started
+[11Dec2026 21:58:20.000] [Render thread/INFO] [Create/]: after ready

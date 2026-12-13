@@ -1,0 +1,521 @@
+{
+ "schema": 3,
+ "source": "server",
+ "meta": {
+  "pack": "fixture",
+  "version": "0.0.0"
+ },
+ "items": {
+  "minecraft:oak_log": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:oak_planks": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:stick": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:crafting_table": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:wooden_pickaxe": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:chest": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:dirt": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:cobblestone": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:stone": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:furnace": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:stone_pickaxe": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:raw_iron": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:iron_ingot": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:iron_pickaxe": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:diamond": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:mystery": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:press_widget": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:clay": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:clay_ball": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  },
+  "minecraft:andesite": {
+   "mod": "minecraft",
+   "stack": 64,
+   "tags": []
+  }
+ },
+ "tags": {
+  "item": {
+   "minecraft:planks": [
+    "minecraft:oak_planks"
+   ]
+  },
+  "block": {
+   "minecraft:mineable/axe": [
+    "minecraft:oak_log",
+    "minecraft:crafting_table",
+    "minecraft:chest"
+   ],
+   "minecraft:mineable/shovel": [
+    "minecraft:dirt",
+    "minecraft:clay"
+   ],
+   "minecraft:mineable/pickaxe": [
+    "minecraft:stone",
+    "minecraft:cobblestone",
+    "minecraft:iron_ore",
+    "minecraft:diamond_ore",
+    "minecraft:furnace",
+    "minecraft:andesite"
+   ],
+   "minecraft:needs_stone_tool": [
+    "minecraft:iron_ore"
+   ],
+   "minecraft:needs_iron_tool": [
+    "minecraft:diamond_ore"
+   ],
+   "minecraft:incorrect_for_wooden_tool": [
+    "minecraft:iron_ore",
+    "minecraft:diamond_ore"
+   ],
+   "minecraft:incorrect_for_stone_tool": [
+    "minecraft:diamond_ore"
+   ],
+   "minecraft:base_stone_overworld": [
+    "minecraft:stone",
+    "minecraft:andesite"
+   ]
+  },
+  "fluid": {}
+ },
+ "recipes": {
+  "minecraft:oak_planks": {
+   "type": "minecraft:crafting_shapeless",
+   "ingredients": [
+    {
+     "item": "minecraft:oak_log"
+    }
+   ],
+   "result": {
+    "id": "minecraft:oak_planks",
+    "count": 4
+   }
+  },
+  "minecraft:stick": {
+   "type": "minecraft:crafting_shaped",
+   "pattern": [
+    "#",
+    "#"
+   ],
+   "key": {
+    "#": {
+     "tag": "minecraft:planks"
+    }
+   },
+   "result": {
+    "id": "minecraft:stick",
+    "count": 1
+   }
+  },
+  "minecraft:crafting_table": {
+   "type": "minecraft:crafting_shaped",
+   "pattern": [
+    "##",
+    "##"
+   ],
+   "key": {
+    "#": {
+     "tag": "minecraft:planks"
+    }
+   },
+   "result": {
+    "id": "minecraft:crafting_table",
+    "count": 1
+   }
+  },
+  "minecraft:wooden_pickaxe": {
+   "type": "minecraft:crafting_shaped",
+   "pattern": [
+    "XXX",
+    " # ",
+    " # "
+   ],
+   "key": {
+    "X": {
+     "tag": "minecraft:planks"
+    },
+    "#": {
+     "item": "minecraft:stick"
+    }
+   },
+   "result": {
+    "id": "minecraft:wooden_pickaxe",
+    "count": 1
+   }
+  },
+  "minecraft:chest": {
+   "type": "minecraft:crafting_shaped",
+   "pattern": [
+    "###",
+    "# #",
+    "###"
+   ],
+   "key": {
+    "#": {
+     "tag": "minecraft:planks"
+    }
+   },
+   "result": {
+    "id": "minecraft:chest",
+    "count": 1
+   }
+  },
+  "minecraft:furnace": {
+   "type": "minecraft:crafting_shaped",
+   "pattern": [
+    "###",
+    "# #",
+    "###"
+   ],
+   "key": {
+    "#": {
+     "item": "minecraft:cobblestone"
+    }
+   },
+   "result": {
+    "id": "minecraft:furnace",
+    "count": 1
+   }
+  },
+  "minecraft:stone_pickaxe": {
+   "type": "minecraft:crafting_shaped",
+   "pattern": [
+    "XXX",
+    " # ",
+    " # "
+   ],
+   "key": {
+    "X": {
+     "item": "minecraft:cobblestone"
+    },
+    "#": {
+     "item": "minecraft:stick"
+    }
+   },
+   "result": {
+    "id": "minecraft:stone_pickaxe",
+    "count": 1
+   }
+  },
+  "minecraft:iron_pickaxe": {
+   "type": "minecraft:crafting_shaped",
+   "pattern": [
+    "XXX",
+    " # ",
+    " # "
+   ],
+   "key": {
+    "X": {
+     "item": "minecraft:iron_ingot"
+    },
+    "#": {
+     "item": "minecraft:stick"
+    }
+   },
+   "result": {
+    "id": "minecraft:iron_pickaxe",
+    "count": 1
+   }
+  },
+  "minecraft:stone": {
+   "type": "minecraft:smelting",
+   "ingredient": {
+    "item": "minecraft:cobblestone"
+   },
+   "result": {
+    "id": "minecraft:stone"
+   }
+  },
+  "minecraft:iron_ingot_from_smelting_raw_iron": {
+   "type": "minecraft:smelting",
+   "ingredient": {
+    "item": "minecraft:raw_iron"
+   },
+   "result": {
+    "id": "minecraft:iron_ingot"
+   }
+  },
+  "test:press_widget": {
+   "type": "test:press",
+   "ingredients": [
+    {
+     "item": "minecraft:oak_planks"
+    }
+   ],
+   "result": {
+    "id": "minecraft:press_widget"
+   }
+  },
+  "minecraft:clay": {
+   "type": "minecraft:crafting_shaped",
+   "pattern": [
+    "##",
+    "##"
+   ],
+   "key": {
+    "#": {
+     "item": "minecraft:clay_ball"
+    }
+   },
+   "result": {
+    "id": "minecraft:clay",
+    "count": 1
+   }
+  },
+  "minecraft:andesite": {
+   "type": "minecraft:crafting_shapeless",
+   "ingredients": [
+    {
+     "item": "minecraft:diorite"
+    },
+    {
+     "item": "minecraft:cobblestone"
+    }
+   ],
+   "result": {
+    "id": "minecraft:andesite",
+    "count": 2
+   }
+  }
+ },
+ "sources": {
+  "block": {
+   "minecraft:blocks/oak_log": {
+    "type": "minecraft:block",
+    "pools": [
+     {
+      "entries": [
+       {
+        "type": "minecraft:item",
+        "name": "minecraft:oak_log"
+       }
+      ]
+     }
+    ]
+   },
+   "minecraft:blocks/dirt": {
+    "type": "minecraft:block",
+    "pools": [
+     {
+      "entries": [
+       {
+        "type": "minecraft:item",
+        "name": "minecraft:dirt"
+       }
+      ]
+     }
+    ]
+   },
+   "minecraft:blocks/stone": {
+    "type": "minecraft:block",
+    "pools": [
+     {
+      "entries": [
+       {
+        "type": "minecraft:item",
+        "name": "minecraft:cobblestone"
+       }
+      ]
+     }
+    ]
+   },
+   "minecraft:blocks/cobblestone": {
+    "type": "minecraft:block",
+    "pools": [
+     {
+      "entries": [
+       {
+        "type": "minecraft:item",
+        "name": "minecraft:cobblestone"
+       }
+      ]
+     }
+    ]
+   },
+   "minecraft:blocks/iron_ore": {
+    "type": "minecraft:block",
+    "pools": [
+     {
+      "entries": [
+       {
+        "type": "minecraft:item",
+        "name": "minecraft:raw_iron"
+       }
+      ]
+     }
+    ]
+   },
+   "minecraft:blocks/diamond_ore": {
+    "type": "minecraft:block",
+    "pools": [
+     {
+      "entries": [
+       {
+        "type": "minecraft:item",
+        "name": "minecraft:diamond"
+       }
+      ]
+     }
+    ]
+   },
+   "minecraft:blocks/crafting_table": {
+    "type": "minecraft:block",
+    "pools": [
+     {
+      "entries": [
+       {
+        "type": "minecraft:item",
+        "name": "minecraft:crafting_table"
+       }
+      ]
+     }
+    ]
+   },
+   "minecraft:blocks/furnace": {
+    "type": "minecraft:block",
+    "pools": [
+     {
+      "entries": [
+       {
+        "type": "minecraft:item",
+        "name": "minecraft:furnace"
+       }
+      ]
+     }
+    ]
+   },
+   "minecraft:blocks/clay": {
+    "type": "minecraft:block",
+    "pools": [
+     {
+      "entries": [
+       {
+        "type": "minecraft:alternatives",
+        "children": [
+         {
+          "type": "minecraft:item",
+          "conditions": [
+           {
+            "condition": "minecraft:match_tool",
+            "predicate": {
+             "predicates": {
+              "minecraft:enchantments": [
+               {
+                "enchantments": "minecraft:silk_touch",
+                "levels": {
+                 "min": 1
+                }
+               }
+              ]
+             }
+            }
+           }
+          ],
+          "name": "minecraft:clay"
+         },
+         {
+          "type": "minecraft:item",
+          "name": "minecraft:clay_ball"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "minecraft:blocks/andesite": {
+    "type": "minecraft:block",
+    "pools": [
+     {
+      "entries": [
+       {
+        "type": "minecraft:item",
+        "name": "minecraft:andesite"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "entity": {},
+  "chest": {},
+  "fishing": {},
+  "archaeology": {},
+  "other": {}
+ },
+ "gaps": [],
+ "done": {}
+}

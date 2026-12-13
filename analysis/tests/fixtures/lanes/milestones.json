@@ -1,0 +1,101 @@
+{
+  "pack": "u",
+  "status": "proposed",
+  "lanes": [
+    {
+      "id": "x",
+      "name": "Lane X",
+      "pack": "pa"
+    },
+    {
+      "id": "y",
+      "name": "Lane Y",
+      "pack": "pb"
+    },
+    {
+      "id": "c",
+      "name": "Combat",
+      "pack": null,
+      "shared": false
+    }
+  ],
+  "tiers": [
+    {
+      "id": "t0",
+      "name": "Bare hands",
+      "lane_neutral": true,
+      "chapters": [],
+      "shared": [],
+      "cells": {}
+    },
+    {
+      "id": "t1",
+      "name": "Furnace",
+      "chapters": [],
+      "shared": [
+        {
+          "item": "test:furnace",
+          "kind": "gate"
+        }
+      ],
+      "cells": {}
+    },
+    {
+      "id": "t2",
+      "name": "Press",
+      "chapters": [],
+      "shared": [],
+      "cells": {
+        "x": [
+          {
+            "item": "test:press",
+            "kind": "gate"
+          },
+          {
+            "item": "test:plate",
+            "kind": "gate"
+          }
+        ],
+        "y": [],
+        "c": [
+          {
+            "item": "test:boss_drop",
+            "kind": "activity"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t3",
+      "name": "Bridge",
+      "chapters": [],
+      "shared": [],
+      "cells": {
+        "x": [
+          {
+            "item": "test:g1",
+            "kind": "gate"
+          }
+        ],
+        "y": [
+          {
+            "item": "test:g2",
+            "kind": "gate"
+          }
+        ],
+        "c": []
+      }
+    },
+    {
+      "id": "t4",
+      "name": "Late",
+      "chapters": [],
+      "shared": [],
+      "cells": {
+        "x": [],
+        "y": [],
+        "c": []
+      }
+    }
+  ]
+}

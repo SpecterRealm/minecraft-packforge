@@ -1,0 +1,17 @@
+{
+  "tag_rules": [
+    { "id": "t-pick", "tag": ["c:tools/pickaxes"], "purpose": "tool/pickaxe" },
+    {
+      "id": "t-ingot",
+      "tag": ["c:ingots", "c:ingots/*"],
+      "purpose": "material/ingot"
+    },
+    { "id": "t-gear", "tag": ["c:gears"], "purpose": "material/gear" },
+    { "id": "t-food", "tag": ["c:foods"], "purpose": "food" }
+  ],
+  "id_rules": [
+    { "id": "i-stairs", "id_regex": "stairs$", "purpose": "decor/stairs" },
+    { "id": "i-ingot", "id_regex": "_ingot$", "purpose": "material/ingot" }
+  ],
+  "mod_defaults": [{ "id": "m-beta", "mod": "beta", "purpose": "machine/misc" }]
+}

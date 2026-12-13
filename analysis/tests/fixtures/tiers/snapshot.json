@@ -1,0 +1,275 @@
+{
+  "schema": 3,
+  "source": "server",
+  "meta": {
+    "pack": "test",
+    "version": "0.0.0"
+  },
+  "items": {
+    "test:log": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:planks": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:cobble": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:furnace": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:raw_ore": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:ingot": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:press": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:plate": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:circuit": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:gem_a": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:gem_b": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:gadget": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:wood_pick": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    },
+    "test:island": {
+      "mod": "test",
+      "stack": 64,
+      "tags": []
+    }
+  },
+  "tags": {
+    "item": {
+      "c:gems": ["test:gem_a", "test:gem_b"]
+    },
+    "block": {},
+    "fluid": {}
+  },
+  "recipes": {
+    "test:planks": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [
+        {
+          "item": "test:log"
+        }
+      ],
+      "result": {
+        "id": "test:planks",
+        "count": 1
+      }
+    },
+    "test:wood_pick": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [
+        {
+          "item": "test:planks"
+        }
+      ],
+      "result": {
+        "id": "test:wood_pick",
+        "count": 1
+      }
+    },
+    "test:furnace": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [
+        {
+          "item": "test:cobble"
+        }
+      ],
+      "result": {
+        "id": "test:furnace",
+        "count": 1
+      }
+    },
+    "test:ingot": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [
+        {
+          "item": "test:raw_ore"
+        },
+        {
+          "item": "test:furnace"
+        }
+      ],
+      "result": {
+        "id": "test:ingot",
+        "count": 1
+      }
+    },
+    "test:press": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [
+        {
+          "item": "test:ingot"
+        },
+        {
+          "item": "test:planks"
+        }
+      ],
+      "result": {
+        "id": "test:press",
+        "count": 1
+      }
+    },
+    "test:plate": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [
+        {
+          "item": "test:ingot"
+        },
+        {
+          "item": "test:press"
+        }
+      ],
+      "result": {
+        "id": "test:plate",
+        "count": 1
+      }
+    },
+    "test:circuit": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [
+        {
+          "item": "test:plate"
+        },
+        {
+          "item": "test:raw_ore"
+        }
+      ],
+      "result": {
+        "id": "test:circuit",
+        "count": 1
+      }
+    },
+    "test:gem_b": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [
+        {
+          "item": "test:plate"
+        }
+      ],
+      "result": {
+        "id": "test:gem_b",
+        "count": 1
+      }
+    },
+    "test:gadget": {
+      "type": "minecraft:crafting_shapeless",
+      "ingredients": [
+        {
+          "tag": "c:gems"
+        },
+        {
+          "item": "test:planks"
+        }
+      ],
+      "result": {
+        "id": "test:gadget",
+        "count": 1
+      }
+    }
+  },
+  "sources": {
+    "block": {
+      "test:blocks/log": {
+        "type": "minecraft:block",
+        "pools": [
+          {
+            "entries": [
+              {
+                "type": "minecraft:item",
+                "name": "test:log"
+              }
+            ]
+          }
+        ]
+      },
+      "test:blocks/cobble": {
+        "type": "minecraft:block",
+        "pools": [
+          {
+            "entries": [
+              {
+                "type": "minecraft:item",
+                "name": "test:cobble"
+              }
+            ]
+          }
+        ]
+      },
+      "test:blocks/raw_ore": {
+        "type": "minecraft:block",
+        "pools": [
+          {
+            "entries": [
+              {
+                "type": "minecraft:item",
+                "name": "test:raw_ore"
+              }
+            ]
+          }
+        ]
+      },
+      "test:blocks/gem_a": {
+        "type": "minecraft:block",
+        "pools": [
+          {
+            "entries": [
+              {
+                "type": "minecraft:item",
+                "name": "test:gem_a"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "entity": {},
+    "chest": {},
+    "fishing": {},
+    "archaeology": {},
+    "other": {}
+  },
+  "gaps": [],
+  "done": {}
+}

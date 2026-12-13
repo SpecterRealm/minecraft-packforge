@@ -1,0 +1,59 @@
+{
+  "pack": "test",
+  "status": "proposed",
+  "lanes": [
+    {
+      "id": "x",
+      "name": "Lane X",
+      "pack": "pa"
+    },
+    {
+      "id": "y",
+      "name": "Lane Y",
+      "pack": "pb"
+    }
+  ],
+  "tiers": [
+    {
+      "id": "t0",
+      "name": "Bare hands",
+      "lane_neutral": true,
+      "chapters": ["c1_*"],
+      "shared": [],
+      "cells": {}
+    },
+    {
+      "id": "t1",
+      "name": "Furnace",
+      "chapters": ["c2_*"],
+      "shared": [
+        {
+          "item": "test:furnace",
+          "kind": "gate"
+        }
+      ],
+      "cells": {}
+    },
+    {
+      "id": "t2",
+      "name": "Press",
+      "chapters": ["c3_*"],
+      "shared": [],
+      "cells": {
+        "x": [
+          {
+            "item": "test:press",
+            "kind": "gate"
+          }
+        ],
+        "y": [
+          {
+            "item": "test:arena_loot",
+            "kind": "activity",
+            "note": "boss drop, nothing uses it"
+          }
+        ]
+      }
+    }
+  ]
+}
