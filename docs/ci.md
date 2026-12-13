@@ -1,7 +1,7 @@
 # CI and releases
 
 ## Summary
-- Status: pipelines written (PF-3); the repository is not enabled in Woodpecker yet and no pipeline has run.
+- Status: enabled in Woodpecker (Woodpecker repository id 11). `checks` passed on `main` (manual pipeline 1, 13 Dec 2026). Not yet: the release token and its agent, and `checks` as a required status.
 - CI runs on the homelab Woodpecker (k3s), not GitHub-hosted runners: Mike's exception for this SpecterRealm org repository (GitHub minutes).
 - Releases go to this repository's GitHub Releases: Mike's exception to "no more GitHub services", for this repository only.
 - No Node build step, ever (CP-641).
