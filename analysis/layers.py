@@ -13,7 +13,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-try:  # package import (python -m tools.cp_analysis) or flat import (tests)
+try:  # package import (python3 -m analysis) or flat import (tests)
     from .graph import SnapshotGraph, _loot_items_from_table, _result_id
     from .tiers import ingredient_slots
 except ImportError:  # pragma: no cover

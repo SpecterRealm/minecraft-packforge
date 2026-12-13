@@ -14,8 +14,8 @@ FIX = Path(__file__).parent / "fixtures" / "load_report"
 
 
 def _lr():
-    import conftest  # noqa: F401  registers tools.cp_analysis, so this file also runs on its own under unittest
-    import tools.cp_analysis.commands.load_report as lr
+    import conftest  # noqa: F401  registers analysis, so this file also runs on its own under unittest
+    import analysis.commands.load_report as lr
     return lr
 
 
@@ -94,7 +94,7 @@ class TestLoadReport(unittest.TestCase):
         import shutil
         import tempfile
         _lr()
-        import tools.cp_analysis.cli as cli
+        import analysis.cli as cli
         with tempfile.TemporaryDirectory() as d:
             paths = []
             for name in ("i1", "i2"):
@@ -136,7 +136,7 @@ class TestLoadReport(unittest.TestCase):
 
     def test_cli_compares_two_files_and_json(self):
         _lr()
-        import tools.cp_analysis.cli as cli
+        import analysis.cli as cli
         a, b = str(FIX / "session_a.log"), str(FIX / "session_b.log")
         buf = io.StringIO()
         with redirect_stdout(buf):
@@ -152,7 +152,7 @@ class TestLoadReport(unittest.TestCase):
 
     def test_cli_needs_a_source(self):
         _lr()
-        import tools.cp_analysis.cli as cli
+        import analysis.cli as cli
         with redirect_stderr(io.StringIO()):
             self.assertEqual(cli.main(["load-report"]), 2)
             self.assertEqual(cli.main(["load-report", "--session", "x"]), 2)

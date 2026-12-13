@@ -18,7 +18,7 @@ TINY = FIXTURES / "tiny_snapshot.json"
 
 def _load():
     # commands use relative imports, so load them through the registered package.
-    import tools.cp_analysis.commands.mod_edges as me  # noqa: E402  (conftest registers the alias)
+    import analysis.commands.mod_edges as me  # noqa: E402  (conftest registers the alias)
     return me
 
 
@@ -188,7 +188,7 @@ class TestRecipeRefsRealShapes(unittest.TestCase):
 
 class TestModEdgesCli(unittest.TestCase):
     def _run(self, argv):
-        from tools.cp_analysis.cli import main
+        from analysis.cli import main
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = main(argv)

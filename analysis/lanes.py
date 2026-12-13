@@ -27,7 +27,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-try:  # package import (python -m tools.cp_analysis) or flat import (tests)
+try:  # package import (python3 -m analysis) or flat import (tests)
     from .tiers import ACTIVITY, GATE, KINDS, Milestones
 except ImportError:  # pragma: no cover
     from tiers import ACTIVITY, GATE, KINDS, Milestones  # type: ignore[no-redef]

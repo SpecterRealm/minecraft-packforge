@@ -1,4 +1,4 @@
-"""Entry point: python -m tools.cp_analysis <command> [args]"""
+"""Entry point: python3 -m analysis <command> [args]"""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,7 @@ from pathlib import Path
 
 def _make_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="cp-analysis",
+        prog="analysis",
         description="Colony Protocol item graph analysis",
     )
     p.add_argument("--json", action="store_true", help="output as JSON")
@@ -44,7 +44,7 @@ def _make_parser() -> argparse.ArgumentParser:
     # coverage
     pc = sub.add_parser("coverage", help="print each pack's tier x lane grid with empty and thin cells flagged")
     pc.add_argument("milestones", help="per-pack milestones JSON (a tier x lane grid)")
-    pc.add_argument("assignment", help="mod assignment JSON (tools/series/mod-assignment.json)")
+    pc.add_argument("assignment", help="mod assignment JSON (cp-verdant tools/series/mod-assignment.json)")
     pc.add_argument("--mods-dir", help="the pack's mods folder; reports mods missing from or extra in the assignment")
     pc.add_argument("--thin", type=int, default=3, help="a cell with fewer than this many entries is THIN (default 3)")
     pc.add_argument("--strict", action="store_true", help="exit 1 when any cell is flagged (default: only on drift or bad data)")
@@ -61,16 +61,16 @@ def _make_parser() -> argparse.ArgumentParser:
     pd.add_argument("database", help="the mod database Markdown (tables with Mod, CurseForge, P1 to P3 columns)")
     pd.add_argument("mods_dir", help="the pack's mods folder")
     pd.add_argument("--milestones", required=True, help="per-pack milestones JSON (a tier x lane grid)")
-    pd.add_argument("--assignment", required=True, help="mod assignment JSON (tools/series/mod-assignment.json)")
-    pd.add_argument("--lane-map", help="section to lane rules (default tools/series/candidate-lanes.json)")
+    pd.add_argument("--assignment", required=True, help="mod assignment JSON (cp-verdant tools/series/mod-assignment.json)")
+    pd.add_argument("--lane-map", help="section to lane rules (default $CP_VERDANT_ROOT/tools/series/candidate-lanes.json)")
     pd.add_argument("--thin", type=int, default=3, help="a cell with fewer than this many entries is THIN (default 3)")
     pd.add_argument("--availability", action="store_true", help="look each candidate up on CurseForge (packwiz curseforge add in a scratch pack with the pack's versions) and on Modrinth (1.21.1 NeoForge)")
     pd.add_argument("--packwiz", default="packwiz", help="packwiz binary for the CurseForge lookup (default: packwiz on PATH)")
 
     # purpose
     pu = sub.add_parser("purpose", help="one row per captured item with a rule-based purpose; writes purpose.csv and purpose-summary.md")
-    pu.add_argument("snapshot", nargs="?", default="packs/liminal/capture/current.json", help="path to schema 3 snapshot JSON (default packs/liminal/capture/current.json)")
-    pu.add_argument("--rules", help="rules file (default tools/cp-analysis/purpose_rules.json)")
+    pu.add_argument("snapshot", nargs="?", default="packs/liminal/capture/current.json", help="path to schema 3 snapshot JSON (default packs/liminal/capture/current.json, relative to the current directory: run from the cp-verdant root)")
+    pu.add_argument("--rules", help="rules file (default analysis/purpose_rules.json)")
     pu.add_argument("--out", help="output folder (default: beside the snapshot)")
 
     # load-report
@@ -79,13 +79,13 @@ def _make_parser() -> argparse.ArgumentParser:
     pl.add_argument("--loki-url", help="Loki base URL; reads job=mac source=prism with GET query_range only")
     pl.add_argument("--pack", default="liminal", help="pack label for the Loki query (default liminal)")
     pl.add_argument("--session", action="append", default=[], help="session label to fetch from Loki, e.g. 20261211T215616 (repeatable)")
-    pl.add_argument("--assignment", help="tools/series/mod-assignment.json, to name rows by mod id so they join with the purpose table")
+    pl.add_argument("--assignment", help="cp-verdant tools/series/mod-assignment.json, to name rows by mod id so they join with the purpose table")
     pl.add_argument("--top", type=int, default=25, help="rows shown (default 25)")
 
     # layers
     py = sub.add_parser("layers", help="capability layers from hand-collected items up: stations and tool levels open each next layer")
     py.add_argument("snapshot", help="path to schema 3 snapshot JSON")
-    py.add_argument("--stations", help="recipe type to station map (default tools/cp-analysis/stations.json)")
+    py.add_argument("--stations", help="recipe type to station map (default analysis/stations.json)")
     py.add_argument("--milestones", help="per-pack milestones JSON; its optional cuts assign tiers to layers")
     py.add_argument("--item", metavar="ITEM_ID", help="explain why one item is in its layer")
     py.add_argument("--sample", type=int, default=8, help="sample items shown per layer (default 8)")

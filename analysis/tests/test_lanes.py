@@ -15,7 +15,12 @@ from tiers import Milestones, tier_violations  # noqa: E402
 
 TESTS = Path(__file__).parent
 FX = TESTS / "fixtures"
-REPO = TESTS.parent.parent.parent
+sys.path.insert(0, str(TESTS.parent))
+from verdant import configured, has_quest_reader, verdant_root  # noqa: E402
+
+# The shipped grid and assignment are pack data in cp-verdant (PF-4).
+REPO = verdant_root()
+VERDANT_CONFIGURED = configured()
 
 
 def cell(rep, pack, tier, lane):
@@ -74,6 +79,7 @@ class TestGridMilestones(unittest.TestCase):
         with self.assertRaises(ValueError):
             Milestones(data)
 
+    @unittest.skipUnless(has_quest_reader(), "needs the FTB Quests reader from cp-verdant: set CP_VERDANT_ROOT")
     def test_tier_violations_run_on_the_grid(self):
         g = SnapshotGraph.from_path(FX / "tiers" / "snapshot.json")
         flat = tier_violations(g, Milestones.load(FX / "tiers" / "milestones.json"), FX / "tiers" / "chapters")
@@ -202,27 +208,16 @@ class TestCoverage(unittest.TestCase):
 
 
 def _load_package():
-    """Register tools/cp-analysis as tools.cp_analysis (what conftest.py does for pytest)."""
-    import importlib.util
-    import types
-
-    if "tools.cp_analysis" in sys.modules:
-        return
-    pkg = TESTS.parent
-    if "tools" not in sys.modules:
-        t = types.ModuleType("tools")
-        t.__path__ = [str(pkg.parent)]
-        sys.modules["tools"] = t
-    spec = importlib.util.spec_from_file_location("tools.cp_analysis", pkg / "__init__.py", submodule_search_locations=[str(pkg)])
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["tools.cp_analysis"] = mod
-    spec.loader.exec_module(mod)
+    """Put the repo root on sys.path so the analysis package imports."""
+    root = str(Path(__file__).resolve().parents[2])
+    if root not in sys.path:
+        sys.path.insert(0, root)
 
 
 class TestCoverageCommand(unittest.TestCase):
     def run_cmd(self, *argv):
         _load_package()
-        from tools.cp_analysis.commands.coverage import run as run_coverage
+        from analysis.commands.coverage import run as run_coverage
 
         buf = io.StringIO()
         with redirect_stdout(buf):
@@ -251,12 +246,12 @@ class TestCoverageCommand(unittest.TestCase):
         self.assertEqual(self.run_cmd("nope.json", "nope2.json", None, 2, False, "text")[0], 2)
 
 
-@unittest.skipUnless((REPO / "packs" / "liminal" / "mods").is_dir(), "no Liminal pack in this checkout")
+@unittest.skipUnless(VERDANT_CONFIGURED and (REPO / "packs" / "liminal" / "mods").is_dir(), "set CP_VERDANT_ROOT to a cp-verdant checkout")
 class TestShippedData(unittest.TestCase):
     """The committed grid and assignment match each other and Liminal's mods folder."""
 
     def setUp(self):
-        self.ms = Milestones.load(REPO / "tools" / "cp-analysis" / "milestones" / "liminal.json")
+        self.ms = Milestones.load(REPO / "packs" / "liminal" / "milestones" / "liminal.json")
         self.asg = Assignment.load(REPO / "tools" / "series" / "mod-assignment.json")
 
     def test_every_liminal_mod_has_one_entry(self):
@@ -291,7 +286,7 @@ class TestShippedData(unittest.TestCase):
                 if not row["lane_neutral"]:
                     self.assertNotEqual(row["cells"]["combat"]["status"], "off-lane", (p["pack"], row["tier"]))
         code, text = TestCoverageCommand.run_cmd(
-            self, str(REPO / "tools/cp-analysis/milestones/liminal.json"), str(REPO / "tools/series/mod-assignment.json"), None, 3, False, "text"
+            self, str(REPO / "packs/liminal/milestones/liminal.json"), str(REPO / "tools/series/mod-assignment.json"), None, 3, False, "text"
         )
         self.assertNotIn("PROVISIONAL", text)
 

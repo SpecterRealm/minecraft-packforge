@@ -19,7 +19,7 @@ RULES = FIXTURES / "purpose_rules.json"
 
 
 def _purpose():
-    import tools.cp_analysis.commands.purpose as p  # conftest / __main__ register the alias
+    import analysis.commands.purpose as p  # conftest / __main__ register the alias
     return p
 
 

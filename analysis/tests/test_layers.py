@@ -123,7 +123,12 @@ class TestCuts(unittest.TestCase):
             Path(f.name).unlink()
 
     def test_no_cuts_key_is_empty(self):
-        self.assertEqual(load_cuts(Path(__file__).resolve().parent.parent / "milestones" / "liminal.json"), [])
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"tiers": [{"id": "t0"}, {"id": "t1"}]}, f)
+        try:
+            self.assertEqual(load_cuts(f.name), [])
+        finally:
+            Path(f.name).unlink()
 
 
 class TestPieces(unittest.TestCase):

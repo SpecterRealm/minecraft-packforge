@@ -1,4 +1,6 @@
-# cp-analysis
+# analysis
+
+The Pack Forge analysis engine. It moved here from cp-verdant `tools/cp-analysis` (PF-4); the pack data it reads stays in cp-verdant. The examples below run from the **cp-verdant root** with `PACKFORGE` pointing at this repository (for example `PACKFORGE=../minecraft-packforge`). The engine finds cp-verdant itself only for the defaults it reads from there (the candidate lane map and the FTB Quests chapter reader): `CP_VERDANT_ROOT`, else `~/Projects/specterrealm/minecraft-modpack-cp-verdant`.
 
 Item graph analysis for Colony Protocol packs. Reads a schema 3 capture snapshot.
 
@@ -19,7 +21,7 @@ Add `--json` before the command for JSON output.
 
 ## Milestones file (tier x lane grid)
 
-`milestones/<pack>.json`. Tiers are rows (what the player can do), ordered; `lanes` are columns. Mechanical feeds Verdant, Magic feeds Elysian, Biological / Lab feeds Influx; Combat / Exploration is a shared activity lane (`pack: null`, `all_packs: true`): it feeds every sub-pack, so it is one of every pack's own lanes and is flagged in each pack's grid; it never gates. Liminal holds all four. A tier has `chapters` (chapter file stems, globs allowed) for the violation check, `shared` entries that count in every lane that takes them (a lane opts out with `shared: false`), and `cells`, a lane id mapped to that lane's entries. A bridge item may sit in two lanes. `lane_neutral: true` (tier 0) is never flagged.
+cp-verdant `packs/<pack>/milestones/<pack>.json`. Tiers are rows (what the player can do), ordered; `lanes` are columns. Mechanical feeds Verdant, Magic feeds Elysian, Biological / Lab feeds Influx; Combat / Exploration is a shared activity lane (`pack: null`, `all_packs: true`): it feeds every sub-pack, so it is one of every pack's own lanes and is flagged in each pack's grid; it never gates. Liminal holds all four. A tier has `chapters` (chapter file stems, globs allowed) for the violation check, `shared` entries that count in every lane that takes them (a lane opts out with `shared: false`), and `cells`, a lane id mapped to that lane's entries. A bridge item may sit in two lanes. `lane_neutral: true` (tier 0) is never flagged.
 
 Every entry is tagged (`{"item", "kind", "note"?}`; a bare item id means a gate):
 
@@ -42,13 +44,13 @@ A flat `milestones` list per tier is still read (the form `tiers-propose` writes
 
 **`stations.json`** (hand-edited) maps a recipe type to its station alternatives under `recipe_types`, and a tool level to the items that grant it under `tool_levels`. `world_block_tags` lists the block tags of natural blocks (vanilla base stone, dirt, sand, logs, leaves, terracotta and the `c:` ores, stones, sands, gravels, netherrack, obsidian and end stone tags), and `world_block_ids` lists natural blocks no such tag holds that a recipe also makes (clay, melon, glowstone, snow block, packed and blue ice, amethyst, dripstone, bone block, sandstone, red sandstone, prismarine). Add a mod's natural-block tag or block id there when its stone or its drops land late. A value is a list of alternatives, any one of which is enough. An alternative is an item id, a `#tag`, an id glob with `*` (`exdeorum:*_sieve`), or a list of parts that are all needed (`["create:mechanical_mixer", "create:basin"]`). `[]` means the type needs no station. A type not in the file is reported with its recipe count and its recipes are not used, so the map can be filled in from the report. Recipes whose ingredients the reader cannot find are reported the same way. It is seeded with the vanilla types and the Liminal types with the most recipes in `packs/liminal/docs/recipe_data.json`.
 
-**Cuts** are the tier lines, drawn by hand. They live in `milestones/<pack>.json`, the one hand-edited decisions file, as an optional list: `"cuts": [{"tier": "t0", "layer": 0}, {"tier": "t1", "layer": 4}]`. A tier runs from its cut's layer up to the next cut; layers before the first cut have no tier. Each `tier` must be a tier id in the file and each layer is used once. With `--milestones`, the report shows each layer's tier and `--json` gives each item's tier; without it, layers only.
+**Cuts** are the tier lines, drawn by hand. They live in cp-verdant `packs/<pack>/milestones/<pack>.json`, the one hand-edited decisions file, as an optional list: `"cuts": [{"tier": "t0", "layer": 0}, {"tier": "t1", "layer": 4}]`. A tier runs from its cut's layer up to the next cut; layers before the first cut have no tier. Each `tier` must be a tier id in the file and each layer is used once. With `--milestones`, the report shows each layer's tier and `--json` gives each item's tier; without it, layers only.
 
 Output: text lists each layer with the capabilities gained in it, its item count and sample items (`--sample`), then the unreachable items and the unmapped recipe types. `--json` (before or after `layers`) gives `items` (item to layer and tier), `layers` (per layer: tier, count, sample and capabilities), `unreachable`, `unmapped_types` and `unreadable_recipes`. `--item <id>` explains one item: the block and pickaxe it was mined with, or the recipe, its station (with the layer it was gained) and the input chosen for each slot with its layer. It exits 1 for an unreachable item.
 
 ```
-python3 tools/cp-analysis layers packs/liminal/capture/current.json --milestones tools/cp-analysis/milestones/liminal.json
-python3 tools/cp-analysis layers packs/liminal/capture/current.json --item minecraft:iron_ingot
+python3 $PACKFORGE/analysis layers packs/liminal/capture/current.json --milestones packs/liminal/milestones/liminal.json
+python3 $PACKFORGE/analysis layers packs/liminal/capture/current.json --item minecraft:iron_ingot
 ```
 
 ## Mod assignment and coverage
@@ -57,18 +59,18 @@ python3 tools/cp-analysis layers packs/liminal/capture/current.json --item minec
 
 `coverage` prints each pack's grid. A cell reads `entries(activities)+mods+candidates`: grid entries, mods assigned to the pack, and candidates (mods whose sub-pack is undecided, counted in the pack their lane feeds). EMPTY is 0 and THIN is under `--thin` (default 3). A sub-pack is flagged in its own lane and in any `all_packs` lane (Combat); Liminal in every lane. The exit code is 1 when the assignment and the mods folder differ or a mod names an unknown lane or tier, and with `--strict` when any cell is flagged.
 
-Run from the repo root (`python3 tools/cp-analysis` registers the package, the folder name has a hyphen):
+Run from the cp-verdant root (`python3 $PACKFORGE/analysis` puts the packforge root on the path and runs the package):
 
 ```
-python3 tools/cp-analysis coverage tools/cp-analysis/milestones/liminal.json tools/series/mod-assignment.json --mods-dir packs/liminal/mods
-python3 tools/cp-analysis --json tier-violations packs/liminal/capture/current.json tools/cp-analysis/milestones/liminal.json packs/liminal/config/ftbquests/quests/chapters
+python3 $PACKFORGE/analysis coverage packs/liminal/milestones/liminal.json tools/series/mod-assignment.json --mods-dir packs/liminal/mods
+python3 $PACKFORGE/analysis --json tier-violations packs/liminal/capture/current.json packs/liminal/milestones/liminal.json packs/liminal/config/ftbquests/quests/chapters
 ```
 
 `mod-edges` counts recipes per mod pair from the snapshot (a recipe is owned by its id namespace and its type namespace, and counts once per partner mod). "In" is the mod's recipes that use another mod's items, "out" is other mods' recipes that use its items; tag ingredients resolve through the snapshot's item tags and are also counted as `via tag`. Vanilla is left out of the rankings and shown as a count. A key whose name contains `input` or `ingredient` is read as consumed and one containing `output` or `result` is skipped, which covers the Mekanism, Modern Industrialization and Oritech recipe shapes. In `--json`, recipes with a `minecraft:` type (crafting, smelting) are owned by `minecraft` too, so most mods' `edges_out` carry a large `minecraft` entry: that is vanilla crafting using the mod's items, not a partner mod. With several `--mod` the text adds a pair table; `--json` carries every mod and every partner. Head-to-head for CP-443 (run on the machine that holds the snapshot):
 
 ```
-python3 tools/cp-analysis mod-edges packs/liminal/capture/current.json --mod mekanism --mod modern_industrialization --mod oritech
-python3 tools/cp-analysis --json mod-edges packs/liminal/capture/current.json --mod mekanism --mod modern_industrialization --mod oritech > mod-edges.json
+python3 $PACKFORGE/analysis mod-edges packs/liminal/capture/current.json --mod mekanism --mod modern_industrialization --mod oritech
+python3 $PACKFORGE/analysis --json mod-edges packs/liminal/capture/current.json --mod mekanism --mod modern_industrialization --mod oritech > mod-edges.json
 ```
 
 ## Candidates (CP-461)
@@ -80,16 +82,16 @@ Each candidate gets a lane from `tools/series/candidate-lanes.json` (regexes on 
 `--availability` looks each candidate up in two places. CurseForge: `packwiz -y curseforge add <slug>` runs in a scratch pack that has the pack's `[versions]` and `acceptable-game-versions` from its `pack.toml` (next to the mods folder), one scratch pack per candidate, so it uses packwiz's own CurseForge API access and the same version rules as the pack. It reports `available` (file name and file-id), `no-build` (the project has no file for those versions and loader), `no-project` (no project with that slug), `not checked` (no slug in the database, or packwiz not found; `--packwiz` names the binary) or `error`. Modrinth: a 1.21.1 NeoForge build, by CurseForge slug and then by exact name: `available` (newest version), `no-build`, `no-project` or `error`. A failed lookup is an `error` for that candidate only; the rest of the report still prints. The 31-candidate Liminal run took about 20 seconds.
 
 ```
-python3 tools/cp-analysis candidates packs/verdant/docs/master-mod-database.md packs/liminal/mods --milestones tools/cp-analysis/milestones/liminal.json --assignment tools/series/mod-assignment.json --availability
+python3 $PACKFORGE/analysis candidates packs/verdant/docs/master-mod-database.md packs/liminal/mods --milestones packs/liminal/milestones/liminal.json --assignment tools/series/mod-assignment.json --availability
 ```
 
 The Liminal discovery notes (`packs/liminal/docs/series/items/candidates.md`) are prose, not a table, so they are not read; add a lead to the database to have it ranked.
 
-Tests: `python3 -m unittest discover -s tools/cp-analysis/tests` (or `make analysis-test` in `packs/liminal`).
+Tests: `make test` in this repository (or `python3 -m unittest discover -s analysis/tests -t analysis/tests`). The shipped-grid tests and the quest-book tests need cp-verdant and skip unless `CP_VERDANT_ROOT` points at a checkout.
 
 ## Purpose table (CP-527)
 
-`purpose` reads the snapshot (default `packs/liminal/capture/current.json`) and writes `purpose.csv` and `purpose-summary.md` beside it. `capture/` is never committed. From `packs/liminal`: `make analysis-purpose`. From the repo root: `python3 tools/cp-analysis purpose packs/liminal/capture/current.json`.
+`purpose` reads the snapshot (default `packs/liminal/capture/current.json`) and writes `purpose.csv` and `purpose-summary.md` beside it. `capture/` is never committed. From `packs/liminal`: `make analysis-purpose`. From the repo root: `python3 $PACKFORGE/analysis purpose packs/liminal/capture/current.json`.
 
 One row per item in the snapshot: item id, mod, display name (when the snapshot carries one), tags, recipes that make it, recipes that use it (tag ingredients resolve through the snapshot's tags), loot-table count and the first five table ids, `purpose` and the `rule` that set it, and `purpose_2` and `rule_2`. Counts use the same recipe reading as `mod-edges`; a mod recipe with an output key the reader does not know counts as making nothing.
 
@@ -104,5 +106,5 @@ Purposes added in CP-546 (area/thing, no existing one fitted): `building/gadget`
 It reports total startup (first line to `Sound engine started`) and the time in each phase (discovery, mod loading, client init), errors and warnings per logger with the top messages (numbers folded), and a ranked table. The log has no true per-mod construction time. `reported ms` is a mod's own "Done in N ms" style line; `span ms` is its first to last line on a `modloading-worker` thread, a proxy. Rows are ranked by the larger of the two. Real per-mod timing needs a profiler (spark startup profiling or a JVM flag in a dev instance, never the shipped pack).
 
 ```
-python3 tools/cp-analysis load-report --file <instance>/logs/latest.log --assignment tools/series/mod-assignment.json
+python3 $PACKFORGE/analysis load-report --file <instance>/logs/latest.log --assignment tools/series/mod-assignment.json
 ```

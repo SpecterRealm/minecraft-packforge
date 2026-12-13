@@ -1,5 +1,7 @@
 # Capture a pack snapshot (modpack-lab)
 
+The capture tool lives in Pack Forge `capture/` (moved from cp-verdant `packs/liminal/tools/modpack-lab/`, CP-651, PF-4). The pack, its snapshots and the make targets stay in cp-verdant: every command below runs in a cp-verdant checkout, and `packs/liminal/Makefile` includes `$(PACKFORGE_ROOT)/capture/lab.mk` (`PACKFORGE_ROOT` defaults to `minecraft-packforge` beside the cp-verdant checkout).
+
 ## Summary
 
 - Status: written and unit tested (CP-438 laptop run, CP-455 Woodpecker job). Neither has run on a real server yet; the Woodpecker job waits on its first hand-started run on the CurseForge agent (CP-496).
@@ -18,7 +20,7 @@
 
 The default way. The same exporter runs inside the Prism dev instance `CP-Liminal-Dev`: you open a throwaway single-player world, its built-in server runs the exporter, and the same finalize step writes `capture/current.json`. No Docker, no network once the instance has the pack installed. It needs Python 3.10 or later and an installed dev instance (`make liminal-launch` or `make PACK=liminal dev` once).
 
-From the repository root:
+From the cp-verdant root:
 
 1. Put the exporter into the instance. It finds the instance from the pack's `PRISM_INSTANCE` (`CP-Liminal-Dev`); another folder goes in `LAB_INSTANCE=<instance>/minecraft`. It also deletes a dump an earlier run left there.
 
@@ -48,7 +50,7 @@ What differs from the Docker run:
 - No loot-table fallback: if the exporter cannot read loot tables, `sources` is empty and `meta.loot_method` is `none` (the Docker run reads them from the server's jars instead).
 - `docs/recipe_data.json` is not rewritten; run `python3 scripts/snapshot-to-dump.py --snapshot capture/current.json` from `packs/liminal` if you need it.
 
-Not run in game yet: the targets are unit tested against a stand-in instance folder and a fixture dump (`tools/modpack-lab/tests/test_instance.py`), not a real world load.
+Not run in game yet: the targets are unit tested against a stand-in instance folder and a fixture dump (Pack Forge `capture/tests/test_instance.py`), not a real world load.
 
 ## Run it in Docker
 

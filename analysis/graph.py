@@ -1,25 +1,17 @@
 """Build an item graph from a schema 3 snapshot.
 
-Reuses VANILLA_TAGS and SINGULAR from packs/liminal/scripts/series-reach.py
-rather than duplicating them.
+VANILLA_TAGS and SINGULAR come from vanilla.py (copied from cp-verdant's series-reach.py, PF-4).
 """
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 from typing import Any
 
-# ---------------------------------------------------------------------------
-# Import constants from series-reach.py (genuine reuse, not duplication).
-# series-reach.py has a hyphen so standard import doesn't work; use importlib.
-# ---------------------------------------------------------------------------
-_SR_PATH = Path(__file__).resolve().parent.parent.parent / "packs" / "liminal" / "scripts" / "series-reach.py"
-_spec = importlib.util.spec_from_file_location("series_reach", _SR_PATH)
-_sr_mod = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_sr_mod)  # type: ignore[union-attr]
-VANILLA_TAGS: dict[str, list] = _sr_mod.VANILLA_TAGS
-SINGULAR: dict[str, str] = _sr_mod.SINGULAR
+try:  # package import (python3 -m analysis) or flat import (tests)
+    from .vanilla import SINGULAR, VANILLA_TAGS
+except ImportError:  # pragma: no cover
+    from vanilla import SINGULAR, VANILLA_TAGS  # type: ignore[no-redef]
 
 
 # ---------------------------------------------------------------------------

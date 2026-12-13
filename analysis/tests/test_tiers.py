@@ -53,6 +53,10 @@ class TestTiers(unittest.TestCase):
         self.assertEqual(ingredient_slots(r), [["#c:ingots"]])
 
 
+from verdant import has_quest_reader  # noqa: E402
+
+
+@unittest.skipUnless(has_quest_reader(), "needs the FTB Quests reader from cp-verdant: set CP_VERDANT_ROOT")
 class TestViolations(unittest.TestCase):
     def setUp(self):
         self.g = SnapshotGraph.from_path(FX / "snapshot.json")

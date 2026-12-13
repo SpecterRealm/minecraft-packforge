@@ -226,27 +226,16 @@ class TestHttpFetch(unittest.TestCase):
 
 
 def _load_package():
-    """Register tools/cp-analysis as tools.cp_analysis (what conftest.py does for pytest)."""
-    import importlib.util
-    import types
-
-    if "tools.cp_analysis" in sys.modules:
-        return
-    pkg = Path(__file__).resolve().parent.parent
-    if "tools" not in sys.modules:
-        t = types.ModuleType("tools")
-        t.__path__ = [str(pkg.parent)]
-        sys.modules["tools"] = t
-    spec = importlib.util.spec_from_file_location("tools.cp_analysis", pkg / "__init__.py", submodule_search_locations=[str(pkg)])
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules["tools.cp_analysis"] = mod
-    spec.loader.exec_module(mod)
+    """Put the repo root on sys.path so the analysis package imports."""
+    root = str(Path(__file__).resolve().parents[2])
+    if root not in sys.path:
+        sys.path.insert(0, root)
 
 
 class TestCommand(unittest.TestCase):
     def run_cmd(self, availability, fetch=None, run_cmd=None, output_format="json"):
         _load_package()
-        from tools.cp_analysis.commands.candidates import run
+        from analysis.commands.candidates import run
         buf = io.StringIO()
         with redirect_stdout(buf):
             rc = run(str(CX / "database.md"), str(CX / "mods"), str(LANES / "milestones.json"), str(LANES / "assignment.json"),

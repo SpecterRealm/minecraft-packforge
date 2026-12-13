@@ -19,13 +19,14 @@ import sys
 from pathlib import Path
 from typing import Any
 
-try:  # package import (python -m tools.cp_analysis) or flat import (tests)
+try:  # package import (python3 -m analysis) or flat import (tests)
     from .graph import SnapshotGraph
+    from .verdant import quest_scripts_dir
 except ImportError:  # pragma: no cover
     from graph import SnapshotGraph  # type: ignore[no-redef]
+    from verdant import quest_scripts_dir  # type: ignore[no-redef]
 
 INF = 10**6
-_SCRIPTS = Path(__file__).resolve().parent.parent.parent / "packs" / "liminal" / "scripts"
 
 
 # ---------------------------------------------------------------------------
@@ -257,12 +258,15 @@ def compute_tiers(g: SnapshotGraph, ms: Milestones) -> dict[str, tuple[int, str 
 
 
 # ---------------------------------------------------------------------------
-# Quest book reader (reuses the FTB Quests reader from scripts/quest-layout)
+# Quest book reader (reuses the FTB Quests reader from cp-verdant packs/liminal/scripts/quest-layout)
 # ---------------------------------------------------------------------------
 
 def _chapter_parser():
-    if str(_SCRIPTS) not in sys.path:
-        sys.path.insert(0, str(_SCRIPTS))
+    scripts = quest_scripts_dir()
+    if not (scripts / "quest_layout_lib").is_dir():
+        raise FileNotFoundError(f"FTB Quests reader not found at {scripts}/quest_layout_lib; set CP_VERDANT_ROOT to a cp-verdant checkout")
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
     from quest_layout_lib.chapter import parse_chapter  # type: ignore
 
     return parse_chapter

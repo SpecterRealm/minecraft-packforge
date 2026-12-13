@@ -31,6 +31,11 @@ make capture-finish PACK=liminal
 - `server.py` — Python stdlib HTTP server + JSON API
 - `static/index.html` — single-page SPA front end
 - `brand/` — brand package (colours, fonts, tokens); see `brand/BRAND-NOTE.md`
+- `analysis/` — the analysis engine (item graph, tiers, layers, lanes, purpose, load report); see `analysis/README.md`
+- `capture/` — the capture tool (headless server or in-instance exporter → schema 3 snapshot); runbook `docs/capture.md`
+- `snapshot_diff/` — diff two schema 3 snapshots; runbook `docs/snapshot-diff.md`
+
+The tool code lives here; the pack data it reads (milestones, mod assignment, quests, snapshots) stays in cp-verdant (PF-4).
 
 ## Status
 

@@ -14,7 +14,13 @@ from ..candidates import (
 from ..lanes import Assignment, AssignmentError, coverage, mod_slugs
 from ..tiers import Milestones
 
-DEFAULT_LANE_MAP = Path(__file__).resolve().parents[2] / "series" / "candidate-lanes.json"
+def default_lane_map() -> Path:
+    """cp-verdant tools/series/candidate-lanes.json (pack data, stays in cp-verdant)."""
+    try:
+        from ..verdant import verdant_root
+    except ImportError:  # pragma: no cover
+        from verdant import verdant_root  # type: ignore[no-redef]
+    return verdant_root() / "tools" / "series" / "candidate-lanes.json"
 
 
 def render_text(rep: dict) -> str:
@@ -40,7 +46,7 @@ def run(database: str, mods_dir: str, milestones: str, assignment: str, lane_map
         ms = Milestones.load(milestones)
         asg = Assignment.load(assignment)
         text = Path(database).read_text(encoding="utf-8")
-        lmap = json.loads(Path(lane_map or DEFAULT_LANE_MAP).read_text(encoding="utf-8"))["rules"]
+        lmap = json.loads(Path(lane_map or default_lane_map()).read_text(encoding="utf-8"))["rules"]
     except FileNotFoundError as e:
         print(f"error: not found: {e.filename}", file=sys.stderr)
         return 2
