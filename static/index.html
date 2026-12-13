@@ -43,6 +43,15 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .sidebar-filter-row select { flex: 1; min-width: 0; height: 30px; padding: 0 6px; border: 1px solid var(--line-control);
   border-radius: 4px; background: var(--surface-100); color: var(--ink); font: 400 12px var(--font-sans); }
 .sidebar-count { font: 400 11px var(--font-sans); color: var(--ink-subtle); padding: 4px 12px 2px; flex: none; }
+.sidebar-pager { display: flex; align-items: center; gap: 4px; padding: 4px 8px 2px; flex: none; }
+.pager-btn { width: 24px; height: 24px; border: 1px solid var(--line-control); border-radius: 3px;
+  background: var(--surface-100); color: var(--ink); cursor: pointer; font-size: 14px;
+  display: flex; align-items: center; justify-content: center; }
+.pager-btn:hover:not(:disabled) { background: var(--surface-200); }
+.pager-btn:disabled { opacity: .35; cursor: default; }
+.pager-info { flex: 1; font: 400 10px var(--font-sans); color: var(--ink-subtle); text-align: center; }
+.pager-size { font: 400 10px var(--font-sans); border: 1px solid var(--line-control); border-radius: 3px;
+  background: var(--surface-100); color: var(--ink); padding: 2px 4px; cursor: pointer; }
 .active-filter-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px 2px 8px;
   border-radius: 4px; background: var(--primary-soft); border: 1px solid var(--primary);
   font: 500 11px var(--font-sans); color: var(--primary); }
@@ -450,8 +459,8 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
       <div class="sidebar-filters">
         <input class="sidebar-search" id="q" type="search" placeholder="Search items…" autocomplete="off" oninput="schedSearch()">
         <div class="sidebar-filter-row">
-          <select id="filter-mod" onchange="runSearch()"><option value="">All mods</option></select>
-          <select id="filter-tier" onchange="runSearch()">
+          <select id="filter-mod" onchange="_pagerOffset=0;_activeLayerFilter=null;_showActiveFilter(null);runSearch()"><option value="">All mods</option></select>
+          <select id="filter-tier" onchange="_pagerOffset=0;_activeLayerFilter=null;_showActiveFilter(null);runSearch()">
             <option value="">All tiers</option>
             <option value="t0">T0 Survive</option>
             <option value="t1">T1 Foothold</option>
@@ -463,7 +472,16 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
         </div>
       </div>
       <div id="sidebar-active-filter" style="display:none;padding:4px 12px 0"></div>
-      <div class="sidebar-count" id="sidebar-count"></div>
+      <div class="sidebar-pager" id="sidebar-pager">
+        <button class="pager-btn" id="pager-prev" onclick="goPagerPage(-1)" title="Previous page">‹</button>
+        <span class="pager-info" id="pager-info"></span>
+        <button class="pager-btn" id="pager-next" onclick="goPagerPage(1)" title="Next page">›</button>
+        <select class="pager-size" id="pager-size" onchange="onPageSizeChange()">
+          <option value="20">20</option>
+          <option value="50" selected>50</option>
+          <option value="100">100</option>
+        </select>
+      </div>
       <div class="sidebar-list" id="sidebar-list"></div>
     </div>
 
@@ -630,11 +648,9 @@ function filterByLayer(layer) {
   document.getElementById('q').value='';
   document.getElementById('filter-mod').value='';
   document.getElementById('filter-tier').value='';
+  _pagerOffset=0;
   _showActiveFilter('Layer '+layer, 'clearLayerFilter');
-  api('/api/items?layer='+encodeURIComponent(layer)+'&limit=500').then(data=>{
-    document.getElementById('sidebar-count').textContent=data.count+' items';
-    renderSidebarList(data.items);
-  });
+  runSearch();
 }
 function clearLayerFilter() {
   _activeLayerFilter=null;
@@ -725,18 +741,45 @@ function handleHash() {
 // ── Sidebar search ─────────────────────────────────────────────────────────────
 
 let _searchTimer=null;
-function schedSearch(){ clearTimeout(_searchTimer); _searchTimer=setTimeout(runSearch,160); }
+function schedSearch(){ _pagerOffset=0; _activeLayerFilter=null; _showActiveFilter(null); clearTimeout(_searchTimer); _searchTimer=setTimeout(runSearch,160); }
+
+let _pagerOffset = 0;
+let _pagerTotal = 0;
+
+function _pagerSize() {
+  return parseInt(document.getElementById('pager-size')?.value || '50', 10);
+}
+function onPageSizeChange() { _pagerOffset=0; runSearch(); }
+function goPagerPage(dir) {
+  const sz=_pagerSize();
+  _pagerOffset=Math.max(0, Math.min(_pagerOffset+dir*sz, _pagerTotal-sz));
+  if(_pagerOffset<0) _pagerOffset=0;
+  runSearch();
+}
+function _updatePager() {
+  const sz=_pagerSize();
+  const page=Math.floor(_pagerOffset/sz)+1;
+  const pages=Math.max(1,Math.ceil(_pagerTotal/sz));
+  const info=document.getElementById('pager-info');
+  const prev=document.getElementById('pager-prev');
+  const next=document.getElementById('pager-next');
+  if(info) info.textContent=page+' / '+pages+' ('+_pagerTotal.toLocaleString()+')';
+  if(prev) prev.disabled=_pagerOffset<=0;
+  if(next) next.disabled=_pagerOffset+sz>=_pagerTotal;
+}
 
 async function runSearch() {
-  if(_activeLayerFilter!=null) { _activeLayerFilter=null; _showActiveFilter(null); }
   const q=document.getElementById('q').value.trim();
   const mod=document.getElementById('filter-mod').value;
   const tier=document.getElementById('filter-tier').value;
-  const p=new URLSearchParams({limit:300});
+  const sz=_pagerSize();
+  const p=new URLSearchParams({limit:sz, offset:_pagerOffset});
   if(q) p.set('q',q); if(mod) p.set('mod',mod); if(tier) p.set('tier',tier);
+  if(_activeLayerFilter!=null) p.set('layer',_activeLayerFilter);
   try {
     const data=await api('/api/items?'+p);
-    document.getElementById('sidebar-count').textContent=data.count+' items';
+    _pagerTotal=data.total??data.items.length;
+    _updatePager();
     renderSidebarList(data.items);
   } catch(e) {
     document.getElementById('sidebar-list').innerHTML=
@@ -1414,10 +1457,16 @@ function copyItemId() {
 }
 
 function searchTag(tag) {
-  document.getElementById('q').value=''; document.getElementById('filter-mod').value=''; document.getElementById('filter-tier').value='';
+  document.getElementById('q').value='';
+  document.getElementById('filter-mod').value='';
+  document.getElementById('filter-tier').value='';
+  _activeLayerFilter=null; _showActiveFilter(null); _pagerOffset=0;
   goSearch();
-  api('/api/items?tag='+encodeURIComponent(tag)+'&limit=200').then(data=>{
-    document.getElementById('sidebar-count').textContent=data.count+' items';
+  // Use runSearch which now handles tag via q; use direct call for tag filter
+  const sz=_pagerSize();
+  api('/api/items?tag='+encodeURIComponent(tag)+'&limit='+sz+'&offset=0').then(data=>{
+    _pagerTotal=data.total??data.items.length;
+    _updatePager();
     renderSidebarList(data.items);
   });
 }

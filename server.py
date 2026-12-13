@@ -180,7 +180,7 @@ class PackData:
     # -----------------------------------------------------------------------
 
     def search_items(self, q: str, mod: str, tag: str, tier: str, limit: int,
-                     layer: str = "") -> list[dict]:
+                     layer: str = "", offset: int = 0) -> tuple[list[dict], int]:
         q_lower = q.lower().strip()
         mod_lower = mod.lower().strip()
         tag_lower = tag.lower().strip()
@@ -205,11 +205,12 @@ class PackData:
             if layer_int is not None:
                 candidates = [i for i in candidates
                               if self.item_to_layer.get(i) == layer_int]
-            return [self._item_summary(i) for i in candidates[:limit]]
+            total = len(candidates)
+            return [self._item_summary(i) for i in candidates[offset:offset+limit]], total
 
         if layer_int is not None:
             layer_items = self.layers[layer_int] if layer_int < len(self.layers) else []
-            candidates = layer_items
+            candidates = list(layer_items)
             if mod_lower:
                 candidates = [i for i in candidates
                               if self.items.get(i, {}).get("mod", "").lower() == mod_lower]
@@ -218,9 +219,10 @@ class PackData:
                               if self.item_to_tier.get(i, "").lower() == tier_lower]
             if q_lower:
                 candidates = [i for i in candidates if q_lower in i.lower()]
-            return [self._item_summary(i) for i in candidates[:limit]]
+            total = len(candidates)
+            return [self._item_summary(i) for i in candidates[offset:offset+limit]], total
 
-        results = []
+        all_ids = []
         for item_id, item_mod, item_name, tok in self._search_tokens:
             if mod_lower and item_mod.lower() != mod_lower:
                 continue
@@ -228,10 +230,9 @@ class PackData:
                 continue
             if q_lower and q_lower not in tok:
                 continue
-            results.append((item_id, item_mod, item_name))
-            if len(results) >= limit:
-                break
-        return [self._item_summary(item_id) for item_id, _, _ in results]
+            all_ids.append(item_id)
+        total = len(all_ids)
+        return [self._item_summary(i) for i in all_ids[offset:offset+limit]], total
 
     def get_mods(self) -> list[dict]:
         from collections import Counter
@@ -686,9 +687,10 @@ def make_handler(pack_data: PackData):
                 tag = qs1("tag")
                 tier = qs1("tier")
                 layer = qs1("layer")
-                limit = min(int(qs1("limit", "100")), 500)
-                results = pack_data.search_items(q, mod, tag, tier, limit, layer)
-                self.send_json({"items": results, "count": len(results)})
+                limit = min(int(qs1("limit", "50")), 500)
+                offset = max(int(qs1("offset", "0")), 0)
+                items, total = pack_data.search_items(q, mod, tag, tier, limit, layer, offset)
+                self.send_json({"items": items, "total": total, "offset": offset, "limit": limit})
                 return
 
             if path == "/api/mods":
