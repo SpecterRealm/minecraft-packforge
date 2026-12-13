@@ -346,6 +346,88 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 
 .loading { padding: 32px; color: var(--ink-subtle); font-size: 13px; }
 .mono { font-family: var(--font-mono); font-size: 12px; }
+
+/* ── JEI-style icon browser grid ── */
+.sidebar { flex: none; width: 240px; display: flex; flex-direction: column;
+  border-right: 1px solid var(--line); background: var(--surface-100); overflow: hidden; }
+.browser-grid { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px;
+  overflow-y: auto; flex: 1; align-content: flex-start; }
+.browser-icon { width: 36px; height: 36px; display: flex; align-items: center;
+  justify-content: center; border: 1px solid transparent; border-radius: 3px;
+  cursor: pointer; position: relative; flex: none; }
+.browser-icon:hover { background: var(--surface-200); border-color: var(--line-control); }
+.browser-icon.active { background: var(--primary-soft); border-color: var(--primary); }
+.browser-icon img { width: 28px; height: 28px; image-rendering: pixelated; object-fit: contain; }
+.browser-icon-letter { font: 700 13px var(--font-sans); text-transform: uppercase; }
+.browser-count { flex: none; padding: 2px 10px 6px; font: 400 10px var(--font-mono);
+  color: var(--ink-subtle); }
+
+/* ── Interactive craft workspace (shown when no item selected) ── */
+.craft-workspace { flex: 1; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 20px; padding: 32px; }
+.craft-ws-title { font: 700 13px/18px var(--font-sans); letter-spacing: .08em;
+  text-transform: uppercase; color: var(--ink-muted); }
+.craft-ws-hint { font: 400 12px var(--font-sans); color: var(--ink-subtle); text-align: center;
+  max-width: 260px; line-height: 1.6; }
+.icraft-wrap { display: flex; align-items: center; gap: 20px; }
+.icraft-grid { display: grid; grid-template-columns: repeat(3, 56px); gap: 4px; }
+.icraft-slot { width: 56px; height: 56px; border: 2px solid var(--line-control); border-radius: 4px;
+  background: var(--surface-200); display: flex; align-items: center; justify-content: center;
+  cursor: pointer; position: relative; transition: border-color .1s; }
+.icraft-slot:hover, .icraft-slot.drag-over { border-color: var(--primary); background: var(--primary-soft); }
+.icraft-slot.filled { background: #38383f; border-color: #555; }
+.icraft-slot.filled:hover { border-color: var(--primary); }
+.icraft-slot img { width: 40px; height: 40px; image-rendering: pixelated; object-fit: contain; }
+.icraft-slot-x { position: absolute; top: 1px; right: 1px; width: 14px; height: 14px;
+  background: var(--fail-soft); color: var(--fail); border-radius: 2px; font: 700 10px/14px sans-serif;
+  text-align: center; display: none; cursor: pointer; z-index: 1; border: none; padding: 0; }
+.icraft-slot.filled:hover .icraft-slot-x { display: block; }
+.icraft-arrow-lg { font-size: 28px; color: var(--ink-subtle); }
+.icraft-result-wrap { position: relative; width: 72px; height: 72px; }
+.icraft-result { width: 72px; height: 72px; border: 2px dashed var(--line-control); border-radius: 6px;
+  background: var(--surface-100); display: flex; align-items: center; justify-content: center;
+  cursor: default; }
+.icraft-result.has-result { border: 2px solid var(--primary); background: #38383f; cursor: pointer; }
+.icraft-result img { width: 52px; height: 52px; image-rendering: pixelated; object-fit: contain; }
+.icraft-result-count { position: absolute; bottom: 3px; right: 5px;
+  font: 700 11px var(--font-mono); color: var(--primary); pointer-events: none; }
+.icraft-result-name { margin-top: 6px; font: 600 12px var(--font-sans); color: var(--ink-muted); text-align: center; }
+
+/* ── Item detail: single-scroll, no tabs ── */
+.item-content { flex: 1; overflow-y: auto; padding: 20px; }
+.item-section { font: 600 10px/14px var(--font-sans); letter-spacing: .12em;
+  text-transform: uppercase; color: var(--ink-muted); margin: 20px 0 10px; padding-top: 16px;
+  border-top: 1px solid var(--line); }
+.item-section:first-child { border-top: none; padding-top: 0; margin-top: 0; }
+.item-info-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+.used-in-icon-grid { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.used-in-icon { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line-control); border-radius: 4px; background: var(--surface-100);
+  cursor: pointer; position: relative; }
+.used-in-icon:hover { border-color: var(--primary); background: var(--primary-soft); }
+.used-in-icon img { width: 32px; height: 32px; image-rendering: pixelated; object-fit: contain; }
+
+/* ── Item picker modal ── */
+.picker-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 200;
+  display: flex; align-items: center; justify-content: center; }
+.picker-overlay.hidden { display: none; }
+.picker-modal { width: 380px; max-height: 70vh; background: var(--surface-000);
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+  display: flex; flex-direction: column; box-shadow: 0 8px 32px rgba(0,0,0,.4); }
+.picker-header { padding: 12px 14px; border-bottom: 1px solid var(--line);
+  display: flex; gap: 8px; align-items: center; }
+.picker-search { flex: 1; height: 32px; padding: 0 10px; border: 1px solid var(--line-control);
+  border-radius: 4px; background: var(--surface-100); color: var(--ink);
+  font: 400 13px var(--font-sans); }
+.picker-close { width: 28px; height: 28px; border: 1px solid var(--line-control); border-radius: 4px;
+  background: var(--surface-200); color: var(--ink-muted); font-size: 16px; cursor: pointer; }
+.picker-grid { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-wrap: wrap;
+  gap: 2px; align-content: flex-start; }
+.picker-icon { width: 40px; height: 40px; display: flex; align-items: center;
+  justify-content: center; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
+.picker-icon:hover { background: var(--surface-200); border-color: var(--line-control); }
+.picker-icon img { width: 32px; height: 32px; image-rendering: pixelated; object-fit: contain; }
+.picker-icon-letter { font: 700 12px var(--font-sans); text-transform: uppercase; }
 </style>
 </head>
 <body>
@@ -387,7 +469,32 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
     </div>
 
     <div class="detail-wrap" id="detail-wrap">
-      <div class="detail-empty" id="detail-empty">
+      <!-- craft workspace: shown when no item is selected -->
+      <div class="craft-workspace" id="detail-empty">
+        <div class="craft-ws-title">Crafting Table</div>
+        <div class="icraft-wrap">
+          <div class="icraft-grid" id="icraft-grid"><!-- slots injected by JS --></div>
+          <div class="icraft-arrow-lg">→</div>
+          <div>
+            <div class="icraft-result-wrap">
+              <div class="icraft-result" id="icraft-result"></div>
+              <div class="icraft-result-count" id="icraft-result-count"></div>
+            </div>
+            <div class="icraft-result-name" id="icraft-result-name">—</div>
+          </div>
+        </div>
+        <div class="craft-ws-hint">Click a slot to pick an item, or drag from the browser.<br>See what it makes.</div>
+      </div>
+      <!-- picker modal -->
+      <div class="picker-overlay hidden" id="picker-overlay" onclick="if(event.target===this)closePicker()">
+        <div class="picker-modal">
+          <div class="picker-header">
+            <input class="picker-search" id="picker-search" placeholder="Search items…" oninput="pickerSearch()">
+            <button class="picker-close" onclick="closePicker()">✕</button>
+          </div>
+          <div class="picker-grid" id="picker-grid"></div>
+        </div>
+      </div>
         <p><strong>No item selected</strong>Search for an item on the left and click it to see its recipe tree, what it makes, and metadata.</p>
       </div>
       <div class="detail-item" id="detail-item" style="display:none">
@@ -408,19 +515,8 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
             </div>
           </div>
           </div>
-          <div class="item-tabs">
-            <button class="item-tab active" data-itab="info" onclick="switchItemTab('info')">Info</button>
-            <button class="item-tab" data-itab="tree" id="tab-tree" onclick="switchItemTab('tree')">Recipe Tree</button>
-            <button class="item-tab" data-itab="used" id="tab-used" onclick="switchItemTab('used')">Used In</button>
-            <button class="item-tab" data-itab="tags" id="tab-tags" onclick="switchItemTab('tags')">Tags</button>
-          </div>
         </div>
-        <div class="item-pane-wrap">
-          <div class="item-pane active" id="itab-info"><div class="loading">Loading…</div></div>
-          <div class="item-pane" id="itab-tree"><div class="loading">Loading…</div></div>
-          <div class="item-pane" id="itab-used"><div class="loading">Loading…</div></div>
-          <div class="item-pane" id="itab-tags"></div>
-        </div>
+        <div class="item-content" id="item-content"><div class="loading">Loading…</div></div>
       </div>
     </div>
 
@@ -594,6 +690,11 @@ function goSearch() {
   document.getElementById('detail-wrap').classList.remove('hidden');
   document.querySelectorAll('.full-view').forEach(v=>v.classList.remove('active'));
   setNavActive('nav-browse');
+  // If no item is selected, show the craft workspace
+  if(!_currentItemId) {
+    document.getElementById('detail-empty').style.display='';
+    document.getElementById('detail-item').style.display='none';
+  }
 }
 
 function goView(name) {
@@ -615,7 +716,15 @@ function handleHash() {
   if(h==='tiers'){ goView('tiers'); return; }
   if(h==='check'){ goView('check'); return; }
   if(h==='tags'){ goView('tags'); return; }
-  if(h.startsWith('item/')){ goSearch(); loadItemDetail(decodeURIComponent(h.slice(5))); return; }
+  if(h.startsWith('item/')){
+    goSearch();
+    const id=decodeURIComponent(h.slice(5));
+    _currentItemId=id;
+    document.getElementById('detail-empty').style.display='none';
+    document.getElementById('detail-item').style.display='flex';
+    loadItemDetail(id);
+    return;
+  }
   goSearch();
 }
 
@@ -647,30 +756,30 @@ async function runSearch() {
   }
 }
 
+function _browserIcon(item) {
+  const letter=(item.name||'?')[0].toUpperCase();
+  const [bg,fg]=itemColor(item);
+  const texUrl=_texUrl(item.id);
+  const content=texUrl
+    ? '<img src="'+texUrl+'" width="28" height="28" draggable="false" alt="" '+
+        'style="object-fit:contain;image-rendering:pixelated" '+
+        'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'\'">'+
+      '<span class="browser-icon-letter" style="display:none;color:'+fg+'">'+esc(letter)+'</span>'
+    : '<span class="browser-icon-letter" style="color:'+fg+'">'+esc(letter)+'</span>';
+  return '<div class="browser-icon'+((_currentItemId===item.id)?' active':'')+
+    '" onclick="goItem(\''+esc(item.id)+'\')" title="'+esc(item.name)+'\n'+esc(item.id)+'"'+
+    ' draggable="true" data-id="'+esc(item.id)+'"'+
+    ' ondragstart="browserDragStart(event)"'+
+    '>'+content+'</div>';
+}
+
 function renderSidebarList(items) {
   if(!items.length){
     document.getElementById('sidebar-list').innerHTML=
       '<div class="sidebar-empty"><strong>No results</strong>try different terms</div>'; return;
   }
-  const html=items.map(item=>{
-    const letter=(item.name||'?')[0].toUpperCase();
-    const [bg,fg]=itemColor(item);
-    return '<div class="sidebar-item'+((_currentItemId===item.id)?' active':'')+
-      '" onclick="goItem(\''+item.id+'\')">'+
-      '<div class="item-avatar" style="background:'+bg+';color:'+fg+'">'+
-        '<img src="'+(_texUrl(item.id)||'')+'" width="22" height="22" alt="" '+
-          'style="object-fit:contain;image-rendering:pixelated" '+
-          'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'\'">'+
-        '<span style="display:none">'+esc(letter)+'</span>'+
-      '</div>'+
-      '<div class="item-info">'+
-        '<div class="item-info-name">'+esc(item.name)+'</div>'+
-        '<div class="item-info-id">'+esc(item.id)+'</div>'+
-      '</div>'+
-      '<div>'+tierBadge(item.tier)+'</div>'+
-      '</div>';
-  }).join('');
-  document.getElementById('sidebar-list').innerHTML=html;
+  document.getElementById('sidebar-list').innerHTML=
+    '<div class="browser-grid">'+items.map(_browserIcon).join('')+'</div>';
 }
 
 // ── Item detail ────────────────────────────────────────────────────────────────
@@ -681,22 +790,161 @@ function goItem(id, fromTree) {
   if(fromTree && _currentItemId && _currentItemId!==id) _navStack.push(_currentItemId);
   _currentItemId=id;
   window.location.hash='item/'+encodeURIComponent(id);
-  document.querySelectorAll('.sidebar-item').forEach(el=>{
-    el.classList.toggle('active', el.getAttribute('onclick')||'' === "goItem('"+id+"')");
-  });
-  loadItemDetail(id, fromTree);
+  // Highlight active icon in browser grid
+  document.querySelectorAll('.browser-icon').forEach(el=>
+    el.classList.toggle('active', el.dataset.id===id));
+  loadItemDetail(id);
 }
 function goBack() {
   const prev=_navStack.pop();
   if(prev) { _currentItemId=prev; window.location.hash='item/'+encodeURIComponent(prev); loadItemDetail(prev); }
 }
 
-function switchItemTab(tab) {
-  document.querySelectorAll('.item-tab').forEach(t=>t.classList.toggle('active',t.dataset.itab===tab));
-  document.querySelectorAll('.item-pane').forEach(p=>p.classList.toggle('active',p.id==='itab-'+tab));
+// ── Interactive craft workspace ───────────────────────────────────────────────
+
+const _craftGrid = Array(9).fill(null); // item IDs in slots
+let _pickerSlot = null;
+let _pickerItems = [];
+
+function initCraftWorkspace() {
+  const grid = document.getElementById('icraft-grid');
+  if(!grid || grid.children.length) return;
+  for(let i=0;i<9;i++){
+    const slot=document.createElement('div');
+    slot.className='icraft-slot';
+    slot.dataset.slot=i;
+    slot.onclick=()=>openPicker(i);
+    slot.ondragover=e=>{e.preventDefault();slot.classList.add('drag-over');};
+    slot.ondragleave=()=>slot.classList.remove('drag-over');
+    slot.ondrop=e=>{
+      e.preventDefault(); slot.classList.remove('drag-over');
+      const id=e.dataTransfer.getData('text/plain');
+      if(id) setSlot(i,id);
+    };
+    const x=document.createElement('button');
+    x.className='icraft-slot-x'; x.textContent='✕';
+    x.onclick=e=>{e.stopPropagation(); clearSlot(i);};
+    slot.appendChild(x);
+    grid.appendChild(slot);
+  }
 }
 
-async function loadItemDetail(id, keepTab) {
+function browserDragStart(e) {
+  e.dataTransfer.setData('text/plain', e.currentTarget.dataset.id);
+  e.dataTransfer.effectAllowed='copy';
+}
+
+function setSlot(i, itemId) {
+  _craftGrid[i]=itemId;
+  const slot=document.getElementById('icraft-grid')?.children[i];
+  if(!slot) return;
+  slot.classList.add('filled');
+  const texUrl=_texUrl(itemId);
+  const name=displayName(itemId);
+  // Clear old content (keep the ✕ button)
+  while(slot.children.length>1) slot.removeChild(slot.children[0]);
+  const img=document.createElement('img');
+  img.width=40; img.height=40;
+  img.style.cssText='object-fit:contain;image-rendering:pixelated';
+  img.alt=name; img.title=name+'\n'+itemId;
+  img.src=texUrl||'';
+  img.onerror=()=>{
+    img.style.display='none';
+    const sp=document.createElement('span');
+    sp.style.cssText='font:700 11px var(--font-sans);text-transform:uppercase';
+    sp.textContent=name[0]||'?';
+    slot.insertBefore(sp,slot.querySelector('.icraft-slot-x'));
+  };
+  slot.insertBefore(img,slot.querySelector('.icraft-slot-x'));
+  runCraft();
+}
+
+function clearSlot(i) {
+  _craftGrid[i]=null;
+  const slot=document.getElementById('icraft-grid')?.children[i];
+  if(!slot) return;
+  slot.classList.remove('filled');
+  while(slot.children.length>1) slot.removeChild(slot.children[0]);
+  runCraft();
+}
+
+async function runCraft() {
+  const res=document.getElementById('icraft-result');
+  const cnt=document.getElementById('icraft-result-count');
+  const nm=document.getElementById('icraft-result-name');
+  if(!res) return;
+  const anyFilled=_craftGrid.some(x=>x);
+  if(!anyFilled){ res.className='icraft-result'; res.innerHTML=''; cnt.textContent=''; nm.textContent='—'; return; }
+  try {
+    const data=await fetch('/api/craft',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({grid:_craftGrid})}).then(r=>r.json());
+    if(data.result){
+      const r=data.result;
+      const texUrl=_texUrl(r.id);
+      res.className='icraft-result has-result';
+      res.onclick=()=>goItem(r.id);
+      res.title=r.name+'\n'+r.id;
+      if(texUrl){
+        res.innerHTML='<img src="'+texUrl+'" width="52" height="52" alt="'+esc(r.name)+'" '+
+          'style="object-fit:contain;image-rendering:pixelated" '+
+          'onerror="this.style.display=\'none\'">';
+      } else {
+        res.innerHTML='<span style="font:700 18px var(--font-sans)">'+esc((r.name||'?')[0])+'</span>';
+      }
+      cnt.textContent=r.count>1?'×'+r.count:'';
+      nm.textContent=r.name;
+    } else {
+      res.className='icraft-result'; res.innerHTML=''; res.onclick=null;
+      cnt.textContent=''; nm.textContent='No recipe';
+    }
+  } catch(e){ res.className='icraft-result'; res.innerHTML=''; cnt.textContent=''; nm.textContent='—'; }
+}
+
+// Item picker modal
+function openPicker(slotIdx) {
+  _pickerSlot=slotIdx;
+  document.getElementById('picker-overlay').classList.remove('hidden');
+  document.getElementById('picker-search').value='';
+  document.getElementById('picker-search').focus();
+  renderPickerGrid([]);
+  pickerSearch();
+}
+function closePicker() {
+  document.getElementById('picker-overlay').classList.add('hidden');
+  _pickerSlot=null;
+}
+async function pickerSearch() {
+  const q=document.getElementById('picker-search').value.trim();
+  try {
+    const data=await api('/api/items?'+(q?'q='+encodeURIComponent(q)+'&':'')+'limit=200');
+    renderPickerGrid(data.items||[]);
+  } catch(e){ renderPickerGrid([]); }
+}
+function renderPickerGrid(items) {
+  const grid=document.getElementById('picker-grid');
+  if(!grid) return;
+  grid.innerHTML=items.map(item=>{
+    const letter=(item.name||'?')[0].toUpperCase();
+    const texUrl=_texUrl(item.id);
+    const content=texUrl
+      ? '<img src="'+texUrl+'" width="32" height="32" draggable="false" alt="" '+
+          'style="object-fit:contain;image-rendering:pixelated" '+
+          'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'\'">'+
+        '<span class="picker-icon-letter" style="display:none">'+esc(letter)+'</span>'
+      : '<span class="picker-icon-letter">'+esc(letter)+'</span>';
+    return '<div class="picker-icon" title="'+esc(item.name)+'\n'+esc(item.id)+'"'+
+      ' onclick="pickItem(\''+esc(item.id)+'\')">'+ content+'</div>';
+  }).join('');
+}
+function pickItem(id) {
+  if(_pickerSlot===null) return;
+  setSlot(_pickerSlot, id);
+  closePicker();
+}
+
+function switchItemTab(tab) {} // kept for compatibility
+
+async function loadItemDetail(id) {
   document.getElementById('detail-empty').style.display='none';
   const di=document.getElementById('detail-item');
   di.style.display='flex';
@@ -720,13 +968,8 @@ async function loadItemDetail(id, keepTab) {
     const prevName=(_itemCache[_navStack[_navStack.length-1]]?.name)||displayName(_navStack[_navStack.length-1]);
     document.getElementById('item-back-btn').textContent='← '+prevName;
   }
-  document.querySelectorAll('.item-pane').forEach(p=>{p.innerHTML='<div class="loading">Loading…</div>';});
-  const tTree=document.getElementById('tab-tree'); if(tTree) tTree.textContent='Recipe Tree';
-  const tUsed=document.getElementById('tab-used'); if(tUsed) tUsed.textContent='Used In';
-  const tTags=document.getElementById('tab-tags'); if(tTags) tTags.textContent='Tags';
-  // When navigating from the recipe tree, stay on the tree tab
-  const activeTab=document.querySelector('.item-tab.active')?.dataset?.itab;
-  if(!keepTab || !activeTab || activeTab==='info') switchItemTab(keepTab&&activeTab?activeTab:'info');
+  const content=document.getElementById('item-content');
+  content.innerHTML='<div class="loading">Loading…</div>';
 
   try {
     const item=_itemCache[id]||(await api('/api/item/'+encodeURIComponent(id)));
@@ -735,22 +978,72 @@ async function loadItemDetail(id, keepTab) {
 
     const letter=(item.name||'?')[0].toUpperCase();
     const [bg,fg]=itemColor(item);
-    av.textContent=letter; av.style.background=bg; av.style.color=fg;
+    // Update header avatar with real color
+    if(!_texUrl(id)){av.textContent=letter; av.style.background=bg; av.style.color=fg;}
     document.getElementById('item-header-name').textContent=item.name;
     document.getElementById('item-header-id').textContent=item.id;
     document.getElementById('item-header-badges').innerHTML=
       modBadge(item.mod)+(item.tier?' '+tierBadge(item.tier):'')+(item.layer!=null?' '+layerBadge(item.layer):'');
-    // Tier accent on header
     const hdr=document.querySelector('.item-header');
-    hdr.dataset.tier=item.tier||'';
-    if(!item.tier) hdr.removeAttribute('data-tier');
+    if(item.tier) hdr.dataset.tier=item.tier; else hdr.removeAttribute('data-tier');
 
-    renderInfo(item);
-    renderUsedIn(item);
-    renderTreeSetup(id,item);
+    // Render single-scroll content
+    let html='<div class="item-info-row">'+
+      modBadge(item.mod)+
+      (item.tier?' '+tierBadge(item.tier):'')+
+      (item.layer!=null?' '+layerBadge(item.layer):'')+
+      '<span style="font-size:11px;color:var(--ink-subtle);margin-left:4px">Stack: '+esc(String(item.stack||'?'))+'</span>'+
+    '</div>';
+
+    // Recipes section
+    const recipes=item.made_by||[];
+    if(recipes.length){
+      html+='<div class="item-section">Recipes ('+recipes.length+')</div>';
+      recipes.forEach((r,i)=>{
+        html+='<div class="recipe-card-wrap" id="rcard-'+i+'"><div class="loading" style="padding:8px 0;font-size:12px">Loading…</div></div>';
+      });
+    } else {
+      html+='<div class="pane-hint" style="margin-top:16px">No crafting recipe.'+
+        (item.layer!=null?' This item comes from world sources (layer '+item.layer+').':'')+'</div>';
+    }
+
+    // Used In section
+    const usedIn=item.used_in||[];
+    if(usedIn.length){
+      html+='<div class="item-section">Used In ('+usedIn.length+')</div>';
+      html+='<div class="used-in-icon-grid">'+usedIn.map(u=>{
+        const rid=u.result||''; const rname=u.result_name||displayName(rid);
+        const texUrl=_texUrl(rid);
+        const img=texUrl
+          ? '<img src="'+texUrl+'" width="32" height="32" alt="" style="object-fit:contain;image-rendering:pixelated" '+
+              'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'\'">'+
+            '<span style="display:none;font:700 10px var(--font-sans)">'+esc(rname[0]||'?')+'</span>'
+          : '<span style="font:700 10px var(--font-sans)">'+esc(rname[0]||'?')+'</span>';
+        return '<div class="used-in-icon" onclick="goItem(\''+esc(rid)+'\')" title="'+esc(rname)+'\n'+esc(rid)+'">'+img+'</div>';
+      }).join('')+'</div>';
+    }
+
+    // Tags section
+    const tags=item.tags||[];
+    if(tags.length){
+      html+='<div class="item-section">Tags ('+tags.length+')</div>';
+      html+='<div class="tag-list">'+tags.map(_tagPill).join('')+'</div>';
+    }
+
+    content.innerHTML=html;
+
+    // Async-load each recipe card's craft grid
+    recipes.forEach(async(r,i)=>{
+      const el=document.getElementById('rcard-'+i);
+      if(!el) return;
+      try {
+        const recipe=await api('/api/recipe/'+encodeURIComponent(r.id));
+        el.innerHTML=renderCraftGrid(recipe);
+      } catch(e){ el.innerHTML=''; }
+    });
+
   } catch(e) {
-    document.getElementById('itab-info').innerHTML=
-      '<div style="color:var(--fail);font-size:13px">'+esc(e.message)+'</div>';
+    content.innerHTML='<div style="color:var(--fail);font-size:13px">'+esc(e.message)+'</div>';
   }
 }
 
@@ -1310,6 +1603,7 @@ async function loadCheck() {
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────────
+initCraftWorkspace();
 handleHash();
 </script>
 </body>

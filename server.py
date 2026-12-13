@@ -375,6 +375,104 @@ class PackData:
             json.dump(self.milestones, f, indent=2)
             f.write("\n")
 
+    # ------------------------------------------------------------------
+    # Interactive crafting: match a 3×3 grid against known recipes
+    # ------------------------------------------------------------------
+
+    def _ing_matches(self, item_id: str, ingredient) -> bool:
+        if ingredient is None:
+            return False
+        if isinstance(ingredient, list):
+            return any(self._ing_matches(item_id, x) for x in ingredient)
+        if isinstance(ingredient, str):
+            return item_id == ingredient
+        if "item" in ingredient:
+            return item_id == ingredient["item"]
+        if "tag" in ingredient:
+            return item_id in self.tag_to_items.get(ingredient["tag"], [])
+        return False
+
+    def _recipe_result_obj(self, recipe: dict) -> dict | None:
+        r = recipe.get("result") or recipe.get("output")
+        if not r:
+            return None
+        if isinstance(r, str):
+            item_id, count = r, 1
+        else:
+            item_id = r.get("id") or r.get("item")
+            count = r.get("count", 1)
+        if not item_id:
+            return None
+        name = (self.items.get(item_id) or {}).get("name") or \
+               item_id.split(":")[-1].replace("_", " ").title()
+        return {"id": item_id, "name": name, "count": count}
+
+    def _match_shaped(self, grid: list, recipe: dict) -> bool:
+        pattern = recipe.get("pattern", [])
+        key = recipe.get("key", {})
+        # Build recipe char grid (3×3, space = empty)
+        rg = [list((row + "   ")[:3]) for row in pattern[:3]]
+        while len(rg) < 3:
+            rg.append([" ", " ", " "])
+        # Bounding boxes
+        r_rows = [i for i in range(3) if any(c != " " for c in rg[i])]
+        r_cols = [j for j in range(3) if any(rg[i][j] != " " for i in range(3))]
+        if not r_rows or not r_cols:
+            return False
+        u2d = [grid[i * 3: i * 3 + 3] for i in range(3)]
+        u_rows = [i for i in range(3) if any(u2d[i])]
+        u_cols = [j for j in range(3) if any(u2d[i][j] for i in range(3))]
+        if not u_rows or not u_cols:
+            return False
+        rh = max(r_rows) - min(r_rows) + 1
+        rw = max(r_cols) - min(r_cols) + 1
+        if rh != max(u_rows) - min(u_rows) + 1 or rw != max(u_cols) - min(u_cols) + 1:
+            return False
+        rt, rl = min(r_rows), min(r_cols)
+        ut, ul = min(u_rows), min(u_cols)
+        for dr in range(rh):
+            for dc in range(rw):
+                ch = rg[rt + dr][rl + dc]
+                ui = u2d[ut + dr][ul + dc]
+                if ch == " ":
+                    if ui:
+                        return False
+                else:
+                    if not ui or not self._ing_matches(ui, key.get(ch)):
+                        return False
+        return True
+
+    def _match_shapeless(self, grid: list, recipe: dict) -> bool:
+        ingredients = recipe.get("ingredients", [])
+        user = [x for x in grid if x]
+        if len(user) != len(ingredients):
+            return False
+        remaining = list(user)
+        for ing in ingredients:
+            matched = False
+            for i, item in enumerate(remaining):
+                if self._ing_matches(item, ing):
+                    remaining.pop(i)
+                    matched = True
+                    break
+            if not matched:
+                return False
+        return True
+
+    def match_craft(self, grid: list) -> dict | None:
+        """Return the first recipe that matches the given 3×3 grid, or None."""
+        for recipe_id, recipe in self.recipes.items():
+            rtype = recipe.get("type", "").split(":")[-1]
+            if rtype == "crafting_shaped" and self._match_shaped(grid, recipe):
+                result = self._recipe_result_obj(recipe)
+                if result:
+                    return {"result": result, "recipe_id": recipe_id}
+            elif rtype == "crafting_shapeless" and self._match_shapeless(grid, recipe):
+                result = self._recipe_result_obj(recipe)
+                if result:
+                    return {"result": result, "recipe_id": recipe_id}
+        return None
+
 
 # ---------------------------------------------------------------------------
 # Recipe helpers
@@ -683,6 +781,12 @@ def make_handler(pack_data: PackData):
                 pack_data.item_to_tier[item_id] = tier_id
                 pack_data.save_milestones()
                 self.send_json({"ok": True, "item": item_id, "tier": tier_id})
+                return
+
+            if path == "/api/craft":
+                grid = body.get("grid", [None] * 9)  # 9 slots, item IDs or None
+                result = pack_data.match_craft(grid)
+                self.send_json(result or {"result": None})
                 return
 
             self.send_response(404)
