@@ -1,0 +1,126 @@
+# Release (PF-3): a tag v<semver> on main HEAD builds the package and publishes it to this repository's
+# GitHub Release (Mike's exception to "no more GitHub services", for this repository: releases live with
+# the repo). The package is the source tarball plus SHA256SUMS (scripts/build_release.py); there is no
+# Node build step (CP-641).
+#
+# Dry run, no tag: Woodpecker, this repository, Manually run pipeline, branch main (the release agent's
+# admission policy starts manual runs only on main), with the variables
+#   JOB=release   DRY_RUN=true   VERSION=<semver, e.g. 0.1.0>
+# It runs the checks and the build and prints what it would publish; it reads no token.
+#
+# The token reaches only the publish step, as GITHUB_TOKEN, from the k8s Secret pipeline-minecraft-packforge
+# (key github_release_token), an ExternalSecret over Vault homelab/woodpecker/pipeline-minecraft-packforge.
+# It is a fine-grained token with Contents: write on SpecterRealm/minecraft-packforge only. Pipeline secrets
+# live on a dedicated agent that refuses step labels, behind an admission policy that starts only this
+# repository's tag events and manual runs on main (homelab-infra docs/woodpecker.md, "Pipeline secrets").
+# This pipeline routes to it with labels network: packforge-release and carries the pipeline number as a pod
+# annotation, since that agent drops step labels. Until that agent exists a tag run waits in pending.
+#
+# Write every shell dollar sign as two: Woodpecker substitutes a dollar sign followed by a name or a
+# brace in the whole file, comments included, before the shell runs (LAB-1749). scripts/lint.sh checks it.
+
+when:
+  - event: tag
+    ref: refs/tags/v*
+  - event: manual
+    evaluate: 'JOB == "release" && DRY_RUN == "true"'
+
+labels:
+  network: packforge-release
+
+clone:
+  git:
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+
+variables:
+  - &image python:3.13-slim
+  - &annotations
+    kubernetes:
+      annotations:
+        ci.specterrealm.com/pipeline: '${CI_PIPELINE_NUMBER}'
+  - &token
+    kubernetes:
+      annotations:
+        ci.specterrealm.com/pipeline: '${CI_PIPELINE_NUMBER}'
+      secrets:
+        - name: pipeline-minecraft-packforge
+          key: github_release_token
+          target:
+            env: GITHUB_TOKEN
+
+steps:
+  # Tag, version and dry-run flag; a real release must be main HEAD. Later steps read .ci-meta.
+  - name: prepare
+    image: alpine/git:2.47.2
+    backend_options: *annotations
+    commands:
+      - |
+        set -eu
+        if [ -n "$${CI_COMMIT_TAG:-}" ]; then
+          TAG="$${CI_COMMIT_TAG}"
+          DRY=false
+        else
+          [ -n "$${VERSION:-}" ] || { echo "error: a dry run needs VERSION" >&2; exit 1; }
+          TAG="v$${VERSION}"
+          DRY=true
+        fi
+        VERSION="$${TAG#v}"
+        echo "$$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$' \
+          || { echo "error: tag $$TAG is not v<semver>" >&2; exit 1; }
+
+        main_check_failed() {
+          if [ "$$DRY" = true ]; then echo "warning: $$1 (dry run, continuing)"; else echo "error: $$1" >&2; exit 1; fi
+        }
+        umask 077
+        printf 'machine %s login %s password %s\n' "$${CI_NETRC_MACHINE:-github.com}" "$${CI_NETRC_USERNAME:-}" "$${CI_NETRC_PASSWORD:-}" > "$$HOME/.netrc"
+        if git fetch --quiet --depth=1 origin main 2>/dev/null; then
+          MAIN_SHA="$$(git rev-parse FETCH_HEAD)"
+          if [ "$$MAIN_SHA" = "$${CI_COMMIT_SHA}" ]; then
+            echo "ok: commit $$(printf '%.7s' "$$MAIN_SHA") is main HEAD"
+          else
+            main_check_failed "commit $$(printf '%.7s' "$${CI_COMMIT_SHA}") is not main HEAD ($$(printf '%.7s' "$$MAIN_SHA"))"
+          fi
+        else
+          main_check_failed "could not fetch origin main with the pipeline's clone credentials"
+        fi
+        rm -f "$$HOME/.netrc"
+
+        {
+          echo "TAG=$$TAG"
+          echo "VERSION=$$VERSION"
+          echo "DRY=$$DRY"
+          echo "SOURCE_DATE_EPOCH=$$(git log -1 --format=%ct)"
+        } > .ci-meta
+        cat .ci-meta
+
+  - name: checks
+    image: *image
+    backend_options: *annotations
+    commands:
+      - bash scripts/lint.sh
+      - bash scripts/test.sh
+
+  - name: build
+    image: *image
+    backend_options: *annotations
+    commands:
+      - |
+        set -eu
+        . ./.ci-meta
+        export SOURCE_DATE_EPOCH
+        python3 scripts/build_release.py "$$VERSION"
+
+  # The only step that holds the token. A dry run adds --dry-run and the publisher never reads it.
+  - name: publish
+    image: *image
+    backend_options: *token
+    commands:
+      - |
+        set -eu
+        . ./.ci-meta
+        flag=""
+        [ "$$DRY" != true ] || flag="--dry-run"
+        python3 scripts/publish_release.py --repo "$${CI_REPO}" --tag "$$TAG" $$flag \
+          "dist/packforge-$$VERSION.tar.gz" dist/SHA256SUMS

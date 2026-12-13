@@ -1,0 +1,43 @@
+# Checks (PF-3): the lint gate and the Python unit tests, on every pull request and on push to main.
+# The pull request status is ci/woodpecker/pr/checks; platform-bootstrap lists it as the required check.
+# Runs on the default agent: no secrets, no network beyond the clone.
+# The image is stock python (bash and python3 only); steps install nothing.
+#
+# Room for later jobs: each is its own file under .woodpecker/, so this one stays the required check.
+# The ticket-driven Docker capture job (CP-641) goes in .woodpecker/capture.yaml, started by hand
+# (event manual), on whichever agent can reach CurseForge; see docs/ci.md.
+#
+# Write every shell dollar sign as two: Woodpecker substitutes a dollar sign followed by a name or a
+# brace in the whole file, comments included, before the shell runs (LAB-1749). scripts/lint.sh checks it.
+
+when:
+  - event: pull_request
+  - event: push
+    branch: main
+  - event: manual
+
+clone:
+  git:
+    image: woodpeckerci/plugin-git
+    settings:
+      depth: 1
+
+variables:
+  - &image python:3.13-slim
+  - &labels
+    kubernetes:
+      labels:
+        ci.specterrealm.com/pipeline: '${CI_PIPELINE_NUMBER}'
+
+steps:
+  - name: lint
+    image: *image
+    backend_options: *labels
+    commands:
+      - bash scripts/lint.sh
+
+  - name: test
+    image: *image
+    backend_options: *labels
+    commands:
+      - bash scripts/test.sh
