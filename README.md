@@ -35,3 +35,7 @@ make capture-finish PACK=liminal
 ## Status
 
 Prototype (scope 1 of 5). Layer numbers are a rough BFS approximation; CP-642 is the real layer engine. Item names are derived from IDs (no locale file yet).
+
+## CI
+
+`make check` runs the lint gate and unit tests, as `.woodpecker/checks.yaml` does on every pull request. Releases: tag `v<semver>` on `main`. See [docs/ci.md](docs/ci.md).
