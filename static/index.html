@@ -394,7 +394,8 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .icraft-result-name { margin-top: 6px; font: 600 12px var(--font-sans); color: var(--ink-muted); text-align: center; }
 
 /* ── Item detail: single-scroll, no tabs ── */
-.item-content { flex: 1; overflow-y: auto; padding: 20px; }
+.item-content { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+.item-content > * { width: 100%; max-width: 640px; }
 .item-section { font: 600 10px/14px var(--font-sans); letter-spacing: .12em;
   text-transform: uppercase; color: var(--ink-muted); margin: 20px 0 10px; padding-top: 16px;
   border-top: 1px solid var(--line); }
@@ -463,9 +464,7 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
       </div>
       <div id="sidebar-active-filter" style="display:none;padding:4px 12px 0"></div>
       <div class="sidebar-count" id="sidebar-count"></div>
-      <div class="sidebar-list" id="sidebar-list">
-        <div class="sidebar-empty"><strong>Search to browse</strong>type a name, mod, or pick a tier</div>
-      </div>
+      <div class="sidebar-list" id="sidebar-list"></div>
     </div>
 
     <div class="detail-wrap" id="detail-wrap">
@@ -494,8 +493,6 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
           </div>
           <div class="picker-grid" id="picker-grid"></div>
         </div>
-      </div>
-        <p><strong>No item selected</strong>Search for an item on the left and click it to see its recipe tree, what it makes, and metadata.</p>
       </div>
       <div class="detail-item" id="detail-item" style="display:none">
         <div class="item-header">
@@ -642,10 +639,7 @@ function filterByLayer(layer) {
 function clearLayerFilter() {
   _activeLayerFilter=null;
   _showActiveFilter(null);
-  document.getElementById('sidebar-count').textContent='';
-  renderSidebarList([]);
-  document.getElementById('sidebar-list').innerHTML=
-    '<div class="sidebar-empty"><strong>Search to browse</strong>type a name, mod, or pick a tier</div>';
+  runSearch();
 }
 let _tagCounts={};
 function goTagBrowse(tag) {
@@ -734,17 +728,11 @@ let _searchTimer=null;
 function schedSearch(){ clearTimeout(_searchTimer); _searchTimer=setTimeout(runSearch,160); }
 
 async function runSearch() {
-  // Any manual search/filter clears the layer filter
   if(_activeLayerFilter!=null) { _activeLayerFilter=null; _showActiveFilter(null); }
   const q=document.getElementById('q').value.trim();
   const mod=document.getElementById('filter-mod').value;
   const tier=document.getElementById('filter-tier').value;
-  if(!q&&!mod&&!tier){
-    document.getElementById('sidebar-list').innerHTML=
-      '<div class="sidebar-empty"><strong>Search to browse</strong>type a name, mod, or pick a tier</div>';
-    document.getElementById('sidebar-count').textContent=''; return;
-  }
-  const p=new URLSearchParams({limit:200});
+  const p=new URLSearchParams({limit:300});
   if(q) p.set('q',q); if(mod) p.set('mod',mod); if(tier) p.set('tier',tier);
   try {
     const data=await api('/api/items?'+p);
@@ -1605,6 +1593,7 @@ async function loadCheck() {
 // ── Init ───────────────────────────────────────────────────────────────────────
 initCraftWorkspace();
 handleHash();
+runSearch(); // populate icon grid on load
 </script>
 </body>
 </html>
