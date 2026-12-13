@@ -361,8 +361,8 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 /* ── JEI-style icon browser grid ── */
 .sidebar { flex: none; width: 240px; display: flex; flex-direction: column;
   border-right: 1px solid var(--line); background: var(--surface-100); overflow: hidden; }
-.browser-grid { display: flex; flex-wrap: wrap; gap: 2px; padding: 8px;
-  overflow-y: auto; flex: 1; align-content: flex-start; }
+.browser-grid { display: grid; grid-template-columns: repeat(5, 36px); gap: 4px;
+  justify-content: center; padding: 8px; overflow-y: auto; flex: 1; align-content: start; }
 .browser-icon { width: 36px; height: 36px; display: flex; align-items: center;
   justify-content: center; border: 1px solid transparent; border-radius: 3px;
   cursor: pointer; position: relative; flex: none; }
