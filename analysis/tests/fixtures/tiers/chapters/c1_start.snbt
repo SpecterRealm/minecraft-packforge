@@ -1,0 +1,51 @@
+{
+	filename: "c1_start"
+	id: "0000000000000001"
+	quests: [
+		{
+			id: "0000000000000A01"
+			tasks: [{
+				id: "0000000000000A01T"
+				item: { count: 1, id: "test:wood_pick" }
+				type: "item"
+			}]
+			x: 0.0d
+			y: 0.0d
+		}
+		{
+			id: "0000000000000A02"
+			rewards: [{
+				id: "0000000000000A02R"
+				item: { count: 1, id: "test:plate" }
+				type: "item"
+			}]
+			tasks: [{
+				id: "0000000000000A02T"
+				item: { count: 1, id: "test:planks" }
+				type: "item"
+			}]
+			x: 0.0d
+			y: 0.0d
+		}
+		{
+			id: "0000000000000A03"
+			tasks: [{
+				id: "0000000000000A03T"
+				item: { count: 1, id: "test:gadget" }
+				type: "item"
+			}]
+			x: 0.0d
+			y: 0.0d
+		}
+		{
+			id: "0000000000000A04"
+			tasks: [{
+				id: "0000000000000A04T"
+				item: { count: 1, id: "test:island" }
+				type: "item"
+			}]
+			x: 0.0d
+			y: 0.0d
+		}
+	]
+}

@@ -1,0 +1,9 @@
+name = "fixture"
+pack-format = "packwiz:1.1.0"
+
+[versions]
+minecraft = "1.21.1"
+neoforge = "21.1.268"
+
+[options]
+acceptable-game-versions = ["1.21"]

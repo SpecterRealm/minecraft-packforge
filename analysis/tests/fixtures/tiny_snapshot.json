@@ -1,0 +1,53 @@
+{
+  "schema": 3,
+  "source": "server",
+  "meta": { "pack": "test", "version": "0.0.0" },
+  "items": {
+    "test:raw_ore":   { "mod": "test", "stack": 64, "tags": ["c:ores"] },
+    "test:ingot":     { "mod": "test", "stack": 64, "tags": ["c:ingots"] },
+    "test:block":     { "mod": "test", "stack": 64, "tags": [] },
+    "test:orphan":    { "mod": "test", "stack": 64, "tags": [] }
+  },
+  "tags": {
+    "item": {
+      "c:ores":   ["test:raw_ore"],
+      "c:ingots": ["test:ingot"]
+    },
+    "block": {},
+    "fluid": {}
+  },
+  "recipes": {
+    "test:smelt_ingot": {
+      "type": "minecraft:smelting",
+      "ingredient": { "item": "test:raw_ore" },
+      "result": { "id": "test:ingot", "count": 1 }
+    },
+    "test:craft_block": {
+      "type": "minecraft:crafting_shaped",
+      "pattern": ["III", "III", "III"],
+      "key": { "I": { "item": "test:ingot" } },
+      "result": { "id": "test:block", "count": 1 }
+    }
+  },
+  "sources": {
+    "block": {
+      "test:blocks/raw_ore_block": {
+        "type": "minecraft:block",
+        "pools": [
+          {
+            "entries": [
+              { "type": "minecraft:item", "name": "test:raw_ore" }
+            ]
+          }
+        ]
+      }
+    },
+    "entity": {},
+    "chest": {},
+    "fishing": {},
+    "archaeology": {},
+    "other": {}
+  },
+  "gaps": ["worldgen features"],
+  "done": { "recipes": 2, "tags": 2, "items": 4 }
+}

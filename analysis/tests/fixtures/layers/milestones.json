@@ -1,0 +1,24 @@
+{
+  "pack": "fixture",
+  "status": "proposed",
+  "tiers": [
+    {
+      "id": "t0",
+      "name": "Survive"
+    },
+    {
+      "id": "t1",
+      "name": "Stone age"
+    }
+  ],
+  "cuts": [
+    {
+      "tier": "t0",
+      "layer": 0
+    },
+    {
+      "tier": "t1",
+      "layer": 4
+    }
+  ]
+}

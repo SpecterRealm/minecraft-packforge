@@ -1,0 +1,830 @@
+{
+  "_doc": "Ordered rules for the purpose command. Rules run in this order: tag_rules, then id_rules, then mod_defaults; the first match is purpose, the next match with a different purpose is purpose_2. tag: exact tag id or fnmatch glob (leading # ignored). id_regex: re.search on the item path (the part after the colon); optional mods limits it to those namespaces. Every rule needs a unique id. Anything that matches no rule is purpose 'unflagged'. Edit rules here, never the output.",
+  "tag_rules": [
+    {
+      "id": "tag-pickaxes",
+      "tag": ["c:tools/pickaxes", "minecraft:pickaxes", "c:tools/pickaxe"],
+      "purpose": "tool/pickaxe"
+    },
+    {
+      "id": "tag-axes",
+      "tag": ["c:tools/axes", "minecraft:axes", "c:tools/axe"],
+      "purpose": "tool/axe"
+    },
+    {
+      "id": "tag-shovels",
+      "tag": ["c:tools/shovels", "minecraft:shovels", "c:tools/shovel"],
+      "purpose": "tool/shovel"
+    },
+    {
+      "id": "tag-hoes",
+      "tag": ["c:tools/hoes", "minecraft:hoes", "c:tools/hoe"],
+      "purpose": "tool/hoe"
+    },
+    {
+      "id": "tag-swords",
+      "tag": ["c:tools/swords", "minecraft:swords", "c:tools/sword"],
+      "purpose": "weapon/sword"
+    },
+    {
+      "id": "tag-bows",
+      "tag": ["c:tools/bows", "c:tools/bow", "c:tools/crossbows"],
+      "purpose": "weapon/ranged"
+    },
+    {
+      "id": "tag-hammers",
+      "tag": ["c:tools/hammers", "c:tools/mining_tool"],
+      "purpose": "tool/hammer"
+    },
+    {
+      "id": "tag-tools-other",
+      "tag": ["c:tools", "c:tools/*", "minecraft:tools"],
+      "purpose": "tool/other"
+    },
+    {
+      "id": "tag-armor",
+      "tag": [
+        "c:armors",
+        "c:armors/*",
+        "minecraft:trimmable_armor",
+        "minecraft:head_armor",
+        "minecraft:chest_armor",
+        "minecraft:leg_armor",
+        "minecraft:foot_armor"
+      ],
+      "purpose": "armor"
+    },
+    {
+      "id": "tag-ingots",
+      "tag": ["c:ingots", "c:ingots/*"],
+      "purpose": "material/ingot"
+    },
+    {
+      "id": "tag-nuggets",
+      "tag": ["c:nuggets", "c:nuggets/*"],
+      "purpose": "material/nugget"
+    },
+    {
+      "id": "tag-plates",
+      "tag": ["c:plates", "c:plates/*"],
+      "purpose": "material/plate"
+    },
+    {
+      "id": "tag-gears",
+      "tag": ["c:gears", "c:gears/*"],
+      "purpose": "material/gear"
+    },
+    {
+      "id": "tag-rods",
+      "tag": ["c:rods", "c:rods/*"],
+      "purpose": "material/rod"
+    },
+    {
+      "id": "tag-wires",
+      "tag": ["c:wires", "c:wires/*", "c:cables", "c:cables/*"],
+      "purpose": "material/wire"
+    },
+    {
+      "id": "tag-dusts",
+      "tag": ["c:dusts", "c:dusts/*"],
+      "purpose": "material/dust"
+    },
+    {
+      "id": "tag-gems",
+      "tag": ["c:gems", "c:gems/*"],
+      "purpose": "material/gem"
+    },
+    {
+      "id": "tag-raw",
+      "tag": ["c:raw_materials", "c:raw_materials/*"],
+      "purpose": "material/raw"
+    },
+    {
+      "id": "tag-ores",
+      "tag": ["c:ores", "c:ores/*"],
+      "purpose": "material/ore"
+    },
+    {
+      "id": "tag-storage-blocks",
+      "tag": ["c:storage_blocks", "c:storage_blocks/*"],
+      "purpose": "material/storage_block"
+    },
+    {
+      "id": "tag-foods",
+      "tag": ["c:foods", "c:foods/*", "c:food", "c:food/*"],
+      "purpose": "food"
+    },
+    {
+      "id": "tag-crops",
+      "tag": ["c:crops", "c:crops/*", "c:seeds", "c:seeds/*"],
+      "purpose": "farming/crop"
+    },
+    {
+      "id": "tag-saplings",
+      "tag": ["minecraft:saplings", "c:saplings"],
+      "purpose": "farming/sapling"
+    },
+    {
+      "id": "tag-stairs",
+      "tag": ["minecraft:stairs", "minecraft:wooden_stairs"],
+      "purpose": "decor/stairs"
+    },
+    {
+      "id": "tag-slabs",
+      "tag": ["minecraft:slabs", "minecraft:wooden_slabs"],
+      "purpose": "decor/slab"
+    },
+    {
+      "id": "tag-walls",
+      "tag": ["minecraft:walls"],
+      "purpose": "decor/wall"
+    },
+    {
+      "id": "tag-doors",
+      "tag": ["minecraft:doors", "minecraft:wooden_doors"],
+      "purpose": "decor/door"
+    },
+    {
+      "id": "tag-fences",
+      "tag": ["minecraft:fences", "minecraft:fence_gates"],
+      "purpose": "decor/fence"
+    },
+    {
+      "id": "tag-glass",
+      "tag": [
+        "c:glass_blocks",
+        "c:glass_blocks/*",
+        "c:glass_panes",
+        "c:glass_panes/*"
+      ],
+      "purpose": "decor/glass"
+    },
+    {
+      "id": "tag-dyes",
+      "tag": ["c:dyes", "c:dyes/*"],
+      "purpose": "decor/dye"
+    },
+    {
+      "id": "tag-logs",
+      "tag": ["minecraft:logs", "c:logs"],
+      "purpose": "material/wood"
+    },
+    {
+      "id": "tag-planks",
+      "tag": ["minecraft:planks"],
+      "purpose": "material/wood"
+    },
+    {
+      "id": "tag-buckets",
+      "tag": ["c:buckets", "c:buckets/*"],
+      "purpose": "fluid/bucket"
+    },
+    {
+      "id": "tag-music-discs",
+      "tag": ["minecraft:music_discs"],
+      "purpose": "misc/music_disc"
+    },
+    {
+      "id": "tag-curios",
+      "tag": ["curios:*"],
+      "purpose": "accessory"
+    }
+  ],
+  "id_rules": [
+    {
+      "id": "id-spawn-egg",
+      "id_regex": "_spawn_egg$",
+      "purpose": "creative/spawn_egg"
+    },
+    {
+      "id": "id-stairs",
+      "id_regex": "(^|_)stairs?$",
+      "purpose": "decor/stairs"
+    },
+    {
+      "id": "id-slab",
+      "id_regex": "(^|_)slab$",
+      "purpose": "decor/slab"
+    },
+    {
+      "id": "id-wall",
+      "id_regex": "(^|_)wall$",
+      "purpose": "decor/wall"
+    },
+    {
+      "id": "id-door",
+      "id_regex": "(^|_)(trap)?door$",
+      "purpose": "decor/door"
+    },
+    {
+      "id": "id-pickaxe",
+      "id_regex": "pickaxe$",
+      "purpose": "tool/pickaxe"
+    },
+    {
+      "id": "id-axe",
+      "id_regex": "(^|_)axe$",
+      "purpose": "tool/axe"
+    },
+    {
+      "id": "id-shovel",
+      "id_regex": "(shovel|spade)$",
+      "purpose": "tool/shovel"
+    },
+    {
+      "id": "id-hoe",
+      "id_regex": "(^|_)hoe$",
+      "purpose": "tool/hoe"
+    },
+    {
+      "id": "id-sword",
+      "id_regex": "(^|_)sword$",
+      "purpose": "weapon/sword"
+    },
+    {
+      "id": "id-armor",
+      "id_regex": "_(helmet|chestplate|leggings|boots)$",
+      "purpose": "armor"
+    },
+    {
+      "id": "id-ingot",
+      "id_regex": "_ingot$",
+      "purpose": "material/ingot"
+    },
+    {
+      "id": "id-nugget",
+      "id_regex": "_nugget$",
+      "purpose": "material/nugget"
+    },
+    {
+      "id": "id-dust",
+      "id_regex": "_dust$",
+      "purpose": "material/dust"
+    },
+    {
+      "id": "id-pressure-plate",
+      "id_regex": "_pressure_plate$",
+      "purpose": "decor/pressure_plate"
+    },
+    {
+      "id": "id-plate",
+      "id_regex": "_plate$",
+      "purpose": "material/plate"
+    },
+    {
+      "id": "id-gear",
+      "id_regex": "(^|_)gear$",
+      "purpose": "material/gear"
+    },
+    {
+      "id": "id-ore",
+      "id_regex": "_ore$",
+      "purpose": "material/ore"
+    },
+    {
+      "id": "id-raw",
+      "id_regex": "^raw_",
+      "purpose": "material/raw"
+    },
+    {
+      "id": "id-seeds",
+      "id_regex": "_seeds?$",
+      "purpose": "farming/crop"
+    },
+    {
+      "id": "id-bucket",
+      "id_regex": "_bucket$",
+      "purpose": "fluid/bucket"
+    },
+    {
+      "id": "id-smithing-template",
+      "id_regex": "smithing_template",
+      "purpose": "misc/smithing_template"
+    },
+    {
+      "id": "id-rechiseled-chisel",
+      "id_regex": "^(chisel|.*_chisel)$",
+      "purpose": "tool/chisel",
+      "mods": ["rechiseled"]
+    },
+    {
+      "id": "id-butchery-meat",
+      "id_regex": "^(?!.*(hook|knife|cleaver|table|block)).*(meat|steak|bacon|sausage|ham|chop|ribs|loin|fillet|belly|bratwurst|jerky|burger)",
+      "purpose": "food",
+      "mods": ["butchery"]
+    },
+    {
+      "id": "id-ars-armor",
+      "id_regex": "_(hat|hood|robes|tunic|pants|shoes|boots|boots_heavy|helmet|chestplate|leggings)$",
+      "purpose": "armor",
+      "mods": [
+        "ars_elemental",
+        "ars_elemancy",
+        "ars_nouveau",
+        "ars_additions",
+        "ars_zero",
+        "ars_technica"
+      ]
+    },
+    {
+      "id": "id-ars-bangle",
+      "id_regex": "_(bangle|charm|ring|belt|amulet)$",
+      "purpose": "accessory",
+      "mods": [
+        "ars_elemental",
+        "ars_elemancy",
+        "ars_nouveau",
+        "ars_additions",
+        "ars_zero",
+        "ars_technica"
+      ]
+    },
+    {
+      "id": "id-mi-block",
+      "id_regex": "_block$",
+      "purpose": "material/storage_block",
+      "mods": ["modern_industrialization"]
+    },
+    {
+      "id": "id-mi-rod",
+      "id_regex": "_rod$",
+      "purpose": "material/rod",
+      "mods": ["modern_industrialization"]
+    },
+    {
+      "id": "id-botany-pot",
+      "id_regex": "_botany_pot$",
+      "purpose": "farming/botany_pot"
+    },
+    {
+      "id": "id-upgrade",
+      "id_regex": "_upgrade$",
+      "purpose": "upgrade/module"
+    },
+    {
+      "id": "id-bookshelf",
+      "id_regex": "bookshelf$",
+      "purpose": "decor/bookshelf"
+    },
+    {
+      "id": "id-sign",
+      "id_regex": "_(hanging_)?sign$",
+      "purpose": "decor/sign"
+    },
+    {
+      "id": "id-button",
+      "id_regex": "_button$",
+      "purpose": "decor/button"
+    },
+    {
+      "id": "id-fence",
+      "id_regex": "_fence(_gate)?$",
+      "purpose": "decor/fence"
+    },
+    {
+      "id": "id-boat",
+      "id_regex": "_(chest_)?(boat|raft)$",
+      "purpose": "transport/boat"
+    },
+    {
+      "id": "id-beehive",
+      "id_regex": "(beehive|_nest|_hive)$",
+      "purpose": "farming/bees"
+    },
+    {
+      "id": "id-sapling",
+      "id_regex": "_sapling$",
+      "purpose": "farming/sapling"
+    },
+    {
+      "id": "id-leaves",
+      "id_regex": "_leaves$",
+      "purpose": "farming/leaves"
+    },
+    {
+      "id": "id-log",
+      "id_regex": "_(log|wood|stem|hyphae)$",
+      "purpose": "material/wood"
+    },
+    {
+      "id": "id-planks",
+      "id_regex": "_planks$",
+      "purpose": "material/wood"
+    },
+    {
+      "id": "id-sieve",
+      "id_regex": "_(compressed_)?sieve$",
+      "purpose": "farming/sieve"
+    },
+    {
+      "id": "id-crucible",
+      "id_regex": "_(crucible|barrel)$",
+      "purpose": "farming/sieve",
+      "mods": ["exdeorum"]
+    },
+    {
+      "id": "id-carpet-bed",
+      "id_regex": "_(carpet|bed|banner|candle|wool)$",
+      "purpose": "decor/color"
+    },
+    {
+      "id": "id-colored-block",
+      "id_regex": "_(concrete|concrete_powder|terracotta|glazed_terracotta|stained_glass|stained_glass_pane)$",
+      "purpose": "decor/color"
+    },
+    {
+      "id": "id-bricks-tiles",
+      "id_regex": "_(bricks|tiles|brick)$",
+      "purpose": "decor/block"
+    },
+    {
+      "id": "id-copper-block",
+      "id_regex": "^(waxed_)?(exposed_|weathered_|oxidized_)?(cut_|chiseled_)?copper",
+      "purpose": "decor/copper",
+      "mods": ["minecraft"]
+    },
+    {
+      "id": "id-spawn-egg-generic",
+      "id_regex": "spawn_egg",
+      "purpose": "creative/spawn_egg"
+    },
+    {
+      "id": "id-storage-tier",
+      "id_regex": "^(1|4|16|64|256)m_",
+      "purpose": "storage/network",
+      "mods": ["megacells"]
+    },
+    {
+      "id": "id-mc-coral",
+      "id_regex": "coral",
+      "purpose": "decor/coral",
+      "mods": ["minecraft"]
+    },
+    {
+      "id": "id-mc-chiseled",
+      "id_regex": "^chiseled_",
+      "purpose": "decor/chiseled",
+      "mods": ["minecraft"]
+    },
+    {
+      "id": "id-mc-rail",
+      "id_regex": "(rail|minecart)$",
+      "purpose": "transport/rail",
+      "mods": ["minecraft"]
+    },
+    {
+      "id": "id-mc-workstation",
+      "id_regex": "^(anvil|barrel|blast_furnace|furnace|smoker|brewing_stand|cartography_table|cauldron|chest|crafting_table|enchanting_table|fletching_table|grindstone|lectern|loom|smithing_table|stonecutter|composter|campfire|soul_campfire|bell|beacon)$",
+      "purpose": "workstation",
+      "mods": ["minecraft"]
+    },
+    {
+      "id": "id-mc-stone",
+      "id_regex": "^(andesite|diorite|granite|basalt|smooth_basalt|blackstone|calcite|cobblestone|cobbled_deepslate|deepslate|tuff|dripstone_block|netherrack|end_stone|sandstone|red_sandstone|bricks|clay|dirt|coarse_dirt|gravel|sand|red_sand|stone|amethyst_block|budding_amethyst|blue_ice|ice|packed_ice|bamboo_block|bamboo_mosaic|obsidian|prismarine|purpur_block|quartz_block|glowstone|sea_lantern|mud|mud_bricks|moss_block)$",
+      "purpose": "decor/block",
+      "mods": ["minecraft"]
+    }
+  ],
+  "mod_defaults": [
+    {
+      "id": "mod-ae2",
+      "mod": "ae2",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-expatternprovider",
+      "mod": "expatternprovider",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-extendedae",
+      "mod": "extendedae",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-advanced-ae",
+      "mod": "advanced_ae",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-mekanism",
+      "mod": "mekanism",
+      "purpose": "machine/processing"
+    },
+    {
+      "id": "mod-create",
+      "mod": "create",
+      "purpose": "machine/kinetic"
+    },
+    {
+      "id": "mod-botania",
+      "mod": "botania",
+      "purpose": "magic/botania"
+    },
+    {
+      "id": "mod-ars-nouveau",
+      "mod": "ars_nouveau",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-irons-spellbooks",
+      "mod": "irons_spellbooks",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-occultism",
+      "mod": "occultism",
+      "purpose": "magic/ritual"
+    },
+    {
+      "id": "mod-malum",
+      "mod": "malum",
+      "purpose": "magic/spirit"
+    },
+    {
+      "id": "mod-mysticalagriculture",
+      "mod": "mysticalagriculture",
+      "purpose": "farming/resource"
+    },
+    {
+      "id": "mod-farmersdelight",
+      "mod": "farmersdelight",
+      "purpose": "food"
+    },
+    {
+      "id": "mod-twilightforest",
+      "mod": "twilightforest",
+      "purpose": "world/twilight_forest"
+    },
+    {
+      "id": "mod-silentgear",
+      "mod": "silentgear",
+      "purpose": "tool/modular"
+    },
+    {
+      "id": "mod-rechiseled",
+      "mod": "rechiseled",
+      "purpose": "decor/chiseled"
+    },
+    {
+      "id": "mod-productivetrees",
+      "mod": "productivetrees",
+      "purpose": "farming/trees"
+    },
+    {
+      "id": "mod-ars-n-spells",
+      "mod": "ars_n_spells",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-ars-elemental",
+      "mod": "ars_elemental",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-ars-elemancy",
+      "mod": "ars_elemancy",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-ars-additions",
+      "mod": "ars_additions",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-ars-zero",
+      "mod": "ars_zero",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-ars-technica",
+      "mod": "ars_technica",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-not-enough-glyphs",
+      "mod": "not_enough_glyphs",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-botanypots",
+      "mod": "botanypots",
+      "purpose": "farming/botany_pot"
+    },
+    {
+      "id": "mod-botanypotstiers",
+      "mod": "botanypotstiers",
+      "purpose": "farming/botany_pot"
+    },
+    {
+      "id": "mod-productivebees",
+      "mod": "productivebees",
+      "purpose": "farming/bees"
+    },
+    {
+      "id": "mod-exdeorum",
+      "mod": "exdeorum",
+      "purpose": "farming/sieve"
+    },
+    {
+      "id": "mod-theurgy",
+      "mod": "theurgy",
+      "purpose": "magic/alchemy"
+    },
+    {
+      "id": "mod-butchery",
+      "mod": "butchery",
+      "purpose": "mobs/butchery"
+    },
+    {
+      "id": "mod-modern-industrialization",
+      "mod": "modern_industrialization",
+      "purpose": "machine/processing"
+    },
+    {
+      "id": "mod-draconicevolution",
+      "mod": "draconicevolution",
+      "purpose": "machine/power"
+    },
+    {
+      "id": "mod-sophisticatedstorage",
+      "mod": "sophisticatedstorage",
+      "purpose": "storage/container"
+    },
+    {
+      "id": "mod-sophisticatedbackpacks",
+      "mod": "sophisticatedbackpacks",
+      "purpose": "storage/container"
+    },
+    {
+      "id": "mod-powah",
+      "mod": "powah",
+      "purpose": "power/generation"
+    },
+    {
+      "id": "mod-productivemetalworks",
+      "mod": "productivemetalworks",
+      "purpose": "machine/smelting"
+    },
+    {
+      "id": "mod-megacells",
+      "mod": "megacells",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-projecte",
+      "mod": "projecte",
+      "purpose": "magic/emc"
+    },
+    {
+      "id": "mod-immersiveengineering",
+      "mod": "immersiveengineering",
+      "purpose": "machine/processing"
+    },
+    {
+      "id": "mod-biomeswevegone",
+      "mod": "biomeswevegone",
+      "purpose": "world/biome_blocks"
+    },
+    {
+      "id": "mod-biomesoplenty",
+      "mod": "biomesoplenty",
+      "purpose": "world/biome_blocks"
+    },
+    {
+      "id": "mod-toughasnails",
+      "mod": "toughasnails",
+      "purpose": "survival/temperature_thirst"
+    },
+    {
+      "id": "mod-comforts",
+      "mod": "comforts",
+      "purpose": "survival/sleeping"
+    },
+    {
+      "id": "mod-mob-grinding-utils",
+      "mod": "mob_grinding_utils",
+      "purpose": "mobs/grinding"
+    },
+    {
+      "id": "mod-apotheosis",
+      "mod": "apotheosis",
+      "purpose": "survival/enchanting"
+    },
+    {
+      "id": "mod-apothic-enchanting",
+      "mod": "apothic_enchanting",
+      "purpose": "survival/enchanting"
+    },
+    {
+      "id": "mod-appliedcreate",
+      "mod": "appliedcreate",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-appmek",
+      "mod": "appmek",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-arseng",
+      "mod": "arseng",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-appliede",
+      "mod": "appliede",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-extendedterminal",
+      "mod": "extendedterminal",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-megacells_extra",
+      "mod": "megacells_extra",
+      "purpose": "storage/network"
+    },
+    {
+      "id": "mod-mekanismgenerators",
+      "mod": "mekanismgenerators",
+      "purpose": "power/generation"
+    },
+    {
+      "id": "mod-morethermalevaporation",
+      "mod": "morethermalevaporation",
+      "purpose": "machine/processing"
+    },
+    {
+      "id": "mod-toomanyglyphs",
+      "mod": "toomanyglyphs",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-ars_controle",
+      "mod": "ars_controle",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-ars_caelum",
+      "mod": "ars_caelum",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-arsomega",
+      "mod": "arsomega",
+      "purpose": "magic/spellcasting"
+    },
+    {
+      "id": "mod-fluxnetworks",
+      "mod": "fluxnetworks",
+      "purpose": "power/transfer"
+    },
+    {
+      "id": "mod-hostilenetworks",
+      "mod": "hostilenetworks",
+      "purpose": "mobs/simulation"
+    },
+    {
+      "id": "mod-cobblegengalore",
+      "mod": "cobblegengalore",
+      "purpose": "farming/resource"
+    },
+    {
+      "id": "mod-mysticalagradditions",
+      "mod": "mysticalagradditions",
+      "purpose": "farming/resource"
+    },
+    {
+      "id": "mod-mysticalautomation",
+      "mod": "mysticalautomation",
+      "purpose": "farming/resource"
+    },
+    {
+      "id": "mod-exnihilosequentia",
+      "mod": "exnihilosequentia",
+      "purpose": "farming/sieve"
+    },
+    {
+      "id": "mod-buildinggadgets2",
+      "mod": "buildinggadgets2",
+      "purpose": "building/gadget"
+    },
+    {
+      "id": "mod-wands",
+      "mod": "wands",
+      "purpose": "building/gadget"
+    },
+    {
+      "id": "mod-silentgems",
+      "mod": "silentgems",
+      "purpose": "material/gem"
+    },
+    {
+      "id": "mod-animal-pen",
+      "mod": "animal_pen",
+      "purpose": "mobs/containment"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+	filename: "c2_furnace"
+	id: "0000000000000001"
+	quests: [
+		{
+			id: "0000000000000B01"
+			tasks: [{
+				id: "0000000000000B01T"
+				item: { count: 1, id: "test:ingot" }
+				type: "item"
+			}]
+			x: 0.0d
+			y: 0.0d
+		}
+		{
+			id: "0000000000000B02"
+			tasks: [{
+				id: "0000000000000B02T"
+				item: { count: 1, id: "test:circuit" }
+				type: "item"
+			}]
+			x: 0.0d
+			y: 0.0d
+		}
+	]
+}

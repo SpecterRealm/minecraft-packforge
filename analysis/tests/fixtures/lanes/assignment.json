@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "mods": {
+    "m1": {
+      "lanes": ["x"],
+      "tiers": [2],
+      "packs": ["pa"],
+      "role": "core"
+    },
+    "m2": {
+      "lanes": ["y"],
+      "tiers": [2],
+      "packs": "undecided",
+      "role": "undecided"
+    },
+    "m3": {
+      "lanes": ["y"],
+      "tiers": [3],
+      "packs": [],
+      "role": "flair"
+    },
+    "m4": {
+      "lanes": "undecided",
+      "tiers": "undecided",
+      "packs": "undecided",
+      "role": "undecided"
+    },
+    "m5": {
+      "lanes": ["x", "y"],
+      "tiers": [3],
+      "packs": "undecided",
+      "role": "gap"
+    },
+    "m6": {
+      "lanes": "undecided",
+      "tiers": [1],
+      "packs": "undecided",
+      "role": "undecided"
+    },
+    "m7": {
+      "entries": [
+        {
+          "lane": "c",
+          "tier": 2,
+          "kind": "activity",
+          "item": "test:boss_drop"
+        },
+        {
+          "lane": "c",
+          "tier": 4,
+          "kind": "activity",
+          "item": "test:late_boss"
+        }
+      ],
+      "packs": "undecided",
+      "role": "flair"
+    }
+  }
+}

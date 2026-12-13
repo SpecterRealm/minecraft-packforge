@@ -1,0 +1,16 @@
+{
+	filename: "c3_press"
+	id: "0000000000000001"
+	quests: [
+		{
+			id: "0000000000000C01"
+			tasks: [{
+				id: "0000000000000C01T"
+				item: { count: 1, id: "test:circuit" }
+				type: "item"
+			}]
+			x: 0.0d
+			y: 0.0d
+		}
+	]
+}

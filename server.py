@@ -54,7 +54,7 @@ class PackData:
         self.tags: dict[str, Any] = snap.get("tags", {})
         self.sources: dict[str, Any] = snap.get("sources", {})
 
-        milestones_path = verdant_root / "tools" / "cp-analysis" / "milestones" / f"{pack}.json"
+        milestones_path = self.milestones_path()
         self.milestones: dict = {}
         if milestones_path.exists():
             with open(milestones_path) as f:
@@ -370,9 +370,15 @@ class PackData:
             "layer_count": len(self.layers),
         }
 
+    def milestones_path(self) -> Path:
+        """packs/<pack>/milestones/<pack>.json in cp-verdant (PF-4); the old tools/cp-analysis/milestones/
+        path is read while a checkout still has it there."""
+        new = self.verdant_root / "packs" / self.pack / "milestones" / f"{self.pack}.json"
+        old = self.verdant_root / "tools" / "cp-analysis" / "milestones" / f"{self.pack}.json"
+        return old if old.exists() and not new.exists() else new
+
     def save_milestones(self):
-        milestones_path = (self.verdant_root / "tools" / "cp-analysis" / "milestones"
-                           / f"{self.pack}.json")
+        milestones_path = self.milestones_path()
         with open(milestones_path, "w") as f:
             json.dump(self.milestones, f, indent=2)
             f.write("\n")

@@ -1,0 +1,4 @@
+{ "rules": [
+  { "match": "Magic", "lane": "y" },
+  { "match": "Core Tech|Create", "lane": "x" }
+] }

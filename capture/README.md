@@ -35,7 +35,7 @@ A normal run moves current to previous, drops the old previous, and writes curre
 tool version, run type, whether KubeJS was enabled, how the data was captured).
 
 Options go in `LAB_ARGS`, for example `make lab-snapshot EULA=1 LAB_ARGS="--memory 10G --port 8123"`.
-Or call it directly: `tools/modpack-lab/lab.sh snapshot --pack ../other-pack --out ./out --accept-eula`.
+Or call it directly: `$PACKFORGE_ROOT/capture/lab.sh snapshot --pack ../other-pack --out ./out --accept-eula`.
 
 ## How it works
 

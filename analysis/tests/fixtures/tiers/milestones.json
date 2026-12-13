@@ -1,0 +1,24 @@
+{
+  "pack": "test",
+  "status": "proposed",
+  "tiers": [
+    {
+      "id": "t0",
+      "name": "Bare hands",
+      "chapters": ["c1_*"],
+      "milestones": []
+    },
+    {
+      "id": "t1",
+      "name": "Furnace",
+      "chapters": ["c2_*"],
+      "milestones": ["test:furnace"]
+    },
+    {
+      "id": "t2",
+      "name": "Press",
+      "chapters": ["c3_*"],
+      "milestones": ["test:press"]
+    }
+  ]
+}
