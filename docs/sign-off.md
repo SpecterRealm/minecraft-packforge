@@ -55,6 +55,12 @@ Tickets hold the bigger work; this list is for decisions and checks.
 
 ## Open design questions
 
+- [ ] **Top bar order and names**: today Minecraft ▾ · Mods · Items ▾ · Modpack. Minecraft ▾ now holds Versions and
+      loaders plus "In the game" (mobs, items, blocks, biomes… of plain Minecraft). Items ▾ is still your pack's items
+      (vanilla plus mods). Keep these apart, or merge into one "Things" page that shows vanilla and mod things together?
+      And which goes first, Mods or Modpack?
+- [ ] **Thing history** shows only releases that have it; a line where every release has it is one bubble ("26.x all 6").
+
 - [ ] **Release pages, "What it added"**: from the game's own data (the server jar's data generator, diffed against the
       release before). Player-facing kinds first (mobs, items, blocks, biomes, structures, enchantments…), the rest folded
       under "Under the hood". Is the split right?

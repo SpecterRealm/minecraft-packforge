@@ -710,6 +710,9 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .mc-miss{display:none!important}
 .mc-pages{display:flex;gap:6px;justify-content:flex-end;padding:6px 12px}.mc-pg{padding:3px 10px;border-radius:999px;border:1px solid #ffffff33;cursor:pointer;font-size:12px}.mc-pg.on{background:#6aa7ff33;border-color:#6aa7ff}
 .mc-stat-sub{font-size:13px;font-weight:400;opacity:.75}
+.pill-btn.sel{background:color-mix(in srgb,var(--c) 70%,transparent);font-weight:700}.pill-btn[hidden]{display:none}
+.cat-since{font-size:10.5px;opacity:.8;padding:0 5px;border-radius:999px;background:#0000004d;margin-left:2px}
+.nav-menu-h{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;opacity:.55;padding:8px 12px 2px}
 .mc-hist{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.mc-hcell{padding:4px 8px;border-radius:6px;font-size:12px;cursor:pointer;border:1px dashed #ffffff33;opacity:.55}
 .mc-hcell.on{opacity:1;border:1px solid var(--c);background:color-mix(in srgb,var(--c) 25%,transparent)}
 .mc-head{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;opacity:.7;padding:4px 12px}
@@ -770,7 +773,19 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
   <div class="topbar">
     <div class="topbar-brand">Pack Forge <span class="topbar-badge">prototype</span></div>
     <nav class="topbar-nav">
-      <div class="nav-group"><a id="nav-mc" class="nav-main" onclick="goView('mc')" title="Minecraft versions and mod loaders: what each supports">Minecraft</a></div>
+      <div class="nav-group has-menu"><a id="nav-mc" class="nav-main" onclick="goView('mc')" title="Minecraft versions and mod loaders: what each supports">Minecraft</a>
+        <div class="nav-menu">
+          <a onclick="location.hash='mc'" title="Releases, loaders and what each release added">Versions and loaders</a>
+          <div class="nav-menu-h">In the game</div>
+          <a onclick="location.hash='mc/all/entity_type'">Mobs and entities</a>
+          <a onclick="location.hash='mc/all/item'">Items</a>
+          <a onclick="location.hash='mc/all/block'">Blocks</a>
+          <a onclick="location.hash='mc/all/worldgen%2Fbiome'">Biomes</a>
+          <a onclick="location.hash='mc/all/worldgen%2Fstructure'">Structures</a>
+          <a onclick="location.hash='mc/all/enchantment'">Enchantments</a>
+          <a onclick="location.hash='mc/all/mob_effect'">Effects</a>
+          <a onclick="location.hash='mc/all/advancement'">Advancements</a>
+        </div></div>
       <div class="nav-group"><a id="nav-mods" class="nav-main" onclick="goView('mods')" title="Every mod we know of: in your pack or kept in the library">Mods</a></div>
       <div class="nav-group has-menu">
         <a id="nav-browse" class="nav-main active" onclick="goSearch()" title="Every item: how it is made, what it is used for, where it drops">Items</a>
@@ -2813,6 +2828,7 @@ async function loadMc(sub){
   if(sub.startsWith('v/')) return mcVersion(el,decodeURIComponent(sub.slice(2)));
   if(sub.startsWith('compare/')){ const [a,b]=sub.slice(8).split('/').map(decodeURIComponent); return mcCompare(el,a,b); }
   if(sub.startsWith('loader/')) return mcLoader(el,decodeURIComponent(sub.slice(7)));
+  if(sub.startsWith('all')) return mcCatalog(el,decodeURIComponent(sub.slice(4))||'entity_type');
   if(sub.startsWith('t/')){ const [k,id]=sub.slice(2).split('/').map(decodeURIComponent); return mcThing(el,k,id); }
   const lines={}; d.releases.filter(r=>r.supported).forEach(r=>(lines[_mcLine(r.mc)]=lines[_mcLine(r.mc)]||[]).push(r));
   const older=d.releases.filter(r=>!r.supported), PG=10;
@@ -2869,16 +2885,42 @@ function mcVersion(el,mc){
       '<div class="mp-pane" data-t="packs" hidden>'+(v.packs.length?'<div class="mp-lines">'+v.packs.map(p=>'<div class="mc-chg"><b>'+esc(p.name)+'</b><span>'+esc(p.loader||'')+'</span><span class="cat-pill sm" style="--c:'+(p.mine!==false?'#4fbf8a':'#8a8f98')+'">'+(p.mine!==false?'yours':'scanned to learn from')+'</span></div>').join('')+'</div>':'<div class="mf-note">No modpack Pack Forge knows of is on '+esc(v.mc)+'.</div>')+'</div>';
   });
 }
+function _histCells(hist,c){
+  const by={}; hist.forEach(h=>(by[_mcLine(h.mc)]=by[_mcLine(h.mc)]||[]).push(h));
+  return Object.entries(by).map(([ln,hs])=>{ const has=hs.filter(h=>h.has); if(!has.length) return '';
+    if(has.length===hs.length&&hs.length>1) return '<a class="mc-hcell on" style="--c:'+c+'" title="all '+hs.length+' releases: '+esc(hs.map(h=>h.mc).join(', '))+'" onclick="location.hash=\'mc/v/'+esc(hs[0].mc)+'\'">'+esc(ln)+' <span class="mf-note">all '+hs.length+'</span></a>';
+    return has.map(h=>'<a class="mc-hcell on" style="--c:'+c+'" onclick="location.hash=\'mc/v/'+esc(h.mc)+'\'">'+esc(h.mc)+'</a>').join(''); }).join('')||'<span class="mf-note">No scanned release has it.</span>';
+}
+let _catQ='';
+function mcCatalog(el,kind){
+  return api('/api/minecraft/catalog?kind='+encodeURIComponent(kind)).then(d=>{
+    if(!d.has_data){ el.innerHTML='<h2>In the game</h2><div class="up-box">Nothing scanned yet. Run <code>make mc-registries</code>.</div>'; return; }
+    const c=_KIND_C[kind]||'#8a8f98', cur=d.things.filter(t=>!t.gone_after), gone=d.things.filter(t=>t.gone_after), pack=new Set(d.in_pack);
+    const lines=[...new Set(d.scanned.map(_mcLine))].reverse();
+    el.innerHTML='<div class="mp-head"><div><h2>In the game: '+esc(d.label)+'</h2><div class="mf-note">Plain Minecraft '+esc(d.newest)+', from the game\'s own data. Mods\' things live on the Items and Mods pages.</div></div><a class="mp-back" onclick="location.hash=\'mc\'">← Minecraft</a></div>'+
+      '<div class="pill-wrap" style="margin:10px 0">'+d.kinds.map(k=>'<a class="pill-btn'+(k.kind===kind?' sel':'')+'" style="--c:'+(_KIND_C[k.kind]||'#8a8f98')+'" onclick="location.hash=\'mc/all/'+encodeURIComponent(k.kind)+'\'">'+esc(k.label)+' <span class="mf-note">'+k.count+'</span></a>').join('')+'</div>'+
+      '<div class="mc-findbar"><input class="mf-find" id="cat-find" placeholder="Find a '+esc(d.label.toLowerCase())+' name…" value="'+esc(_catQ)+'" oninput="_catQ=this.value;catFilter()">'+
+      '<select id="cat-since" onchange="catFilter()"><option value="">any release</option>'+lines.map(l=>'<option value="'+esc(l)+'">new in '+esc(l)+'</option>').join('')+'</select><span class="mf-note" id="cat-n"></span></div>'+
+      '<div class="pill-wrap" id="cat-list">'+cur.map(t=>'<a class="pill-btn" style="--c:'+c+'" data-n="'+esc(t.name.toLowerCase())+'" data-l="'+esc(t.since===d.oldest?'':_mcLine(t.since))+'" onclick="location.hash=\'mc/t/'+encodeURIComponent(kind)+'/'+encodeURIComponent(t.id)+'\'">'+esc(t.name)+
+        (t.since!==d.oldest?' <span class="cat-since">'+esc(t.since)+'</span>':'')+(pack.has(t.id)?' <span class="cat-since" title="in your pack">★</span>':'')+'</a>').join('')+'</div>'+
+      (gone.length?'<details class="mp-sec"><summary><b>Removed along the way</b> <span class="mf-note">'+gone.length+'</span></summary><div class="pill-wrap">'+gone.map(t=>'<a class="pill-btn gone" style="--c:'+c+'" onclick="location.hash=\'mc/t/'+encodeURIComponent(kind)+'/'+encodeURIComponent(t.id)+'\'">'+esc(t.name)+' <span class="cat-since">last in '+esc(t.gone_after)+'</span></a>').join('')+'</div></details>':'')+
+      '<div class="mf-note" style="margin-top:8px">A release tag shows when it came in (since '+esc(d.oldest)+', the oldest scanned); no tag means it was already there. ★ = in your pack.</div>';
+    catFilter();
+  });
+}
+function catFilter(){ const q=(_catQ||'').toLowerCase().trim(), l=(document.getElementById('cat-since')||{}).value||''; let n=0;
+  document.querySelectorAll('#cat-list .pill-btn').forEach(a=>{ const ok=(!q||a.dataset.n.includes(q))&&(!l||a.dataset.l===l); a.hidden=!ok; if(ok) n++; });
+  const e=document.getElementById('cat-n'); if(e) e.textContent=n+' shown'; }
 function mcThing(el,kind,id){
   return api('/api/minecraft/thing?kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id)).then(t=>{
     const back='<a class="mp-back" onclick="history.back()">← Back</a>';
     if(!t.has_data){ el.innerHTML=back+'<h2>'+esc(id)+'</h2><div class="mf-note">No scanned release has it.</div>'; return; }
     const c=_KIND_C[kind]||'#8a8f98', first=t.history.find(h=>h.has), now=t.history[t.history.length-1];
     el.innerHTML='<div class="mp-head"><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+'</div></div>'+back+'</div>'+
-      '<div class="mc-strip" style="grid-template-columns:1fr 1fr 1fr"><div class="mc-stat"><div class="mc-stat-h">Kind</div><span class="pill-btn" style="--c:'+c+';cursor:default">'+esc(t.label)+'</span></div>'+
+      '<div class="mc-strip" style="grid-template-columns:1fr 1fr 1fr"><div class="mc-stat"><div class="mc-stat-h">Kind</div><a class="pill-btn" style="--c:'+c+'" onclick="location.hash=\'mc/all/'+encodeURIComponent(kind)+'\'">All '+esc(t.label.toLowerCase())+' →</a></div>'+
       '<div class="mc-stat"><div class="mc-stat-h">First seen</div><div class="mc-stat-n">'+esc(first?first.mc:'—')+'</div><div class="mf-note">'+(first&&first.mc===t.oldest?'already in the oldest scanned release, so it may be older':'')+'</div></div>'+
       '<div class="mc-stat"><div class="mc-stat-h">In the newest scanned ('+esc(now.mc)+')</div><div class="mc-stat-n">'+(now.has?'Yes':'Removed')+'</div>'+(t.in_pack?'<a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'item/'+esc(t.id)+'\'">Open in your pack</a>':'')+'</div></div>'+
-      '<div class="mp-sec"><b>History</b><div class="mc-hist">'+t.history.map(h=>'<a class="mc-hcell'+(h.has?' on':'')+'" style="--c:'+c+'" title="'+esc(h.mc)+(h.has?': in the game':': not in the game')+'" onclick="location.hash=\'mc/v/'+esc(h.mc)+'\'">'+esc(h.mc)+'</a>').join('')+'</div></div>'+
+      '<div class="mp-sec"><b>In the game</b> <span class="mf-note">releases that have it; a whole line in one bubble when every release in it does</span><div class="mc-hist">'+_histCells(t.history,c)+'</div></div>'+
       '<div class="mp-sec"><b>Find out more</b> '+_linkPill(t.wiki,'Minecraft Wiki: '+t.name)+
         (Object.values(t.related).some(a=>a.length)?'<div class="mf-note">In the game ('+esc(t.related_in)+'):</div><div class="mp-lines2">'+[['recipe','Recipes'],['advancement','Advancements'],['loot_table','Loot tables']].filter(k=>t.related[k[0]].length).map(k=>'<div class="mp-wrow"><span><b>'+k[1]+'</b></span><div class="pill-wrap">'+t.related[k[0]].map(x=>_thingBtn(k[0],x)).join('')+'</div></div>').join('')+'</div>':'')+'</div>'+
       (t.events.length?'<div class="mp-sec"><b>Changes</b><div class="mp-lines2">'+t.events.map(e=>'<div class="mp-wrow"><span><b>'+(e.what==='added'?'Added':'Removed')+' in '+esc(e.mc)+'</b></span><div>'+

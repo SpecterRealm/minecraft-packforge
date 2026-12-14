@@ -1242,6 +1242,16 @@ class PackData:
                 "related": _mcm.related(_mcm.load_registries(self.library_dir, last) or {}, ident), "related_in": last,
                 "in_pack": ident in self.items if kind in ("item", "block") else False}
 
+    def minecraft_catalog(self, kind: str) -> dict:
+        """Everything of one kind in the game (mobs, items, biomes…) with the release each came in; and every kind's count."""
+        rels = [r["mc"] for r in self._mcdata().get("releases", [])]
+        newest = next((m for m in rels if _mcm.load_registries(self.library_dir, m) is not None), None)
+        reg = _mcm.load_registries(self.library_dir, newest) if newest else {}
+        kinds = [{"kind": k, "label": lab, "count": len(reg.get(k, []))} for k, lab in _mcm.SHOWN if reg.get(k)]
+        c = _mcm.catalog(self.library_dir, rels, kind) if kind else {}
+        return {"has_data": bool(newest), "kinds": kinds, "kind": kind, "label": dict(_mcm.SHOWN).get(kind, kind), **c,
+                "in_pack": sorted(i for i in self.items if i.startswith("minecraft:")) if kind in ("item", "block") else []}
+
     def minecraft_compare(self, a: str, b: str) -> dict:
         """Two releases side by side: the releases in between (each with its changes on the wiki), which loaders have
         builds for each, and which library mods say they run on one, the other or both."""
@@ -2624,6 +2634,9 @@ def make_handler(state: ServerState):
                 return
             if path.startswith("/api/minecraft/version/"):
                 self.send_json(pack_data.minecraft_version(urllib.parse.unquote(path.rsplit("/", 1)[1])))
+                return
+            if path == "/api/minecraft/catalog":
+                self.send_json(pack_data.minecraft_catalog(qs1("kind")))
                 return
             if path == "/api/minecraft/thing":
                 self.send_json(pack_data.minecraft_thing(qs1("kind"), qs1("id")))

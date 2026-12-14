@@ -375,3 +375,22 @@ def related(reg: dict, ident: str) -> dict[str, list[str]]:
 
 def wiki_thing(ident: str) -> str:
     return "https://minecraft.wiki/w/" + display_name(ident).title().replace(" ", "_")
+
+
+def catalog(lib: Path, releases_newest_first: list[str], kind: str) -> dict:
+    """Every thing of one kind in the newest scanned release, with the first scanned release that had it, plus the
+    things that were removed along the way (with the last release that had them)."""
+    scanned = [m for m in reversed(releases_newest_first) if load_registries(lib, m) is not None]
+    if not scanned:
+        return {"scanned": [], "things": []}
+    first: dict[str, str] = {}
+    last: dict[str, str] = {}
+    for mc in scanned:
+        for i in load_registries(lib, mc).get(kind, []):
+            first.setdefault(i, mc)
+            last[i] = mc
+    newest = scanned[-1]
+    things = [{"id": i, "name": display_name(i), "since": first[i], "gone_after": None if last[i] == newest else last[i]}
+              for i in first]
+    things.sort(key=lambda t: t["name"].lower())
+    return {"scanned": scanned, "oldest": scanned[0], "newest": newest, "things": things}
