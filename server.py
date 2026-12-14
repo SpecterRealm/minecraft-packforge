@@ -35,6 +35,7 @@ from headless import logs as _logs
 from headless import sources as _sources
 import modcards as _mc
 import packissues as _pi
+import overlap as _ov
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -551,6 +552,27 @@ class PackData:
         shown = [i for i in found if (not kind or i["kind"] == kind or i["severity"] == kind)
                  and (not ql or ql in (i["title"] + " " + i["mod"] + " " + i["detail"]).lower())]
         return {"has_data": True, "summary": total, "total": len(shown), "issues": shown[:600]}
+
+    def overlap(self, view: str = "mods", q: str = "", hide_base: bool = True) -> dict:
+        """Which items several mods can make, and per mod how much of what it makes nobody else does."""
+        if "_routes" not in self.__dict__:
+            def results(r):
+                out: set = set()
+                _sources._walk(r, out)
+                return out
+            self._routes = _ov.routes(self.recipes, results)
+        skip = _ov.BASE if hide_base else set()
+        ql = q.lower().strip()
+        if view == "items":
+            rows = _ov.shared(self._routes, skip)
+            rows = [dict(r, name=self.name_of(r["item"])) for r in rows
+                    if not ql or ql in (r["item"] + " " + self.name_of(r["item"]) + " " + " ".join(r["owners"])).lower()]
+            return {"has_data": True, "view": "items", "total": len(rows), "rows": rows[:300]}
+        rows = _ov.coverage(self._routes, skip)
+        rows = [dict(r, name=_mod_display(r["mod"]),
+                     only_names=[self.name_of(i) for i in r["only_sample"]], shared_names=[self.name_of(i) for i in r["shared_sample"]])
+                for r in rows if not ql or ql in (r["mod"] + " " + _mod_display(r["mod"])).lower()]
+        return {"has_data": True, "view": "mods", "total": len(rows), "rows": rows[:400]}
 
     def _mod_list(self) -> list[dict]:
         try:
@@ -1755,6 +1777,10 @@ def make_handler(state: ServerState):
 
             if path == "/api/configs":
                 self.send_json(pack_data.configs(qs.get("q", [""])[0], qs.get("status", ["all"])[0], int(qs.get("limit", ["300"])[0] or 300)))
+                return
+
+            if path == "/api/overlap":
+                self.send_json(pack_data.overlap(qs.get("view", ["mods"])[0], qs.get("q", [""])[0], qs.get("base", ["hide"])[0] == "hide"))
                 return
 
             if path == "/api/packissues":

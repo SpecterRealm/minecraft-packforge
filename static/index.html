@@ -645,6 +645,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <div class="nav-group has-menu">
         <a id="nav-mods" class="nav-main" onclick="goView('mods')" title="Every mod: what it adds, what it needs, what the pack loses without it">Mods</a>
         <div class="nav-menu">
+          <a id="nav-overlap" onclick="goView('overlap')" title="Which items several mods can make, and what each mod makes that no other does">Overlap</a>
           <a id="nav-impact" onclick="goView('impact')" title="What each mod adds on its own and together, from headless server runs">Mod Impact</a>
           <a id="nav-cfg" onclick="goView('cfg')" title="Every setting in the pack's config files: what can be tuned without a script">Configs</a>
           <a id="nav-keys" onclick="goView('keys')" title="Every key binding in the pack, who owns it, and which ones fight over a key">Key Bindings</a>
@@ -801,6 +802,14 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
           <option value="items">Most items</option><option value="recipes">Most recipes</option><option value="used">Most used by other mods' recipes</option>
           <option value="needed">Most mods depend on it</option><option value="errors">Most log errors</option><option value="name">Name</option></select></div>
       <div class="board-scroll"><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div></div>
+    </div>
+
+    <div class="full-view" id="view-overlap">
+      <div class="board-toolbar"><b>Overlap</b><span id="ov-summary">Where mods do the same job, and what each one makes that nothing else does.</span></div>
+      <div class="map-controls"><span id="ov-chips"></span>
+        <label style="font-size:12px;margin-left:8px"><input type="checkbox" id="ov-base" checked onchange="loadOverlap()"> hide base game and KubeJS routes</label>
+        <input id="ov-q" type="search" placeholder="Search mod or item" oninput="ovSearchSoon()"></div>
+      <div class="board-scroll"><div id="ov-list"><div class="loading">Loading…</div></div></div>
     </div>
 
     <div class="full-view" id="view-health">
@@ -1089,6 +1098,7 @@ function goView(name) {
   if(name==='impact') loadImpact();
   if(name==='mods') loadMods();
   if(name==='health') loadHealth();
+  if(name==='overlap') loadOverlap();
   if(name==='cfg') loadCfg();
   if(name==='issues') loadIssues();
   if(name==='check'&&!_checkLoaded) loadCheck();
@@ -1117,7 +1127,7 @@ function handleHash() {
   if(h==='mach'){ goView('mach'); return; }
   if(h==='check'){ goView('check'); return; }
   if(h==='tags'){ goView('tags'); return; }
-  if(['health','mods','impact','cfg','issues','loot','gens','keys'].includes(h)){ goView(h); return; }
+  if(['overlap','health','mods','impact','cfg','issues','loot','gens','keys'].includes(h)){ goView(h); return; }
   if(h.startsWith('item/')){
     goSearch();
     const id=decodeURIComponent(h.slice(5));
@@ -2117,6 +2127,26 @@ async function machSave(i,mode){
   const res=await post('/api/machines/set',{type:r.type,stations});
   if(!res.ok){ msg.textContent=res.error; return; }
   _boardLoaded=false; _machOpen=null; loadMach();
+}
+
+// ── Overlap ───────────────────────────────────────────────────────────────────
+let _ovView='mods', _ovTimer=null;
+function ovSearchSoon(){ clearTimeout(_ovTimer); _ovTimer=setTimeout(loadOverlap,250); }
+function ovView(v,q){ _ovView=v; if(q!==undefined) document.getElementById('ov-q').value=q; loadOverlap(); }
+async function loadOverlap(){
+  const base=document.getElementById('ov-base').checked?'hide':'show', q=document.getElementById('ov-q').value.trim();
+  const d=await api('/api/overlap?view='+_ovView+'&base='+base+'&q='+encodeURIComponent(q)), el=document.getElementById('ov-list');
+  document.getElementById('ov-chips').innerHTML=[['mods','By mod'],['items','Items several mods make']].map(([id,l])=>'<span class="map-chip'+(id===_ovView?' on':'')+'" onclick="ovView(\''+id+'\')">'+l+'</span>').join('');
+  if(_ovView==='items'){
+    document.getElementById('ov-summary').textContent=d.total+' items can be made by two or more mods. The more mods, the less reason for each one.';
+    el.innerHTML=d.rows.map(r=>'<div class="health-row" onclick="goItem(\''+esc(r.item)+'\')"><span class="health-sev">'+r.n+' mods</span><div class="health-main"><b>'+esc(r.name)+'</b> <span class="mod-id">'+esc(r.item)+'</span><div class="health-detail">'+
+      Object.entries(r.owners).map(([m,n])=>'<span class="mod-chip" onclick="event.stopPropagation();ovView(\'items\',\''+esc(m)+'\')">'+esc(m)+(n>1?' ×'+n:'')+'</span>').join(' ')+'</div></div></div>').join('')||'<div class="board-empty" style="padding:24px">None.</div>';
+    return;
+  }
+  document.getElementById('ov-summary').textContent=d.total+' mods. Shared is how much of what a mod makes some other mod also makes; the rest only it makes.';
+  el.innerHTML=d.rows.map(r=>'<div class="health-row" onclick="this.querySelector(\'.ov-more\').style.display=this.querySelector(\'.ov-more\').style.display?\'\':\'block\'"><span class="health-sev" style="flex-basis:64px">'+r.pct_shared+'% shared</span><div class="health-main"><b>'+esc(r.name)+'</b> <span class="mod-id">'+esc(r.mod)+'</span>'+
+    '<div class="health-detail">makes <b>'+r.only+'</b> things nothing else does, and <b>'+r.shared+'</b> that another mod also makes'+(r.rivals.length?' (mostly '+r.rivals.map(([m,n])=>'<span class="mod-chip" onclick="event.stopPropagation();ovView(\'items\',\''+esc(m)+'\')">'+esc(m)+' '+n+'</span>').join(' ')+')':'')+'</div>'+
+    '<div class="ov-more health-sample" style="display:none">'+(r.only_names.length?'only here: '+r.only_names.map(esc).join(' · ')+(r.only>r.only_names.length?' …':''):'')+(r.shared_names.length?'<br>also made elsewhere: '+r.shared_names.map(esc).join(' · ')+(r.shared>r.shared_names.length?' …':''):'')+'</div></div></div>').join('')||'<div class="board-empty" style="padding:24px">None.</div>';
 }
 
 // ── Pack issues ───────────────────────────────────────────────────────────────
