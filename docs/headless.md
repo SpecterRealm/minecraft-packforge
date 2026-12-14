@@ -3,7 +3,7 @@
 Run a dedicated NeoForge server with a chosen set of mods plus the Pack Forge mod, let the mod write its capture, stop the server,
 and compare runs: what each mod adds on its own, and what only appears when mods are together. Nobody plays.
 
-What a server run captures (no client needed): mods and dependencies, recipes, loot tables and loot modifiers, tags, advancements,
+What a server run captures (no client needed): worldgen (ore veins with height and biomes, structures and where they place, dimensions), villager trades, enchantments, potions and effects, a registry dump, mods and dependencies, recipes, loot tables and loot modifiers, tags, advancements,
 biomes with mob spawns, entity types, items, blocks, fluids, fuel, EMC (if ProjectE), generators, every config file. It skips what
 needs a client: JEI (categories, catalysts, runtime recipes), key bindings, tooltips.
 
@@ -47,3 +47,18 @@ on the Configs page.
 | Recipes, tags, loot tables, advancements, worldgen, biome spawns | a datapack (kubejs/data/... works) or a KubeJS script; Pack Forge writes recipes as a script and loot overrides as data files |
 | Items given at login, welcome messages | KubeJS (`PlayerEvents.loggedIn`) or the mod that gives them; `login.json` shows what actually arrives |
 | Behaviour with no setting and no data (how a machine works) | a mod change, or KubeJS events if the addon mod exposes them |
+
+## Reading a run's log
+
+Each run keeps its `server.log`. The Mod Impact page shows the server start time and the warning and error counts per run (hover the
+count for the first error lines). Counts skip the offline-mode notices every run prints. Lines are attributed to a mod by logger name or by
+the namespace in the message, so a recipe that fails to parse is blamed on the mod whose recipe it is.
+
+## Automatic snapshots
+
+When a capture ends (client or server) the mod copies `config/ftbquests`, `kubejs`, `defaultconfigs` and `datapacks` into
+`snapshots/auto-<name>`, replacing the last automatic copy; `make mod-collect` picks them up. Turn it off with `snapshots=false`.
+Headless runs only have these folders when you pass `--with-config`.
+
+Trade lists are code, so the mod samples real villagers (48 per profession) and some rare trades can be missed. They are in `trades.json` but
+left out of the mod-diff columns for that reason.

@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from . import logs
+
 # category -> (file, how to read the ids out of its "data")
 CATS = {
     "items": ("items.json", lambda d: {i["id"] for i in d.get("items", [])}),
@@ -14,6 +16,11 @@ CATS = {
     "recipes": ("recipes.json", lambda d: set(d.get("recipes", {}))),
     "loot_tables": ("loot.json", lambda d: set(d.get("tables", {}))),
     "advancements": ("advancements.json", lambda d: set(d.get("advancements", {}))),
+    "structures": ("worldgen.json", lambda d: {i["id"] for i in d.get("structures", [])}),
+    "ores": ("worldgen.json", lambda d: {i["id"] for i in d.get("ores", [])}),
+    "enchantments": ("enchants.json", lambda d: {i["id"] for i in d.get("enchantments", [])}),
+    # trades are not diffed: villagers pick listings at random, so even 48 samples miss rare ones and fake an 'added'
+    "registry_entries": ("registries.json", lambda d: {f"{r}|{i}" for kind in ("builtin", "dynamic") for r, v in d.get(kind, {}).items() for i in v.get("ids", [])}),
     "tags": ("tags.json", lambda d: {f"{kind}:{t}" for kind, tags in d.items() if isinstance(tags, dict) for t in tags}),
 }
 
@@ -63,6 +70,7 @@ def summarize(runs_dir: Path) -> dict:
         rows.append({"name": name, "mods": r["meta"].get("requested", r["meta"].get("mods", [])), "ok": r["meta"].get("ok"),
                      "problem": r["meta"].get("problem", ""), "total": {c: len(v) for c, v in r["keys"].items()},
                      "added": {c: len(v) for c, v in add.items()},
+                     "log": logs.analyze(runs_dir / name / "server.log", set(r["meta"].get("mods", [])) | {"minecraft", "neoforge"}),
                      "set": r["meta"].get("set", []), "control": r["meta"].get("control"),
                      "versus": versus(r["keys"], runs[r["meta"]["control"]]["keys"]) if r["meta"].get("control") in runs else {}})
     inter = []

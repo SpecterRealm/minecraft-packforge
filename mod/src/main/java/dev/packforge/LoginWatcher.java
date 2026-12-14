@@ -31,7 +31,7 @@ final class LoginWatcher {
 
     static void onChat(Component msg) {
         String text = msg.getString();
-        if (!started || done || text.startsWith("[Pack Forge]") || text.startsWith("Pack Forge:")) return;
+        if (done || text.startsWith("[Pack Forge]") || text.startsWith("Pack Forge:")) return;
         JsonObject o = new JsonObject();
         o.addProperty("tick", ticks);
         o.addProperty("text", text);

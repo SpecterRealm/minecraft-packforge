@@ -163,3 +163,25 @@ class OverrideTests(unittest.TestCase):
         run = {"recipes": {"a", "b"}, "items": {"x"}}
         control = {"recipes": {"b", "c"}, "items": {"x"}}
         self.assertEqual(impact.versus(run, control), {"recipes": {"added": 1, "removed": 1}})
+
+
+class LogTests(unittest.TestCase):
+    def test_analyze_counts_startup_errors_and_recipe_failures_per_mod(self):
+        from headless import logs
+        text = "\n".join([
+            "[10:00:00] [Server thread/INFO] [minecraft/DedicatedServer]: Done (12.5s)! For help, type \"help\"",
+            "[10:00:01] [main/WARN] [minecraft/DedicatedServer]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!",
+            "[10:00:02] [main/WARN] [create/Foo]: something odd",
+            "[10:00:03] [main/ERROR] [minecraft/RecipeManager]: Parsing error loading recipe ae2:network/cables: bad ingredient",
+            "[10:00:04] [main/ERROR] [mekanism/Bar]: broke",
+            "    at java.base/Foo.bar(Foo.java:1)",
+        ])
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / "server.log"
+            f.write_text(text)
+            r = logs.analyze(f, {"create", "ae2", "mekanism", "minecraft"})
+        self.assertEqual((r["startup_s"], r["warnings"], r["errors"]), (12.5, 1, 2))
+        self.assertEqual(r["by_mod"]["create"], {"warnings": 1, "errors": 0})
+        self.assertEqual(r["by_mod"]["ae2"]["errors"], 1)
+        self.assertEqual(r["recipe_errors"], {"ae2": 1})
+        self.assertEqual(logs.analyze(Path("/nonexistent/x.log")), {})

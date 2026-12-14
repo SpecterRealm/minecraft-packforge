@@ -119,30 +119,7 @@ public final class Recorder {
     }
 
     /** /packforge snapshot <what>: copies quests, config, kubejs, defaultconfigs or datapacks into snapshots/<time>-<what>. */
-    public static String snapshot(String what) {
-        Path root = FMLPaths.GAMEDIR.get();
-        Path src = switch (what) {
-            case "quests" -> root.resolve("config").resolve("ftbquests");
-            case "config" -> root.resolve("config");
-            case "kubejs" -> root.resolve("kubejs");
-            case "defaultconfigs" -> root.resolve("defaultconfigs");
-            case "datapacks" -> root.resolve("datapacks");
-            default -> null;
-        };
-        if (src == null) return "snapshot what? quests, config, kubejs, defaultconfigs or datapacks";
-        if (!Files.isDirectory(src)) return src + " does not exist";
-        Path dest = Exporters.outDir().resolve("snapshots").resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + "-" + what);
-        try (Stream<Path> walk = Files.walk(src)) {
-            long[] n = {0};
-            for (Path p : (Iterable<Path>) walk::iterator) {
-                if (p.toString().contains(File_sep("lab_export")) || p.toString().contains(File_sep("packforge"))) continue;
-                Path t = dest.resolve(src.relativize(p).toString());
-                if (Files.isDirectory(p)) Files.createDirectories(t);
-                else { Files.createDirectories(t.getParent()); Files.copy(p, t, StandardCopyOption.REPLACE_EXISTING); n[0]++; }
-            }
-            return "copied " + n[0] + " files to " + dest;
-        } catch (Throwable t) { return "snapshot failed: " + t; }
-    }
+    public static String snapshot(String what) { return dev.packforge.export.Snapshots.copy(what, true); }
 
     private static String File_sep(String name) { return java.io.File.separator + name + java.io.File.separator; }
 }

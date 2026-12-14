@@ -32,6 +32,7 @@ final class ServerAuto {
                 PackForge.LOG.info("[PACKFORGE] auto: {}", r);
                 (r.contains(" failed") ? failed : done).add(id);
             }
+            dev.packforge.export.Snapshots.auto().forEach(l -> PackForge.LOG.info("[PACKFORGE] snapshot {}", l));
             Exporters.writeDone("server", done, failed);
             PackForge.LOG.info("[PACKFORGE] done: {} captured, {} failed", done.size(), failed.size());
             if (Config.flag("exit")) e.getServer().halt(false);

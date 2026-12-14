@@ -38,6 +38,10 @@ public final class Exporters {
         register(new TagsExporter());
         register(new ConfigExporter());
         register(new GeneratorsExporter());
+        register(new WorldgenExporter());
+        register(new EnchantsExporter());
+        register(new TradesExporter());
+        register(new RegistriesExporter());
         // later: registries, config effects, item images, remote APIs...
     }
 

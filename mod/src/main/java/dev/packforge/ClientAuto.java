@@ -57,6 +57,7 @@ public final class ClientAuto {
         } else if (AUTO_DONE.containsAll(wanted)) {
             autoFinished = true;
             PackForge.LOG.info("[PACKFORGE] done");
+            dev.packforge.export.Snapshots.auto().forEach(l -> PackForge.LOG.info("[PACKFORGE] snapshot {}", l));
             Exporters.writeDone("client", AUTO_DONE, FAILED);
             Chat.say("§a§l✔ Capture complete: " + wanted.size() + "/" + wanted.size() + " files saved. It is safe to quit now.§r\n§7" + Exporters.outDir()
                 + (FAILED.isEmpty() ? "" : "\n§cFailed (see the log): " + String.join(", ", FAILED)));

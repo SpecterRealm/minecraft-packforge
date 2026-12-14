@@ -29,6 +29,8 @@ public final class Config {
         # login: also watch what a player is given when they join (items, chat) for login.seconds, into login.json
         login=true
         login.seconds=30
+        # snapshots: when the capture ends, also copy quests, kubejs, defaultconfigs and datapacks into snapshots/auto-<name>
+        snapshots=true
         # out: where files go. Empty means <game folder>/packforge
         out=
         # jei.data: also dump recipes that come from data files (large; Pack Forge already has them)
