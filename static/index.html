@@ -369,6 +369,14 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 table.ql th { position: sticky; top: 0; background: var(--surface-100, #151922); text-align: left; padding: 8px 12px; font: 700 10px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-subtle); }
 table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql tbody tr { cursor: pointer; } table.ql tbody tr:hover { background: var(--surface-200); }
 .ql-grp { color: var(--ink-subtle); } .ql-ty { font: 500 11px var(--font-mono); color: var(--ink-muted); } .q-badge-bad { color: #ff6b6b; font-weight: 700; }
+.q-dep-in, .q-dep-out, .q-dep-up, .q-dep-down { stroke-dasharray: 9 7; animation: qflow .9s linear infinite; }
+.q-dep-in { stroke: #ffb347; stroke-width: 3.5; } .q-dep-out { stroke: #6fd39b; stroke-width: 3.5; }
+.q-dep-up { stroke: #ffb347; stroke-width: 2; opacity: .5; } .q-dep-down { stroke: #6fd39b; stroke-width: 2; opacity: .5; }
+@keyframes qflow { to { stroke-dashoffset: -16; } }
+.q-tracing .q-dep:not(.q-dep-in):not(.q-dep-out):not(.q-dep-up):not(.q-dep-down) { opacity: .15; }
+.q-node.q-far { opacity: .3; } .q-node.q-parent .q-shape { stroke: #ffb347; stroke-width: 3; } .q-node.q-child .q-shape { stroke: #6fd39b; stroke-width: 3; }
+.q-key-in { color: #ffb347; } .q-key-out { color: #6fd39b; }
+@media (prefers-reduced-motion: reduce) { .q-dep-in, .q-dep-out, .q-dep-up, .q-dep-down { animation: none; } }
 .q-select { height: 24px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 500 11px var(--font-sans); }
 .q-off { font: 500 11px var(--font-mono); color: var(--pass); margin-right: 6px; } .q-off-warn { color: #ffb347; }
 .q-offscreen .q-shape { stroke: #ffb347; }
@@ -2169,18 +2177,44 @@ function _qBindPan() {
   svg.addEventListener('pointerup',()=>{ if(drag&&!drag.moved){ if(drag.node) selectQuest(drag.node.dataset.id); else closeQuest(); } drag=null; });
 }
 
+// follow a quest's links: what it needs (amber, flowing in) and what it unlocks (green, flowing out), through the whole chapter
+function _qTrace(id) {
+  const svg=document.getElementById('q-svg'); if(!svg) return;
+  const cls=['q-dep-in','q-dep-out','q-dep-up','q-dep-down'];
+  svg.classList.toggle('q-tracing',!!id);
+  svg.querySelectorAll('.q-dep').forEach(l=>cls.forEach(c=>l.classList.remove(c)));
+  svg.querySelectorAll('.q-node').forEach(n=>['q-parent','q-child','q-far'].forEach(c=>n.classList.remove(c)));
+  if(!id||!_qChapter) return;
+  const deps={}, kids={};
+  _qChapter.quests.forEach(q=>{ deps[q.id]=q.dependencies||[]; (q.dependencies||[]).forEach(d=>(kids[d]=kids[d]||[]).push(q.id)); });
+  const walk=(start,next)=>{ const seen=new Set(), st=[start]; while(st.length) for(const n of (next[st.pop()]||[])) if(!seen.has(n)){ seen.add(n); st.push(n); } return seen; };
+  const up=walk(id,deps), down=walk(id,kids);
+  svg.querySelectorAll('.q-dep').forEach(l=>{
+    const f=l.dataset.from, t=l.dataset.to;
+    if(t===id) l.classList.add('q-dep-in');
+    else if(f===id) l.classList.add('q-dep-out');
+    else if((up.has(f)||f===id)&&up.has(t)) l.classList.add('q-dep-up');
+    else if((down.has(t)||t===id)&&down.has(f)) l.classList.add('q-dep-down');
+  });
+  svg.querySelectorAll('.q-node').forEach(n=>{
+    const q=n.dataset.id; if(q===id) return;
+    if(deps[id].includes(q)) n.classList.add('q-parent'); else if((kids[id]||[]).includes(q)) n.classList.add('q-child');
+    else if(!up.has(q)&&!down.has(q)) n.classList.add('q-far');
+  });
+}
+
 function selectQuest(id) {
   const q=_qChapter.quests.find(x=>x.id===id); if(!q) return;
   _qSel=id;
   document.querySelectorAll('.q-node').forEach(n=>n.classList.toggle('q-sel',n.dataset.id===id));
-  document.querySelectorAll('.q-dep').forEach(l=>l.classList.toggle('q-dep-on',l.dataset.from===id||l.dataset.to===id));
+  _qTrace(id);
   _renderQuest(q);
 }
 function closeQuest() {
   _qSel=null;
-  if(_qLayoutOpen) { document.querySelectorAll('.q-node.q-sel').forEach(n=>n.classList.remove('q-sel')); document.querySelectorAll('.q-dep-on').forEach(n=>n.classList.remove('q-dep-on')); _qLayoutRender(); return; }
+  if(_qLayoutOpen) { document.querySelectorAll('.q-node.q-sel').forEach(n=>n.classList.remove('q-sel')); _qTrace(null); _qLayoutRender(); return; }
   document.querySelectorAll('.q-node.q-sel').forEach(n=>n.classList.remove('q-sel'));
-  document.querySelectorAll('.q-dep-on').forEach(n=>n.classList.remove('q-dep-on'));
+  _qTrace(null);
   const p=document.getElementById('q-detail'); p.classList.remove('open'); p.innerHTML='';
 }
 function qCenter(id) {
@@ -2222,8 +2256,8 @@ function _renderQuest(q) {
     (desc?'<div class="q-desc">'+desc+'</div>':'<div class="q-sub" style="margin:8px 0">No description.</div>')+
     '<h4>Tasks ('+q.tasks.length+')</h4>'+(q.tasks.map(t=>_taskRow(t)).join('')||'<div class="q-sub">none</div>')+
     '<h4>Rewards ('+q.rewards.length+')</h4>'+(q.rewards.map(t=>_taskRow(t)).join('')||'<div class="q-sub">none</div>')+
-    '<h4>Needs first ('+q.dependencies.length+')</h4><div>'+(q.dependencies.filter(d=>byId[d]).map(d=>chip(byId[d])).join('')+(extDeps.length?'<span class="q-sub"> + '+extDeps.length+' in other chapters</span>':'')||'<span class="q-sub">nothing: a starting quest</span>')+'</div>'+
-    '<h4>Unlocks ('+unlocks.length+')</h4><div>'+(unlocks.map(chip).join('')||'<span class="q-sub">nothing</span>')+'</div>';
+    '<h4 class="q-key-in">▸ Needs first ('+q.dependencies.length+')</h4><div>'+(q.dependencies.filter(d=>byId[d]).map(d=>chip(byId[d])).join('')+(extDeps.length?'<span class="q-sub"> + '+extDeps.length+' in other chapters</span>':'')||'<span class="q-sub">nothing: a starting quest</span>')+'</div>'+
+    '<h4 class="q-key-out">▸ Unlocks ('+unlocks.length+')</h4><div>'+(unlocks.map(chip).join('')||'<span class="q-sub">nothing</span>')+'</div>';
   p.classList.add('open');
 }
 
