@@ -377,6 +377,18 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .q-node.q-far { opacity: .3; } .q-node.q-parent .q-shape { stroke: #ffb347; stroke-width: 3; } .q-node.q-child .q-shape { stroke: #6fd39b; stroke-width: 3; }
 .q-key-in { color: #ffb347; } .q-key-out { color: #6fd39b; }
 @media (prefers-reduced-motion: reduce) { .q-dep-in, .q-dep-out, .q-dep-up, .q-dep-down { animation: none; } }
+.board-help { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-100); font: 400 12px/1.5 var(--font-sans); color: var(--ink-muted); }
+.board-help summary { cursor: pointer; padding: 8px 12px; font-weight: 600; color: var(--ink); } .board-help-body { padding: 0 14px 6px; max-width: 920px; } .board-help-body p { margin: 0 0 8px; }
+.board-toolbar b { color: var(--ink); margin-right: 6px; }
+.board-columns { gap: 14px; }
+.board-col { width: 226px; }
+.board-col-head { padding: 9px 11px 8px; } .board-col-title { font: 700 13px/17px var(--font-sans); } .board-col-n { opacity: .75; margin-right: 2px; }
+.board-col-count { float: right; font: 600 11px var(--font-mono); opacity: .75; } .board-col-sub { font: 500 11px/15px var(--font-sans); opacity: .8; margin-top: 1px; }
+.board-col-meta { font: 400 11px/15px var(--font-sans); color: var(--ink-subtle); padding: 0 2px 2px; }
+.board-lane { font: 700 10px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--lane); border-left: 3px solid var(--lane); padding-left: 6px; margin: 8px 0 3px; }
+.board-lane:first-child { margin-top: 2px; }
+.board-activity { border-style: dashed; background: transparent; } .board-kind { font: 600 9px var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-subtle); margin-left: 4px; }
+.board-empty { font: 400 11px var(--font-sans); color: var(--ink-subtle); padding: 8px 4px; }
 .q-select { height: 24px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 500 11px var(--font-sans); }
 .q-off { font: 500 11px var(--font-mono); color: var(--pass); margin-right: 6px; } .q-off-warn { color: #ffb347; }
 .q-offscreen .q-shape { stroke: #ffb347; }
@@ -706,10 +718,21 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 
     <div class="full-view" id="view-tiers">
       <div class="board-toolbar">
-        Milestone items from milestones.json. Drag a card to move it — saves immediately.
+        <b>Tier Board</b><span>What the player must be able to make or do at each stage of the pack. Drag a card to another column to change its tier.</span>
         <span style="margin-left:auto;font-size:12px" id="board-status"></span>
+        <button class="btn-sm" id="board-reset" onclick="resetBoard()" style="display:none" title="Throw away your moves and read the pack repo's file again">Reset board</button>
       </div>
       <div class="board-scroll">
+        <details class="board-help" id="board-help">
+          <summary>How to read this board</summary>
+          <div class="board-help-body">
+            <p><b>Columns are tiers</b>: stages of the game, T0 at the start to T5 at the end. The chapters named under a tier's title are the quests checked against it (Tier Check flags a quest that asks for an item from a later tier).</p>
+            <p><b>Cards are milestone items.</b> A <b>gate</b> is something progression needs: it sets the tier of everything that depends on it. An <b>activity</b> (dashed card) just gives the player something to do at that tier and is never required.</p>
+            <p><b>Inside a column, cards are grouped by lane</b>: Mechanical, Magic and Lab each feed one sub-pack (Verdant, Elysian, Influx); Combat / Exploration feeds all of them and never gates; Shared counts in every lane.</p>
+            <p><b>L0, L1, L2…</b> is a different measure: the item's <i>layer</i>, how many crafting steps it is from things you can pick up by hand (L0 = collected by hand, L1 = made from L0, and so on). It is worked out from the recipes, so it is a sanity check on the tier: a T1 card at L6 would be a hint the tier is too early. Items with no layer (–) have no recipe path in the data, such as boss drops.</p>
+            <p>Moves are saved in Pack Forge's own copy (workspace), not in the pack repo. <b>Reset board</b> goes back to the repo's file.</p>
+          </div>
+        </details>
         <div id="board-provisional-note"></div>
         <div class="board-columns" id="board-columns"><div class="loading">Loading…</div></div>
       </div>
@@ -1864,34 +1887,46 @@ let _boardLoaded=false,_boardData=null,_dragItem=null,_dragFromTier=null;
 
 async function loadBoard() {
   _boardLoaded=true;
+  const hp=document.getElementById('board-help'); hp.open=localStorage.getItem('pf-board-help')!=='closed'; hp.ontoggle=()=>localStorage.setItem('pf-board-help',hp.open?'open':'closed');
   const data=await api('/api/tiers');
   _boardData=data;
-  if(data.provisional){
-    document.getElementById('board-provisional-note').innerHTML=
-      '<div class="board-provisional">⚠ Layer numbers are provisional BFS — no tool-level filtering. CP-642 not merged. Tier assignments from milestones.json are correct.</div>';
-  }
+  if(data.provisional) document.getElementById('board-provisional-note').innerHTML='<div class="board-provisional">⚠ '+esc(data.note)+'</div>';
   renderBoard();
 }
 
+const _LANE_COL={mechanical:'#4caf7d',magic:'#d98cff',lab:'#4dd0e1',combat:'#ff6b6b',shared:'#8a93aa'};
+async function resetBoard() {
+  if(!confirm('Throw away your tier moves and go back to the pack repo\'s milestones?')) return;
+  await post('/api/tiers/reset',{});
+  _boardData=await api('/api/tiers'); renderBoard(); document.getElementById('board-status').textContent='Board reset';
+}
 function renderBoard() {
   if(!_boardData) return;
   const colsEl=document.getElementById('board-columns');
   colsEl.innerHTML='';
+  document.getElementById('board-reset').style.display=_boardData.edited?'':'none';
+  const laneOrder=['shared',...(_boardData.lanes||[]).map(l=>l.id)];
   _boardData.columns.forEach(col=>{
     const n=(col.id||'').replace(/\D/g,'');
     const colEl=document.createElement('div'); colEl.className='board-col';
+    const distinct=new Set(col.items.map(i=>i.id)).size;
+    const byLane={}; col.items.forEach(i=>(byLane[i.lane]=byLane[i.lane]||[]).push(i));
+    const lanes=[...laneOrder.filter(l=>byLane[l]),...Object.keys(byLane).filter(l=>!laneOrder.includes(l))];
+    const card=item=>
+      '<div class="board-card'+(item.kind==='activity'?' board-activity':'')+'" draggable="true" data-id="'+esc(item.id)+'" data-tier="'+esc(col.id)+'" title="'+esc(item.id)+
+      (item.note?'\n'+esc(item.note):'')+'" onclick="goItem(\''+item.id+'\');goSearch()">'+
+        '<div class="board-card-name">'+esc(item.name)+(item.kind==='activity'?' <span class="board-kind">activity</span>':'')+'</div>'+
+        '<div class="board-card-meta">'+esc(item.mod)+' · <span title="'+(item.layer!=null?'Layer '+item.layer+': '+(item.layer===0?'collected by hand':item.layer+' crafting step'+(item.layer===1?'':'s')+' from hand-collected items'):'No recipe path in the data (a drop or an unmapped machine recipe)')+'">'+(item.layer!=null?'L'+item.layer:'–')+'</span></div>'+
+      '</div>';
     colEl.innerHTML=
-      '<div class="board-col-head" style="background:var(--tier-'+col.id+');color:var(--on-tier-'+n+')">'+
-        'T'+n+' '+esc(col.name)+' <span style="opacity:.7;font-size:10px">('+col.items.length+')</span>'+
+      '<div class="board-col-head" style="background:var(--tier-'+n+');color:var(--on-tier-'+n+')">'+
+        '<div class="board-col-title"><span class="board-col-n">T'+n+'</span> '+esc(col.title)+' <span class="board-col-count">'+distinct+'</span></div>'+
+        (col.detail?'<div class="board-col-sub">'+esc(col.detail)+'</div>':'')+
       '</div>'+
+      '<div class="board-col-meta">'+(col.chapters.length?'Quests: '+col.chapters.map(esc).join(', '):'No quest chapters')+
+        (col.layer_range?'<br>Gates at layers L'+col.layer_range[0]+(col.layer_range[1]!==col.layer_range[0]?'–L'+col.layer_range[1]:''):'')+'</div>'+
       '<div class="board-col-items" data-tier="'+esc(col.id)+'">'+
-        col.items.map(item=>
-          '<div class="board-card" draggable="true" data-id="'+esc(item.id)+'" data-tier="'+esc(col.id)+'" title="'+esc(item.id)+
-          '" onclick="goItem(\''+item.id+'\');goSearch()">'+
-            '<div class="board-card-name">'+esc(item.name)+'</div>'+
-            '<div class="board-card-meta">'+esc(item.mod)+(item.layer!=null?' · L'+item.layer:'')+'</div>'+
-          '</div>'
-        ).join('')+
+        (lanes.length?lanes.map(l=>'<div class="board-lane" style="--lane:'+(_LANE_COL[l]||'#8a93aa')+'">'+esc((byLane[l][0]||{}).lane_name||l)+'</div>'+byLane[l].map(card).join('')).join(''):'<div class="board-empty">nothing here</div>')+
       '</div>';
     colsEl.appendChild(colEl);
   });
@@ -1910,13 +1945,8 @@ function renderBoard() {
       status.textContent='Saving…';
       const result=await post('/api/tiers/move',{item:_dragItem,tier:toTier});
       if(result.ok){
-        status.textContent='Moved '+_dragItem+' → '+toTier;
-        const col=_boardData.columns.find(c=>c.id===_dragFromTier);
-        const item=col?.items.find(i=>i.id===_dragItem);
-        if(col&&item) col.items.splice(col.items.indexOf(item),1);
-        const target=_boardData.columns.find(c=>c.id===toTier);
-        if(target&&item){item.tier=toTier;target.items.push(item);}
-        renderBoard();
+        status.textContent='Moved '+_dragItem.split(':').pop()+' to '+toTier.toUpperCase()+' (saved in Pack Forge only)';
+        _boardData=await api('/api/tiers'); renderBoard();
       } else { status.textContent='Error: '+result.error; }
     });
   });

@@ -21,6 +21,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packexport  # noqa: E402
 from quests import Book
+from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
 from questlayout.compact import compact as _compact_layout
@@ -348,54 +349,100 @@ class PackData:
 
     def get_tier_board(self) -> dict:
         tiers = self.milestones.get("tiers", [])
+        lanes = [{"id": l.get("id"), "name": l.get("name", l.get("id")), "pack": l.get("pack")}
+                 for l in self.milestones.get("lanes", []) if isinstance(l, dict)]
+        lane_name = {l["id"]: l["name"] for l in lanes}
+        lane_name["shared"] = "Shared"
+        b = self.book()
+        stem_title = {}
+        if b is not None:
+            for g in b.tree()["groups"]:
+                for c in g["chapters"]:
+                    stem_title[c["filename"]] = c["title"]
+
+        import fnmatch
+
+        def chapter_titles(patterns):
+            out = []
+            for pat in patterns or []:
+                hits = [t for stem, t in stem_title.items() if fnmatch.fnmatchcase(stem, pat)]
+                out.extend(hits or [pat])
+            return out
 
         columns: list[dict] = []
-
         for tier in tiers:
             tier_id = tier.get("id")
             col_items: list[dict] = []
             seen = set()
 
-            def add_item(iid: str, pinned: bool = False, kind: str = "gate"):
-                if iid in seen or iid not in self.items:
+            def add_item(iid: str, kind: str, note: str, lane: str):
+                if (iid, lane) in seen or iid not in self.items:
                     return
-                seen.add(iid)
-                name = self.name_of(iid)
+                seen.add((iid, lane))
                 item = self.items[iid]
                 col_items.append({
-                    "id": iid,
-                    "name": name,
+                    "id": iid, "name": self.name_of(iid),
                     "mod": _mod_display(item.get("mod") or iid.split(":")[0]),
                     "layer": self.item_to_layer.get(iid),
-                    "tier": tier_id,
-                    "pinned": pinned,
-                    "kind": kind,
+                    "tier": tier_id, "kind": kind, "note": note,
+                    "lane": lane, "lane_name": lane_name.get(lane, lane),
                 })
 
-            for entry in tier.get("shared", []):
-                iid = entry.get("item") if isinstance(entry, dict) else entry
-                kind = entry.get("kind", "gate") if isinstance(entry, dict) else "gate"
-                if iid:
-                    add_item(iid, pinned=True, kind=kind)
-            for lane_entries in tier.get("cells", {}).values():
-                for entry in lane_entries:
-                    iid = entry.get("item") if isinstance(entry, dict) else entry
-                    kind = entry.get("kind", "gate") if isinstance(entry, dict) else "gate"
-                    if iid:
-                        add_item(iid, pinned=True, kind=kind)
+            def entry_parts(entry):
+                if isinstance(entry, dict):
+                    return entry.get("item"), entry.get("kind", "gate"), entry.get("note", "")
+                return entry, "gate", ""
 
+            for entry in tier.get("shared", []):
+                iid, kind, note = entry_parts(entry)
+                if iid:
+                    add_item(iid, kind, note, "shared")
+            for lane, lane_entries in tier.get("cells", {}).items():
+                for entry in lane_entries:
+                    iid, kind, note = entry_parts(entry)
+                    if iid:
+                        add_item(iid, kind, note, lane)
+            full = tier.get("name", tier_id)
+            title, _, rest = full.partition(" (")
+            layers = [i["layer"] for i in col_items if i["layer"] is not None and i["kind"] == "gate"]
             columns.append({
-                "id": tier_id,
-                "name": tier.get("name", tier_id),
+                "id": tier_id, "name": full, "title": title, "detail": rest.rstrip(")"),
+                "chapters": chapter_titles(tier.get("chapters")),
+                "layer_range": [min(layers), max(layers)] if layers else None,
                 "items": col_items,
             })
 
         return {
             "columns": columns,
+            "lanes": lanes,
+            "status": self.milestones.get("status"),
+            "edited": self.ref.milestones_path.exists(),
             "provisional": True,
-            "note": "Tier assignments from milestones.json gate items. CP-642 (layer engine) not merged; layer numbers are a provisional BFS approximation.",
+            "note": "Layer numbers are a provisional approximation: a simple recipe-reachability walk from hand-collected blocks. "
+                    "The full layer engine (analysis/layers.py) exists but cannot place most modded machine recipes yet.",
             "layer_count": len(self.layers),
         }
+
+    def reset_milestones(self):
+        """Drop Pack Forge's edited copy and read the pack repo's file again."""
+        if self.ref.milestones_path.exists():
+            self.ref.milestones_path.unlink()
+        self.milestones = {}
+        path = self.milestones_path()
+        if path.exists():
+            with open(path) as f:
+                self.milestones = json.load(f)
+        self.item_to_tier = {}
+        for tier in self.milestones.get("tiers", []):
+            for entry in tier.get("shared", []):
+                iid = entry.get("item") if isinstance(entry, dict) else entry
+                if iid:
+                    self.item_to_tier[iid] = tier.get("id")
+            for entries in tier.get("cells", {}).values():
+                for entry in entries:
+                    iid = entry.get("item") if isinstance(entry, dict) else entry
+                    if iid:
+                        self.item_to_tier[iid] = tier.get("id")
 
     # ------------------------------------------------------------------
     # Recipe edits (stored apart from the snapshot, see edits/)
@@ -1279,27 +1326,23 @@ def make_handler(state: ServerState):
                 return
 
             if path == "/api/tiers/move":
-                item_id = body.get("item")
-                tier_id = body.get("tier")
+                item_id, tier_id = body.get("item"), body.get("tier")
                 if not item_id or not tier_id:
                     self.send_error_json("item and tier required")
                     return
-                tiers = pack_data.milestones.get("tiers", [])
-                for tier in tiers:
-                    tier.setdefault("overrides", [])
-                    tier["overrides"] = [o for o in tier["overrides"]
-                                         if o.get("item") != item_id]
-                target_tier = next((t for t in tiers if t.get("id") == tier_id), None)
-                if target_tier is None:
-                    self.send_error_json(f"Tier {tier_id} not found", 404)
+                try:
+                    move_item(pack_data.milestones, item_id, tier_id)
+                except MoveError as e:
+                    self.send_error_json(str(e), 404)
                     return
-                target_tier.setdefault("overrides", []).append({
-                    "item": item_id,
-                    "kind": "override",
-                })
                 pack_data.item_to_tier[item_id] = tier_id
                 pack_data.save_milestones()
                 self.send_json({"ok": True, "item": item_id, "tier": tier_id})
+                return
+
+            if path == "/api/tiers/reset":
+                pack_data.reset_milestones()
+                self.send_json({"ok": True})
                 return
 
             if path in ("/api/recipe/save", "/api/recipe/add", "/api/recipe/delete", "/api/recipe/revert"):
