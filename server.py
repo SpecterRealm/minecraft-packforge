@@ -573,6 +573,7 @@ class PackData:
                 return out
             self._routes = _ov.routes(self.recipes, results)
             self._route_layers = _ov.depths(self.recipes, results, self._route_depth)
+            self._route_facts = _ov.details(self.recipes)
         skip = _ov.BASE if hide_base else set()
         ql = q.lower().strip()
         if view == "items":
@@ -588,7 +589,8 @@ class PackData:
                     continue
                 if timing == "together" and not (sp is not None and sp <= 1):
                     continue
-                out.append(dict(r, name=self.name_of(r["item"]), layers=lay, spread=sp,
+                facts = {o: f for o, f in self._route_facts.get(r["item"], {}).items() if o in r["owners"]}
+                out.append(dict(r, name=self.name_of(r["item"]), layers=lay, spread=sp, facts=facts,
                                 tiers={o: _ov.tier_name(d, tiers) for o, d in lay.items()}))
             if timing:
                 out.sort(key=lambda r: (-(r["spread"] or 0) if timing == "apart" else (r["spread"] or 0), -r["n"], r["item"]))

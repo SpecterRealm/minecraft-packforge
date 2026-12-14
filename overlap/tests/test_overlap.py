@@ -39,6 +39,18 @@ class T(unittest.TestCase):
         tiers = [{"name": "Early", "layer_range": [1, 3]}, {"name": "Late", "layer_range": [4, 9]}, {"name": "None", "layer_range": None}]
         self.assertEqual((o.tier_name(2, tiers), o.tier_name(7, tiers), o.tier_name(None, tiers), o.tier_name(20, tiers)), ("Early", "Late", "", ""))
 
+    def test_details_prefers_real_sources_and_fast_routes(self):
+        rec = {"a:slow": {"type": "a:press", "result": {"id": "i:1", "count": 2}, "processing_time": 200, "eu": 5},
+               "a:fast": {"type": "a:press", "result": {"id": "i:1"}, "processing_time": 100},
+               "b:by": {"type": "b:crush", "results": [{"id": "i:9"}, {"id": "i:1", "chance": 0.1}]},
+               "c:gen": {"type": "c:blockgen", "result": {"id": "i:1", "count": 1}, "speed": 2.0}}
+        d = o.details(rec)["i:1"]
+        self.assertEqual((d["a"]["n"], d["a"]["ticks"], d["a"]["main"]), (2, 100, True))
+        self.assertFalse(d["b"]["main"])
+        self.assertEqual(d["c"]["per_s"], 2.0)
+        self.assertEqual(o.details(rec)["i:9"]["b"]["main"], True)
+        self.assertEqual(o.details({"x:y": rec["a:slow"]})["i:1"]["a"]["cost"], {"EU": 5})
+
 
 if __name__ == "__main__":
     unittest.main()

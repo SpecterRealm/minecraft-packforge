@@ -90,3 +90,63 @@ def tier_name(layer: int | None, tiers: list[dict]) -> str:
         if r and r[0] <= layer <= r[1]:
             return t["name"]
     return ""
+
+
+TIME_KEYS = ("processing_time", "processingTime", "duration", "time", "cookingtime")
+COST_KEYS = {"eu": "EU", "energy": "energy", "mana": "mana", "sourceCost": "source", "mercuryFlux": "mercury", "vis": "vis"}
+OUT_PREFIX = ("result", "output", "product", "byproduct", "main_output", "secondary")
+
+
+def outputs(recipe: dict):
+    """(item, count, chance, byproduct) for each thing a recipe makes."""
+    def entry(v, by):
+        if isinstance(v, str):
+            yield v, 1, 1.0, by
+        elif isinstance(v, dict):
+            item = v.get("id") or v.get("item") or v.get("name")
+            if isinstance(item, str) and ":" in item:
+                yield item, v.get("count") or 1, v.get("chance", 1.0) if isinstance(v.get("chance", 1.0), (int, float)) else 1.0, by
+            else:
+                for k in ("items", "results", "outputs"):
+                    if k in v:
+                        yield from entry(v[k], by)
+        elif isinstance(v, list):
+            for x in v:
+                yield from entry(x, by)
+    for k, v in recipe.items():
+        if k.lower().startswith(OUT_PREFIX):
+            yield from entry(v, k.lower().startswith(("byproduct", "secondary")))
+
+
+def _num(recipe: dict, keys) -> int | float | None:
+    for k in keys:
+        v = recipe.get(k)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+            return v
+    return None
+
+
+def details(recipes: dict) -> dict[str, dict[str, dict]]:
+    """{item: {owner: {n, main, count, ticks, cost}}} using each owner's best route: a real source (not a chance or byproduct) first,
+    then the quickest. ``ticks`` is None when the recipe states no time; ``cost`` is {label: amount}."""
+    out: dict[str, dict[str, dict]] = defaultdict(dict)
+    for rid, r in recipes.items():
+        own = owner(rid, r.get("type", ""))
+        ticks = _num(r, TIME_KEYS)
+        cost = {lab: r[k] for k, lab in COST_KEYS.items() if isinstance(r.get(k), (int, float)) and r[k] > 0}
+        speed = r.get("speed") if str(r.get("type", "")).endswith("blockgen") else None
+        for item, count, chance, by in outputs(r):
+            main = chance >= 1.0 and not by
+            cur = out[item].get(own)
+            row = {"n": 1, "main": main, "count": count, "ticks": ticks, "cost": cost,
+                   "per_s": round(speed * count, 2) if isinstance(speed, (int, float)) else None}
+            if cur is None:
+                out[item][own] = row
+                continue
+            n = cur["n"] + 1
+            better = (main and not cur["main"]) or (main == cur["main"] and ticks is not None and (cur["ticks"] is None or ticks < cur["ticks"]))
+            if better:
+                out[item][own] = {**row, "n": n}
+            else:
+                cur["n"] = n
+    return out

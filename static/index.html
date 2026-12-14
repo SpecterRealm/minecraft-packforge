@@ -2133,6 +2133,15 @@ async function machSave(i,mode){
 
 // ── Overlap ───────────────────────────────────────────────────────────────────
 let _ovView='mods', _ovTimer=null;
+function ovFacts(f){
+  if(!f) return '';
+  const bits=[];
+  if(!f.main) bits.push('byproduct');
+  if(f.per_s) bits.push(f.per_s+'/s');
+  else if(f.ticks) bits.push((f.ticks/20).toFixed(f.ticks%20?1:0)+'s'+(f.count>1?' for '+f.count:''));
+  Object.entries(f.cost||{}).forEach(([k,v])=>bits.push(v+' '+k));
+  return bits.length?' <span class="mod-id" title="From the fastest route this mod has">'+esc(bits.join(' · '))+'</span>':'';
+}
 function ovSearchSoon(){ clearTimeout(_ovTimer); _ovTimer=setTimeout(loadOverlap,250); }
 function ovView(v,q){ _ovView=v; if(q!==undefined) document.getElementById('ov-q').value=q; loadOverlap(); }
 async function loadOverlap(){
@@ -2142,7 +2151,7 @@ async function loadOverlap(){
   if(_ovView==='items'){
     document.getElementById('ov-summary').textContent=d.total+' items can be made by two or more mods. The more mods, the less reason for each one.';
     el.innerHTML=d.rows.map(r=>'<div class="health-row" onclick="goItem(\''+esc(r.item)+'\')"><span class="health-sev">'+r.n+' mods</span><div class="health-main"><b>'+esc(r.name)+'</b> <span class="mod-id">'+esc(r.item)+'</span><div class="health-detail">'+
-      Object.entries(r.owners).map(([m,n])=>'<span class="mod-chip" onclick="event.stopPropagation();ovView(\'items\',\''+esc(m)+'\')">'+esc(m)+(n>1?' ×'+n:'')+(r.layers[m]!==undefined?' <i title="'+esc(r.tiers[m]||'')+'">L'+r.layers[m]+'</i>':'')+'</span>').join(' ')+(r.spread!==null?' <span class="mod-id">'+(r.spread>=3?'staged '+r.spread+' layers apart':r.spread<=1?'arrive together':'')+'</span>':'')+'</div></div></div>').join('')||'<div class="board-empty" style="padding:24px">None.</div>';
+      Object.entries(r.owners).map(([m,n])=>'<span class="mod-chip" onclick="event.stopPropagation();ovView(\'items\',\''+esc(m)+'\')">'+esc(m)+(n>1?' ×'+n:'')+(r.layers[m]!==undefined?' <i title="'+esc(r.tiers[m]||'')+'">L'+r.layers[m]+'</i>':'')+ovFacts(r.facts[m])+'</span>').join(' ')+(r.spread!==null?' <span class="mod-id">'+(r.spread>=3?'staged '+r.spread+' layers apart':r.spread<=1?'arrive together':'')+'</span>':'')+'</div></div></div>').join('')||'<div class="board-empty" style="padding:24px">None.</div>';
     return;
   }
   document.getElementById('ov-summary').textContent=d.total+' mods. Shared is how much of what a mod makes some other mod also makes; the rest only it makes.';
