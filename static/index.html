@@ -23,6 +23,8 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
   padding: 6px 10px; border-radius: 4px; cursor: pointer; }
 .topbar-nav a:hover { color: var(--ink); background: var(--surface-200); }
 .topbar-nav a.active { color: var(--ink); background: var(--surface-300); }
+.pack-select { margin-left: 16px; height: 22px; border: 1px solid var(--line-control); border-radius: 3px;
+  background: var(--surface-200); color: var(--ink); font: 500 11px var(--font-sans); }
 .topbar-meta { margin-left: auto; font-size: 11px; color: var(--ink-subtle); }
 
 /* ── Body ── */
@@ -231,35 +233,78 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 
 /* ── Vertical recipe tree (root at top, ingredients below) ── */
 .tree-scroll { overflow: auto; padding-bottom: 20px; }
-/* Crafting grid */
-.craft-wrap { display: flex; align-items: center; gap: 10px; margin: 0 auto 16px; padding: 12px 14px;
-  background: var(--surface-200); border: 1px solid var(--line); border-radius: 6px; flex-wrap: wrap;
-  width: fit-content; }
-.craft-grid { display: grid; grid-template-columns: repeat(3,54px); gap: 3px; }
-.craft-grid-2x2 { grid-template-columns: repeat(2,54px); }
-.craft-slot { width: 54px; height: 54px; border: 1px solid #3a3a3a; border-radius: 2px;
-  background: #2a2a2f; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; padding: 2px; cursor: default; overflow: hidden; }
-.craft-slot:not(.craft-slot-empty) { background: #38383f; border-color: #555; cursor: pointer; }
-.craft-slot:not(.craft-slot-empty):hover { background: #454550; border-color: var(--primary); }
-.craft-slot-empty { opacity: .4; }
-.craft-slot-name { font: 600 10px/12px var(--font-sans); color: #e0e0e0; text-align: center;
-  word-break: break-all; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
-  overflow: hidden; }
-.craft-slot-tag { font: 400 8px/10px var(--font-mono); color: #8a8; text-align: center; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; width: 100%; }
-.craft-arrow { font-size: 20px; color: var(--ink-subtle); padding: 0 4px; flex: none; }
-.craft-result-slot { width: 68px; height: 68px; border: 2px solid var(--primary); border-radius: 3px;
-  background: #38383f; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; padding: 3px; cursor: pointer; }
-.craft-result-slot:hover { background: #454550; }
-.craft-result-name { font: 700 10px/12px var(--font-sans); color: #fff; text-align: center;
-  word-break: break-all; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
-  overflow: hidden; }
-.craft-result-count { font: 600 8px/10px var(--font-mono); color: var(--primary); margin-top: 1px; }
-.craft-ing-row { display: flex; flex-wrap: wrap; gap: 3px; max-width: 220px; }
-.craft-type-label { font: 500 10px/13px var(--font-mono); color: var(--ink-subtle); margin-left: auto;
-  align-self: flex-end; white-space: nowrap; }
+/* Crafting grid — in-game GUI look: light panel, inset slots */
+.craft-wrap { --cs: 54px; display: flex; align-items: center; gap: 10px; margin: 0 auto 16px; padding: 12px 14px 8px;
+  background: #c6c6c6; border: 2px solid; border-color: #fff #555 #555 #fff; border-radius: 2px;
+  flex-wrap: wrap; width: fit-content; max-width: 100%; color: #373737; }
+.craft-grid { display: grid; gap: 0; }
+.craft-ins { display: flex; flex-wrap: wrap; gap: 0; max-width: 240px; }
+.craft-slot { position: relative; width: var(--cs); height: var(--cs); box-sizing: border-box;
+  background: #8b8b8b; border: 2px solid; border-color: #373737 #fff #fff #373737;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
+.craft-slot:hover { background: #a9a9c0; }
+.craft-slot-empty { cursor: default; } .craft-slot-empty:hover { background: #8b8b8b; }
+.craft-result-slot { width: 66px; height: 66px; margin-left: 4px; }
+.craft-fallback { font: 600 9px/11px var(--font-sans); color: #fff; text-shadow: 1px 1px 0 #3f3f3f; text-align: center;
+  word-break: break-word; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; padding: 1px; }
+.craft-count { position: absolute; right: 2px; bottom: 0; font: 700 12px/14px var(--font-mono); color: #fff; text-shadow: 1px 1px 0 #3f3f3f; }
+.craft-chance { position: absolute; left: 2px; top: 0; font: 700 9px/11px var(--font-mono); color: #ffe27a; text-shadow: 1px 1px 0 #3f3f3f; }
+.craft-tagmark { position: absolute; right: 2px; top: 0; font: 700 9px/11px var(--font-mono); color: #8ff; text-shadow: 1px 1px 0 #3f3f3f; }
+.craft-arrow { width: 28px; height: 22px; flex: none; background:
+  linear-gradient(#8b8b8b,#8b8b8b) 0 50%/16px 8px no-repeat;
+  clip-path: polygon(0 30%, 55% 30%, 55% 0, 100% 50%, 55% 100%, 55% 70%, 0 70%); background-color: #8b8b8b; }
+.craft-facts { display: flex; flex-direction: column; gap: 1px; font: 500 10px/12px var(--font-mono); color: #4a4a4a; }
+.craft-foot { flex-basis: 100%; display: flex; align-items: center; gap: 10px; margin-top: 2px; font: 500 10px/14px var(--font-mono); color: #555; }
+.craft-type-label { text-transform: uppercase; letter-spacing: .05em; }
+.craft-station { display: flex; align-items: center; gap: 4px; cursor: pointer; padding: 0 5px; background: #a8a8a8; border-radius: 2px; }
+.craft-station:hover { background: #b9b9d0; }
+.craft-station img { image-rendering: pixelated; }
+.craft-rid { margin-left: auto; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+.craft-btn { height: 20px; padding: 0 8px; border: 1px solid #555; border-radius: 2px; background: #a8a8a8; color: #222;
+  font: 600 10px var(--font-sans); cursor: pointer; }
+.craft-btn:hover { background: #b9b9d0; } .craft-btn:disabled { opacity: .45; cursor: default; }
+.craft-primary { background: #5a9e4b; color: #fff; border-color: #2f6b25; } .craft-primary:hover { background: #6bb05a; }
+.craft-danger { color: #8b1a1a; }
+.craft-item-section-btn { margin-left: 8px; }
+.item-section .craft-btn { margin-left: 10px; background: var(--surface-200); color: var(--ink-muted); border-color: var(--line-control); }
+.craft-badge { background: #6a4bc8; color: #fff; padding: 0 5px; border-radius: 2px; font: 700 9px/14px var(--font-mono); text-transform: uppercase; }
+.craft-sp { flex: 1; }
+.craft-retired { opacity: .55; filter: grayscale(.7); }
+.craft-badge-off { background: #8b1a1a; }
+.craft-edfoot { flex-wrap: wrap; gap: 8px; align-items: center; }
+.craft-edfoot label { display: flex; align-items: center; gap: 3px; cursor: pointer; }
+.craft-resbox { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.craft-cnt { font: 500 10px var(--font-mono); color: #444; display: flex; align-items: center; gap: 3px; }
+.craft-cnt input { width: 42px; height: 18px; font: 600 11px var(--font-mono); }
+.craft-edslot.drag-over { background: #b0d0ff; }
+.craft-x { position: absolute; right: 0; top: 0; width: 14px; height: 14px; padding: 0; border: 0; background: #7a2a2a; color: #fff;
+  font: 700 9px/14px var(--font-sans); cursor: pointer; opacity: 0; }
+.craft-edslot:hover .craft-x { opacity: 1; }
+.craft-note { flex-basis: 100%; font: 400 10px/14px var(--font-sans); color: #555; }
+.craft-error { color: #9a1010; font-weight: 600; }
+.picker-tabs { display: flex; gap: 4px; padding: 8px 14px 0; }
+.picker-tab { height: 22px; padding: 0 10px; border: 1px solid var(--line-control); border-radius: 3px; background: var(--surface-200);
+  color: var(--ink-muted); font: 500 11px var(--font-sans); cursor: pointer; }
+.picker-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.picker-grid.picker-tags { flex-direction: column; flex-wrap: nowrap; }
+.picker-tagrow { display: flex; justify-content: space-between; padding: 4px 8px; font: 400 12px var(--font-mono); cursor: pointer; border-radius: 3px; }
+.picker-tagrow:hover { background: var(--surface-200); } .picker-tagn { color: var(--ink-subtle); }
+.nav-dot { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--primary); vertical-align: middle; }
+.export-scroll { flex: 1; overflow-y: auto; padding: 24px 32px; max-width: 860px; }
+.export-scroll h2 { font: 700 18px var(--font-sans); margin-bottom: 6px; }
+.exp-lead { color: var(--ink-subtle); font-size: 12px; line-height: 1.6; margin-bottom: 16px; }
+.exp-card { border: 1px solid var(--line); border-radius: 6px; background: var(--surface-100, var(--surface-200)); padding: 14px 16px; margin-bottom: 12px; }
+.exp-card h3 { font: 600 13px var(--font-sans); margin-bottom: 6px; } .exp-card h3 small { font-weight: 400; color: var(--ink-subtle); margin-left: 6px; }
+.exp-card p { font-size: 12px; line-height: 1.6; color: var(--ink-muted); margin-bottom: 10px; }
+.exp-card code, .exp-lead code { font: 400 11px var(--font-mono); color: var(--ink); }
+.exp-btn { height: 26px; padding: 0 12px; border: 1px solid var(--line-control); border-radius: 4px; background: var(--surface-200); color: var(--ink);
+  font: 500 12px var(--font-sans); cursor: pointer; } .exp-btn:hover { background: var(--surface-300); } .exp-btn:disabled { opacity: .4; cursor: default; }
+.exp-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+.exp-state { font: 600 10px var(--font-mono); padding: 1px 6px; border-radius: 3px; margin-left: 8px; background: var(--surface-300); }
+.exp-current { background: var(--pass-soft); color: var(--pass); } .exp-stale { background: #5a4a10; color: #ffd966; }
+.exp-table { width: 100%; border-collapse: collapse; font-size: 12px; } .exp-table td { padding: 3px 6px 3px 0; border-top: 1px solid var(--line); }
+.exp-id { font: 400 11px var(--font-mono); color: var(--ink-subtle); }
+.exp-msg { font-size: 12px; color: var(--pass); min-height: 18px; } .exp-err { color: var(--fail); }
 .tree-root { display: block; }
 
 /* The card */
@@ -438,7 +483,7 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .picker-icon { width: 40px; height: 40px; display: flex; align-items: center;
   justify-content: center; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
 .picker-icon:hover { background: var(--surface-200); border-color: var(--line-control); }
-.picker-icon img { width: 32px; height: 32px; image-rendering: pixelated; object-fit: contain; }
+.picker-icon img { width: 32px; height: 32px; image-rendering: pixelated; object-fit: cover; object-position: top; }
 .picker-icon-letter { font: 700 12px var(--font-sans); text-transform: uppercase; }
 </style>
 </head>
@@ -451,7 +496,9 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
       <a id="nav-tags" onclick="goView('tags')">Tags</a>
       <a id="nav-tiers" onclick="goView('tiers')">Tier Board</a>
       <a id="nav-check" onclick="goView('check')">Quest Check</a>
+      <a id="nav-export" onclick="goView('export')">Export<span class="nav-dot" id="export-dot" style="display:none"></span></a>
     </nav>
+    <select class="pack-select" id="pack-select" title="Switch pack" onchange="switchPack(this.value)"></select>
     <span class="topbar-meta" id="meta-display"></span>
   </div>
 
@@ -529,25 +576,12 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
     </div>
 
     <div class="detail-wrap" id="detail-wrap">
-      <!-- craft workspace: shown when no item is selected -->
-      <div class="craft-workspace" id="detail-empty">
-        <div class="craft-ws-title">Crafting Table</div>
-        <div class="icraft-wrap">
-          <div class="icraft-grid" id="icraft-grid"><!-- slots injected by JS --></div>
-          <div class="icraft-arrow-lg">→</div>
-          <div>
-            <div class="icraft-result-wrap">
-              <div class="icraft-result" id="icraft-result"></div>
-              <div class="icraft-result-count" id="icraft-result-count"></div>
-            </div>
-            <div class="icraft-result-name" id="icraft-result-name">—</div>
-          </div>
-        </div>
-        <div class="craft-ws-hint">Click a slot to pick an item, or drag from the browser.<br>See what it makes.</div>
-      </div>
+      <div class="detail-empty" id="detail-empty"><div style="text-align:center"><strong>Pick an item</strong>
+        <p>Search or click an item on the left to see its recipes. Press Edit on a recipe to change it.</p></div></div>
       <!-- picker modal -->
       <div class="picker-overlay hidden" id="picker-overlay" onclick="if(event.target===this)closePicker()">
         <div class="picker-modal">
+          <div class="picker-tabs"><button class="picker-tab active" data-mode="items" onclick="pickerMode('items')">Items</button><button class="picker-tab" data-mode="tags" onclick="pickerMode('tags')">Tags (any of)</button></div>
           <div class="picker-header">
             <input class="picker-search" id="picker-search" placeholder="Search items…" oninput="pickerSearch()">
             <button class="picker-close" onclick="closePicker()">✕</button>
@@ -601,6 +635,10 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
         <div id="board-provisional-note"></div>
         <div class="board-columns" id="board-columns"><div class="loading">Loading…</div></div>
       </div>
+    </div>
+
+    <div class="full-view" id="view-export">
+      <div class="export-scroll" id="export-scroll"><div class="loading">Loading…</div></div>
     </div>
 
     <div class="full-view" id="view-check">
@@ -711,8 +749,29 @@ function goTagBrowse(tag) {
 // ── Meta ───────────────────────────────────────────────────────────────────────
 
 api('/api/meta').then(m=>{
-  document.getElementById('meta-display').textContent = m.pack_display+' · '+m.item_count.toLocaleString()+' items';
+  document.getElementById('meta-display').textContent = m.pack_display+' · '+m.item_count.toLocaleString()+' items'
+    +(m.names?'':' · no lang names (run: python3 -m registry names)');
 }).catch(()=>{});
+
+api('/api/packs').then(d=>{
+  const sel=document.getElementById('pack-select');
+  d.packs.forEach(p=>{
+    const o=document.createElement('option'); o.value=p.name;
+    o.textContent=p.name+(p.has_snapshot?'':' (no capture)');
+    o.disabled=!p.has_snapshot && p.name!==d.current;
+    sel.appendChild(o);
+  });
+  sel.value=d.current;
+  if(d.packs.length<2) sel.style.display='none';
+}).catch(()=>{});
+
+async function switchPack(name){
+  const r=await fetch('/api/pack',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+  if(r.ok){ location.reload(); return; }
+  const e=await r.json().catch(()=>({error:'switch failed'}));
+  alert(e.error);
+  location.reload();
+}
 
 api('/api/mods').then(d=>{
   const sel=document.getElementById('filter-mod');
@@ -760,12 +819,14 @@ function goView(name) {
   window.location.hash=name;
   if(name==='tiers'&&!_boardLoaded) loadBoard();
   if(name==='check'&&!_checkLoaded) loadCheck();
+  if(name==='export') loadExport();
   if(name==='tags'&&!_tagsLoaded) loadTags();
 }
 
 window.addEventListener('hashchange',handleHash);
 function handleHash() {
   const h=window.location.hash.slice(1);
+  if(h==='export'){ goView('export'); return; }
   if(h==='tiers'){ goView('tiers'); return; }
   if(h==='check'){ goView('check'); return; }
   if(h==='tags'){ goView('tags'); return; }
@@ -847,7 +908,7 @@ function _browserIcon(item) {
   const texUrl=_texUrl(item.id);
   const content=texUrl
     ? '<img src="'+texUrl+'" width="28" height="28" draggable="false" alt="" '+
-        'style="object-fit:contain;image-rendering:pixelated" '+
+        'style="object-fit:cover;object-position:top;image-rendering:pixelated" '+
         'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'\'">'+
       '<span class="browser-icon-letter" style="display:none;color:'+fg+'">'+esc(letter)+'</span>'
     : '<span class="browser-icon-letter" style="color:'+fg+'">'+esc(letter)+'</span>';
@@ -885,147 +946,216 @@ function goBack() {
   if(prev) { _currentItemId=prev; window.location.hash='item/'+encodeURIComponent(prev); loadItemDetail(prev); }
 }
 
-// ── Interactive craft workspace ───────────────────────────────────────────────
-
-const _craftGrid = Array(9).fill(null); // item IDs in slots
-let _pickerSlot = null;
-let _pickerItems = [];
-
-function initCraftWorkspace() {
-  const grid = document.getElementById('icraft-grid');
-  if(!grid || grid.children.length) return;
-  for(let i=0;i<9;i++){
-    const slot=document.createElement('div');
-    slot.className='icraft-slot';
-    slot.dataset.slot=i;
-    slot.onclick=()=>openPicker(i);
-    slot.ondragover=e=>{e.preventDefault();slot.classList.add('drag-over');};
-    slot.ondragleave=()=>slot.classList.remove('drag-over');
-    slot.ondrop=e=>{
-      e.preventDefault(); slot.classList.remove('drag-over');
-      const id=e.dataTransfer.getData('text/plain');
-      if(id) setSlot(i,id);
-    };
-    const x=document.createElement('button');
-    x.className='icraft-slot-x'; x.textContent='✕';
-    x.onclick=e=>{e.stopPropagation(); clearSlot(i);};
-    slot.appendChild(x);
-    grid.appendChild(slot);
-  }
-}
-
 function browserDragStart(e) {
   e.dataTransfer.setData('text/plain', e.currentTarget.dataset.id);
   e.dataTransfer.effectAllowed='copy';
 }
 
-function setSlot(i, itemId) {
-  _craftGrid[i]=itemId;
-  const slot=document.getElementById('icraft-grid')?.children[i];
-  if(!slot) return;
-  slot.classList.add('filled');
-  const texUrl=_texUrl(itemId);
-  const name=displayName(itemId);
-  // Clear old content (keep the ✕ button)
-  while(slot.children.length>1) slot.removeChild(slot.children[0]);
-  const img=document.createElement('img');
-  img.width=40; img.height=40;
-  img.style.cssText='object-fit:contain;image-rendering:pixelated';
-  img.alt=name; img.title=name+'\n'+itemId;
-  img.src=texUrl||'';
-  img.onerror=()=>{
-    img.style.display='none';
-    const sp=document.createElement('span');
-    sp.style.cssText='font:700 11px var(--font-sans);text-transform:uppercase';
-    sp.textContent=name[0]||'?';
-    slot.insertBefore(sp,slot.querySelector('.icraft-slot-x'));
-  };
-  slot.insertBefore(img,slot.querySelector('.icraft-slot-x'));
-  runCraft();
+// ── Recipe editor (in place on the item page) ─────────────────────────────────
+
+let _ed=null;            // {host, recipe, recipeId, itemId, mode, slots[9], count, base, lossy, err}
+const _edNames={};       // names of items picked in this session
+let _tagList=null;
+
+function _edSlotFrom(x) {
+  if(Array.isArray(x)) { _ed.lossy=_ed.lossy||x.length>1; x=x[0]; }
+  if(typeof x==='string') return x.startsWith('#')?{tag:x.slice(1)}:{item:x};
+  if(x&&x.item) return {item:x.item};
+  if(x&&x.tag) return {tag:x.tag.replace(/^#/,'')};
+  return null;
 }
 
-function clearSlot(i) {
-  _craftGrid[i]=null;
-  const slot=document.getElementById('icraft-grid')?.children[i];
-  if(!slot) return;
-  slot.classList.remove('filled');
-  while(slot.children.length>1) slot.removeChild(slot.children[0]);
-  runCraft();
+function editRecipe(btn,recipeId) {
+  const host=btn.closest('.craft-wrap').parentElement;
+  api('/api/recipe/'+encodeURIComponent(recipeId)).then(r=>_startEdit(host,r,_resultId(r)));
 }
+function newRecipe() {
+  const host=document.getElementById('rcard-new'); if(!host) return;
+  _startEdit(host,null,_currentItemId);
+}
+function _resultId(r) { const x=r.result||r.output; return typeof x==='string'?x:(x&&(x.id||x.item)); }
 
-async function runCraft() {
-  const res=document.getElementById('icraft-result');
-  const cnt=document.getElementById('icraft-result-count');
-  const nm=document.getElementById('icraft-result-name');
-  if(!res) return;
-  const anyFilled=_craftGrid.some(x=>x);
-  if(!anyFilled){ res.className='icraft-result'; res.innerHTML=''; cnt.textContent=''; nm.textContent='—'; return; }
-  try {
-    const data=await fetch('/api/craft',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({grid:_craftGrid})}).then(r=>r.json());
-    if(data.result){
-      const r=data.result;
-      const texUrl=_texUrl(r.id);
-      res.className='icraft-result has-result';
-      res.onclick=()=>goItem(r.id);
-      res.title=r.name+'\n'+r.id;
-      if(texUrl){
-        res.innerHTML='<img src="'+texUrl+'" width="52" height="52" alt="'+esc(r.name)+'" '+
-          'style="object-fit:contain;image-rendering:pixelated" '+
-          'onerror="this.style.display=\'none\'">';
-      } else {
-        res.innerHTML='<span style="font:700 18px var(--font-sans)">'+esc((r.name||'?')[0])+'</span>';
-      }
-      cnt.textContent=r.count>1?'×'+r.count:'';
-      nm.textContent=r.name;
+function _startEdit(host,recipe,itemId) {
+  _rv=(recipe&&recipe._view)||{names:{},tags:{}};
+  _ed={host,recipe,recipeId:recipe?recipe.id:null,itemId,lossy:false,err:'',slots:Array(9).fill(null),
+       count:1,mode:'shaped',base:{}};
+  if(recipe) {
+    const {id,_view,...rest}=recipe; _ed.base=rest;
+    const type=(rest.type||'').split(':').pop();
+    _ed.mode=type==='crafting_shapeless'?'shapeless':'shaped';
+    const res=rest.result; _ed.count=(res&&typeof res==='object'&&res.count)||1;
+    if(_ed.mode==='shaped') {
+      const key=rest.key||{};
+      (rest.pattern||[]).slice(0,3).forEach((row,r)=>[...row].slice(0,3).forEach((ch,c)=>{
+        if(ch!==' ') _ed.slots[r*3+c]=_edSlotFrom(key[ch]);
+      }));
     } else {
-      res.className='icraft-result'; res.innerHTML=''; res.onclick=null;
-      cnt.textContent=''; nm.textContent='No recipe';
+      (rest.ingredients||[]).slice(0,9).forEach((x,i)=>{ _ed.slots[i]=_edSlotFrom(x); });
     }
-  } catch(e){ res.className='icraft-result'; res.innerHTML=''; cnt.textContent=''; nm.textContent='—'; }
+  }
+  _renderEditor();
 }
 
-// Item picker modal
-function openPicker(slotIdx) {
-  _pickerSlot=slotIdx;
+function _edSlotHtml(i) {
+  const s=_ed.slots[i];
+  let inner='';
+  if(s&&s.item) {
+    const label=_edNames[s.item]||_nm(s.item);
+    inner=_craftImg(s.item,32)+'<span class="craft-fallback" style="display:none">'+esc(label)+'</span>';
+  } else if(s&&s.tag) {
+    inner='<span class="craft-fallback">#'+esc(s.tag.split(':').pop())+'</span><span class="craft-tagmark">#</span>';
+  }
+  const title=s?(s.item?(_edNames[s.item]||_nm(s.item))+'\n'+s.item:'#'+s.tag):'Click to choose an item or tag';
+  return '<div class="craft-slot craft-edslot" data-i="'+i+'" title="'+esc(title)+'" onclick="_edPick('+i+')"'+
+    ' ondragover="event.preventDefault();this.classList.add(\'drag-over\')" ondragleave="this.classList.remove(\'drag-over\')"'+
+    ' ondrop="_edDrop(event,'+i+')">'+inner+
+    (s?'<button class="craft-x" onclick="event.stopPropagation();_edClear('+i+')" title="Clear">✕</button>':'')+'</div>';
+}
+
+function _renderEditor() {
+  const e=_ed;
+  const resItem={id:e.itemId,label:_edNames[e.itemId]||_nm(e.itemId),count:e.count};
+  const filled=e.slots.filter(Boolean).length;
+  const orig=e.recipe&&e.recipe._view&&e.recipe._view.edited==='replace';
+  e.host.innerHTML='<div class="craft-wrap craft-editing">'+
+    '<div class="craft-grid" style="grid-template-columns:repeat(3,var(--cs))">'+
+      e.slots.map((_,i)=>_edSlotHtml(i)).join('')+'</div>'+
+    '<div class="craft-arrow"></div>'+
+    '<div class="craft-resbox">'+_craftSlot(resItem,true)+
+      '<label class="craft-cnt">Makes <input type="number" min="1" max="99" value="'+e.count+'" '+
+        'oninput="_ed.count=Math.max(1,Math.min(99,parseInt(this.value)||1))"></label></div>'+
+    '<div class="craft-foot craft-edfoot">'+
+      '<label><input type="radio" name="edmode" '+(e.mode==='shaped'?'checked':'')+' onchange="_ed.mode=\'shaped\'"> Shaped</label>'+
+      '<label><input type="radio" name="edmode" '+(e.mode==='shapeless'?'checked':'')+' onchange="_ed.mode=\'shapeless\'"> Shapeless</label>'+
+      '<span class="craft-sp"></span>'+
+      (e.recipeId?'<button class="craft-btn craft-danger" onclick="_edDelete()">Delete</button>':'')+
+      (orig?'<button class="craft-btn" onclick="_edRevert()">Revert to captured</button>':'')+
+      '<button class="craft-btn" onclick="_edCancel()">Cancel</button>'+
+      '<button class="craft-btn craft-primary" '+(filled?'':'disabled ')+'onclick="_edSave()">Save</button>'+
+    '</div>'+
+    (e.lossy?'<div class="craft-note">Some slots accepted several alternatives; only the first is kept if you save.</div>':'')+
+    (e.err?'<div class="craft-note craft-error">'+esc(e.err)+'</div>':'')+
+    '<div class="craft-note">Drag an item from the list on the left, or click a slot. Saved to forge/recipe-edits.json; the capture is untouched.</div>'+
+  '</div>';
+}
+
+function _edPick(i) { openPicker(sel=>{ _edSet(i,sel); }); }
+function _edSet(i,sel) { if(sel.name) _edNames[sel.item||sel.tag]=sel.name; _ed.slots[i]=sel.item?{item:sel.item}:{tag:sel.tag}; _renderEditor(); }
+function _edClear(i) { _ed.slots[i]=null; _renderEditor(); }
+function _edDrop(ev,i) {
+  ev.preventDefault();
+  const id=ev.dataTransfer.getData('text/plain');
+  if(id&&id.includes(':')) _edSet(i,{item:id});
+}
+
+function _edToRecipe() {
+  const e=_ed;
+  const base={...e.base};
+  const ns=((base.type||'minecraft:crafting_shaped').includes(':')?base.type.split(':')[0]:'minecraft');
+  delete base.pattern; delete base.key; delete base.ingredients;
+  base.type=ns+':crafting_'+e.mode;
+  base.result={...(typeof base.result==='object'&&base.result?base.result:{}),id:e.itemId,count:e.count};
+  const ings=e.slots.map(s=>s?{...s}:null);
+  if(e.mode==='shapeless') { base.ingredients=ings.filter(Boolean); return base; }
+  const rows=[0,1,2].filter(r=>ings.slice(r*3,r*3+3).some(Boolean));
+  const cols=[0,1,2].filter(c=>[0,1,2].some(r=>ings[r*3+c]));
+  const keyOf={}; const key={}; let n=0;
+  const pattern=rows.map(r=>cols.map(c=>{
+    const s=ings[r*3+c]; if(!s) return ' ';
+    const j=JSON.stringify(s);
+    if(!(j in keyOf)) { keyOf[j]=String.fromCharCode(65+n++); key[keyOf[j]]=s; }
+    return keyOf[j];
+  }).join(''));
+  base.pattern=pattern; base.key=key;
+  return base;
+}
+
+async function _post(path,body) {
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({error:'bad response'}));
+  if(!r.ok) throw new Error(d.error||'request failed');
+  return d;
+}
+function _afterEdit() { _itemCache={}; _treeCache={}; if(_currentItemId) loadItemDetail(_currentItemId); }
+
+async function _edSave() {
+  try {
+    const recipe=_edToRecipe();
+    if(_ed.recipeId) await _post('/api/recipe/save',{id:_ed.recipeId,recipe});
+    else await _post('/api/recipe/add',{recipe});
+    _ed=null; _afterEdit();
+  } catch(err) { _ed.err=err.message; _renderEditor(); }
+}
+async function _edDelete() {
+  if(!confirm('Delete this recipe? You can restore it from the item page.')) return;
+  try { await _post('/api/recipe/delete',{id:_ed.recipeId}); _ed=null; _afterEdit(); }
+  catch(err) { _ed.err=err.message; _renderEditor(); }
+}
+async function _edRevert() {
+  try { await _post('/api/recipe/revert',{id:_ed.recipeId}); _ed=null; _afterEdit(); }
+  catch(err) { _ed.err=err.message; _renderEditor(); }
+}
+function _edCancel() {
+  const {host,recipe}=_ed; _ed=null;
+  host.innerHTML=recipe?renderCraftGrid(recipe):'';
+}
+async function retireRecipe(id) { try { await _post('/api/recipe/delete',{id}); _afterEdit(); } catch(err) { alert(err.message); } }
+async function restoreRecipe(id) { try { await _post('/api/recipe/revert',{id}); _afterEdit(); } catch(err) { alert(err.message); } }
+async function revertRecipe(btn,id) { try { await _post('/api/recipe/revert',{id}); _afterEdit(); } catch(err) { alert(err.message); } }
+
+// ── Item / tag picker ─────────────────────────────────────────────────────────
+
+let _pickerCb=null, _pickerMode='items';
+function openPicker(cb) {
+  _pickerCb=cb; _pickerMode='items';
   document.getElementById('picker-overlay').classList.remove('hidden');
   document.getElementById('picker-search').value='';
   document.getElementById('picker-search').focus();
-  renderPickerGrid([]);
+  _pickerTabs();
   pickerSearch();
 }
-function closePicker() {
-  document.getElementById('picker-overlay').classList.add('hidden');
-  _pickerSlot=null;
+function closePicker() { document.getElementById('picker-overlay').classList.add('hidden'); _pickerCb=null; }
+function pickerMode(m) { _pickerMode=m; _pickerTabs(); pickerSearch(); }
+function _pickerTabs() {
+  document.querySelectorAll('.picker-tab').forEach(t=>t.classList.toggle('active',t.dataset.mode===_pickerMode));
 }
 async function pickerSearch() {
   const q=document.getElementById('picker-search').value.trim();
   try {
-    const data=await api('/api/items?'+(q?'q='+encodeURIComponent(q)+'&':'')+'limit=200');
-    renderPickerGrid(data.items||[]);
+    if(_pickerMode==='tags') {
+      if(!_tagList) _tagList=(await api('/api/tags')).tags;
+      renderPickerTags(_tagList.filter(t=>!q||t.id.includes(q.toLowerCase())).slice(0,200));
+    } else {
+      const data=await api('/api/items?'+(q?'q='+encodeURIComponent(q)+'&':'')+'limit=200');
+      renderPickerGrid(data.items||[]);
+    }
   } catch(e){ renderPickerGrid([]); }
 }
 function renderPickerGrid(items) {
   const grid=document.getElementById('picker-grid');
   if(!grid) return;
+  grid.classList.remove('picker-tags');
   grid.innerHTML=items.map(item=>{
     const letter=(item.name||'?')[0].toUpperCase();
     const texUrl=_texUrl(item.id);
     const content=texUrl
       ? '<img src="'+texUrl+'" width="32" height="32" draggable="false" alt="" '+
-          'style="object-fit:contain;image-rendering:pixelated" '+
+          'style="object-fit:cover;object-position:top;image-rendering:pixelated" '+
           'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'\'">'+
         '<span class="picker-icon-letter" style="display:none">'+esc(letter)+'</span>'
       : '<span class="picker-icon-letter">'+esc(letter)+'</span>';
     return '<div class="picker-icon" title="'+esc(item.name)+'\n'+esc(item.id)+'"'+
-      ' onclick="pickItem(\''+esc(item.id)+'\')">'+ content+'</div>';
+      ' onclick="pickItem(\''+esc(item.id)+'\',\''+esc(item.name).replace(/'/g,'')+'\')">'+content+'</div>';
   }).join('');
 }
-function pickItem(id) {
-  if(_pickerSlot===null) return;
-  setSlot(_pickerSlot, id);
-  closePicker();
+function renderPickerTags(tags) {
+  const grid=document.getElementById('picker-grid');
+  grid.classList.add('picker-tags');
+  grid.innerHTML=tags.map(t=>'<div class="picker-tagrow" onclick="pickTag(\''+esc(t.id)+'\')"><span>#'+esc(t.id)+
+    '</span><span class="picker-tagn">'+t.count+'</span></div>').join('');
 }
+function pickItem(id,name) { const cb=_pickerCb; closePicker(); if(cb) cb({item:id,name}); }
+function pickTag(id) { const cb=_pickerCb; closePicker(); if(cb) cb({tag:id}); }
 
 function switchItemTab(tab) {} // kept for compatibility
 
@@ -1038,7 +1168,7 @@ async function loadItemDetail(id) {
   const av=document.getElementById('item-avatar-lg');
   const texUrl=_texUrl(id);
   av.innerHTML=texUrl
-    ? '<img src="'+texUrl+'" width="44" height="44" alt="" style="object-fit:contain;image-rendering:pixelated" '+
+    ? '<img src="'+texUrl+'" width="44" height="44" alt="" style="object-fit:cover;object-position:top;image-rendering:pixelated" '+
         'onerror="this.parentElement.innerHTML=\''+((displayName(id)||'?')[0].toUpperCase())+'\';'+
         'this.parentElement.style.background=\'var(--surface-200)\';this.parentElement.style.color=\'var(--ink-muted)\'">'
     : (displayName(id)||'?')[0].toUpperCase();
@@ -1080,14 +1210,16 @@ async function loadItemDetail(id) {
       '<span style="font-size:11px;color:var(--ink-subtle);margin-left:4px">Stack: '+esc(String(item.stack||'?'))+'</span>'+
     '</div>';
 
-    // Recipes section
+    // Recipes section: every recipe that makes this item (one per machine/route), then the retired ones
     const recipes=item.made_by||[];
-    if(recipes.length){
-      html+='<div class="item-section">Recipes ('+recipes.length+')</div>';
-      recipes.forEach((r,i)=>{
-        html+='<div class="recipe-card-wrap" id="rcard-'+i+'"><div class="loading" style="padding:8px 0;font-size:12px">Loading…</div></div>';
-      });
-    } else {
+    const retired=item.deleted_recipes||[];
+    html+='<div class="item-section">Recipes ('+recipes.length+')'+(retired.length?' · '+retired.length+' retired':'')+
+      ' <button class="craft-btn" onclick="newRecipe()">+ Add recipe</button></div><div class="recipe-card-wrap" id="rcard-new"></div>';
+    recipes.forEach((r,i)=>{
+      html+='<div class="recipe-card-wrap" id="rcard-'+i+'"><div class="loading" style="padding:8px 0;font-size:12px">Loading…</div></div>';
+    });
+    retired.forEach((rid,i)=>{ html+='<div class="recipe-card-wrap" id="rret-'+i+'"></div>'; });
+    if(!recipes.length&&!retired.length){
       html+='<div class="pane-hint" style="margin-top:16px">No crafting recipe.'+
         (item.layer!=null?' This item comes from world sources (layer '+item.layer+').':'')+'</div>';
     }
@@ -1100,7 +1232,7 @@ async function loadItemDetail(id) {
         const rid=u.result||''; const rname=u.result_name||displayName(rid);
         const texUrl=_texUrl(rid);
         const img=texUrl
-          ? '<img src="'+texUrl+'" width="32" height="32" alt="" style="object-fit:contain;image-rendering:pixelated" '+
+          ? '<img src="'+texUrl+'" width="32" height="32" alt="" style="object-fit:cover;object-position:top;image-rendering:pixelated" '+
               'onerror="this.style.display=\'none\';this.nextSibling.style.display=\'\'">'+
             '<span style="display:none;font:700 10px var(--font-sans)">'+esc(rname[0]||'?')+'</span>'
           : '<span style="font:700 10px var(--font-sans)">'+esc(rname[0]||'?')+'</span>';
@@ -1125,6 +1257,11 @@ async function loadItemDetail(id) {
         const recipe=await api('/api/recipe/'+encodeURIComponent(r.id));
         el.innerHTML=renderCraftGrid(recipe);
       } catch(e){ el.innerHTML=''; }
+    });
+    retired.forEach(async(rid,i)=>{
+      const el=document.getElementById('rret-'+i);
+      if(!el) return;
+      try { el.innerHTML=renderCraftGrid(await api('/api/recipe/'+encodeURIComponent(rid))); } catch(e){ el.innerHTML=''; }
     });
 
   } catch(e) {
@@ -1309,15 +1446,7 @@ function reloadTree(id) { loadOrgTree(id,_treeRecipeIdx[id]||0); }
 
 // ── Crafting grid ─────────────────────────────────────────────────────────────
 
-function _ingLabel(ing) {
-  if(!ing) return null;
-  if(typeof ing==='string') return {id:ing,label:displayName(ing)};
-  if(Array.isArray(ing)) return _ingLabel(ing[0]);
-  if(ing.item) return {id:ing.item,label:displayName(ing.item)};
-  if(ing.tag) return {id:null,label:ing.tag.split(':').pop().replace(/_/g,' '),tag:true};
-  if(ing.ingredient) return _ingLabel(ing.ingredient);
-  return null;
-}
+// (slot model lives in the crafting-grid renderer below)
 
 function _texUrl(id) {
   if(!id||!id.includes(':')) return null;
@@ -1329,120 +1458,147 @@ function _craftImg(id,size) {
   const url=_texUrl(id);
   if(!url) return '';
   return '<img src="'+url+'" width="'+size+'" height="'+size+'" alt="" '+
-    'style="object-fit:contain;image-rendering:pixelated" '+
+    'style="object-fit:cover;object-position:top;image-rendering:pixelated" '+
     'onerror="this.style.display=\'none\';this.nextSibling&&(this.nextSibling.style.display=\'\')">';
 }
 
 function _craftSlot(item,isResult) {
   if(!item) return '<div class="craft-slot craft-slot-empty"></div>';
-  const nav=item.id?'onclick="goItem(\''+esc(item.id)+'\')" title="'+esc(item.id)+'"':'';
-  if(isResult) {
-    const img=item.id?_craftImg(item.id,40):'';
-    const textStyle=img?'display:none':'';
-    return '<div class="craft-result-slot" '+nav+'>'+
-      img+
-      '<div class="craft-result-name" style="'+textStyle+'">'+esc(item.label)+'</div>'+
-      (item.count>1?'<div class="craft-result-count">×'+item.count+'</div>':'')+
-      '</div>';
+  const cls=isResult?'craft-slot craft-result-slot':'craft-slot';
+  const size=isResult?40:32;
+  const badge=(item.count>1?'<span class="craft-count">'+item.count+'</span>':'')+
+    (item.chance!=null&&item.chance<1?'<span class="craft-chance">'+Math.round(item.chance*100)+'%</span>':'');
+  const letter=esc((item.label||'?')[0]);
+  if(item.members&&item.members.length) {
+    const tip='#'+item.tag+' — '+item.total+' item'+(item.total===1?'':'s')+'\n'+item.members.slice(0,8).map(m=>m.label).join(', ')+(item.total>8?', …':'');
+    return '<div class="'+cls+' craft-tag" data-cycle="'+esc(JSON.stringify(item.members.map(m=>[m.id,m.label])))+
+      '" data-cur="'+esc(item.members[0].id)+'" data-size="'+size+'" title="'+esc(tip)+'" onclick="goItem(this.dataset.cur)">'+
+      _craftImg(item.members[0].id,size)+'<span class="craft-fallback" style="display:none">'+esc(item.members[0].label)+'</span>'+badge+
+      '<span class="craft-tagmark">#</span></div>';
   }
-  if(item.tag) return '<div class="craft-slot" '+nav+'><div class="craft-slot-tag">#'+esc(item.label)+'</div></div>';
-  const img=item.id?_craftImg(item.id,32):'';
-  const textStyle=img?'display:none':'';
-  return '<div class="craft-slot" '+nav+'>'+
-    img+
-    '<div class="craft-slot-name" style="'+textStyle+'">'+esc(item.label)+'</div>'+
-    '</div>';
+  if(item.tag) return '<div class="'+cls+'" title="#'+esc(item.tag)+' (no members captured)"><span class="craft-fallback">#'+esc(item.tag.split(':').pop())+'</span>'+badge+'</div>';
+  if(item.fluid) return '<div class="'+cls+'" title="'+esc(item.fluid)+'"><span class="craft-fallback">'+esc(item.label)+'</span>'+badge+'</div>';
+  const nav=item.id?'onclick="goItem(\''+esc(item.id)+'\')"':'';
+  const img=item.id?_craftImg(item.id,size):'';
+  return '<div class="'+cls+'" '+nav+' title="'+esc(item.label)+'\n'+esc(item.id||'')+'">'+img+
+    '<span class="craft-fallback" style="'+(img?'display:none':'')+'">'+esc(item.label)+'</span>'+badge+'</div>';
 }
 
-function _resultItem(recipe) {
-  const r=recipe.result||recipe.output;
-  if(!r) return null;
-  if(typeof r==='string') return {id:r,label:displayName(r),count:1};
-  const id=r.id||r.item;
-  return {id,label:displayName(id||'?'),count:r.count||1};
+// One ingredient/result entry (any of the shapes recipes use) -> slot, or null.
+let _rv={names:{},tags:{}};
+function _nm(id) { return _rv.names[id]||_edNames[id]||displayName(id); }
+function _slot(x,defCount) {
+  if(x==null) return null;
+  if(typeof x==='string') {
+    if(x.startsWith('#')) return _slot({tag:x.slice(1)},defCount);
+    return {id:x,label:_nm(x),count:defCount||1};
+  }
+  if(Array.isArray(x)) return x.length?_slot(x[0],defCount):null;
+  const count=x.count??x.amount??defCount??1;
+  const chance=x.chance;
+  if(x.tag) {
+    const t=_rv.tags[x.tag.replace(/^#/,'')]||{members:[],count:0};
+    return {tag:x.tag.replace(/^#/,''),label:x.tag.split(':').pop(),count,chance,total:t.count,
+      members:t.members.map(id=>({id,label:_nm(id)}))};
+  }
+  if(x.fluid) return {fluid:x.fluid,label:x.fluid.split(':').pop().replace(/_/g,' '),count,chance};
+  if(x.ingredient) return _slot(x.ingredient,count);
+  const id=x.item||x.id;
+  if(id) return {id,label:_nm(id),count,chance};
+  return null;
+}
+function _slots(v) {
+  if(v==null) return [];
+  if(Array.isArray(v)) return v.map(e=>_slot(e)).filter(Boolean);
+  const one=_slot(v); return one?[one]:[];
+}
+
+const _IN_KEYS=['ingredient','ingredients','item_inputs','fluid_inputs','inputs','input','sources','mesh','base','addition','template'];
+const _OUT_KEYS=['result','results','output','outputs','item_outputs','fluid_outputs'];
+
+function _stationHtml(recipe) {
+  const alts=(recipe._view&&recipe._view.station)||null;
+  if(alts==null) return '';
+  if(!alts.length) return '<div class="craft-station">no station</div>';
+  const pick=alts.map(a=>Array.isArray(a)?a[0]:a).find(a=>typeof a==='string'&&a.includes(':')&&!a.startsWith('#')&&!a.includes('*'));
+  if(!pick) return '<div class="craft-station">'+esc(String(alts[0]).replace(/^#/,''))+'</div>';
+  return '<div class="craft-station" onclick="goItem(\''+esc(pick)+'\')" title="'+esc(pick)+'">'+
+    _craftImg(pick,16)+'<span>'+esc(_nm(pick))+(alts.length>1?' +'+(alts.length-1):'')+'</span></div>';
+}
+
+function _craftFrame(inner,recipe,label) {
+  const v=recipe._view||{};
+  const badge=v.edited?'<span class="craft-badge'+(v.edited==='delete'?' craft-badge-off':'')+'">'+({add:'custom',delete:'retired'}[v.edited]||'edited')+'</span>':'';
+  const rid=esc(recipe.id||'');
+  const retired=v.edited==='delete';
+  const edit=retired?'<button class="craft-btn" onclick="restoreRecipe(\''+rid+'\')">Restore</button>'
+    :(v.editable&&recipe.id?'<button class="craft-btn" onclick="editRecipe(this,\''+rid+'\')">✎ Edit</button>':'')+
+     (recipe.id?'<button class="craft-btn craft-danger" title="Remove this recipe from the game (restorable)" onclick="retireRecipe(\''+rid+'\')">Retire</button>':'');
+  return '<div class="craft-wrap'+(retired?' craft-retired':'')+'">'+inner+
+    '<div class="craft-foot"><span class="craft-type-label">'+esc(label)+'</span>'+badge+_stationHtml(recipe)+edit+
+    '<span class="craft-rid" title="'+esc(recipe.id||'')+'">'+esc(recipe.id||'')+'</span></div></div>';
 }
 
 function renderCraftGrid(recipe) {
   if(!recipe) return '';
+  _rv=recipe._view||{names:{},tags:{}};
   const type=(recipe.type||'').split(':').pop();
-  const result=_resultItem(recipe);
-  const resultSlot=_craftSlot(result,true);
+  const results=_slots(recipe.result??recipe.output??recipe.results??recipe.item_outputs);
+  const resultHtml=results.length?results.map((r,i)=>_craftSlot(r,i===0)).join(''):_craftSlot(null);
+  const arrow='<div class="craft-arrow"></div>';
+  const gridHtml=(slots,cols)=>'<div class="craft-grid" style="grid-template-columns:repeat('+cols+',var(--cs))">'+
+    slots.map(s=>_craftSlot(s)).join('')+'</div>';
 
-  // Shaped crafting: pattern + key
   if(type==='crafting_shaped') {
     const key=recipe.key||{};
-    const pattern=recipe.pattern||[];
-    // Normalise to 3x3
-    const rows3=pattern.slice(0,3).map(r=>(r+'   ').slice(0,3));
-    while(rows3.length<3) rows3.push('   ');
-    const slots3x3=rows3.flatMap(row=>[...row].map(ch=>
-      ch===' '?null:_ingLabel(key[ch])));
-    // Detect if actually 2x2 (all rows len≤2 and 3 cols all empty)
-    const cols=[0,1,2].map(c=>rows3.some(r=>r[c]&&r[c]!==' '));
-    const col3used=cols[2]; const row3used=rows3[2].trim()!=='';
-    const is2x2=!col3used&&!row3used;
-    if(is2x2) {
-      const slots2=[slots3x3[0],slots3x3[1],slots3x3[3],slots3x3[4]];
-      return '<div class="craft-wrap">'+
-        '<div class="craft-grid craft-grid-2x2">'+slots2.map(s=>_craftSlot(s)).join('')+'</div>'+
-        '<div class="craft-arrow">→</div>'+resultSlot+
-        '<div class="craft-type-label">crafting</div>'+
-        '</div>';
+    const pattern=(recipe.pattern||[]).map(r=>String(r));
+    const w=Math.max(1,...pattern.map(r=>r.length));
+    const rows=pattern.map(r=>(r+' '.repeat(w)).slice(0,w));
+    const cols=Math.max(w,rows.length>2?3:w), nrows=Math.max(rows.length,1);
+    const dim=(w<=2&&nrows<=2)?2:3;
+    while(rows.length<dim) rows.push(' '.repeat(w));
+    const slots=[];
+    for(let r=0;r<dim;r++) for(let c=0;c<dim;c++) {
+      const ch=(rows[r]||'')[c];
+      slots.push(ch&&ch!==' '?_slot(key[ch]):null);
     }
-    return '<div class="craft-wrap">'+
-      '<div class="craft-grid">'+slots3x3.map(s=>_craftSlot(s)).join('')+'</div>'+
-      '<div class="craft-arrow">→</div>'+resultSlot+
-      '<div class="craft-type-label">crafting</div>'+
-      '</div>';
+    return _craftFrame(gridHtml(slots,dim)+arrow+resultHtml,recipe,dim===2?'shaped · fits 2×2':'shaped');
   }
-
-  // Shapeless crafting
   if(type==='crafting_shapeless') {
-    const ings=(recipe.ingredients||[]).map(_ingLabel);
-    const slots=ings.slice(0,9);
-    while(slots.length<9) slots.push(null);
-    return '<div class="craft-wrap">'+
-      '<div class="craft-grid" style="opacity:.85">'+slots.map(s=>_craftSlot(s)).join('')+'</div>'+
-      '<div class="craft-arrow">→</div>'+resultSlot+
-      '<div class="craft-type-label">shapeless</div>'+
-      '</div>';
+    const slots=_slots(recipe.ingredients);
+    const dim=slots.length<=4?2:3;
+    while(slots.length<dim*dim) slots.push(null);
+    return _craftFrame(gridHtml(slots,dim)+arrow+resultHtml,recipe,'shapeless');
   }
 
-  // Furnace-family
-  if(['smelting','blasting','smoking','campfire_cooking'].includes(type)) {
-    const ing=_ingLabel(recipe.ingredient);
-    const label={smelting:'smelting',blasting:'blast furnace',smoking:'smoker',campfire_cooking:'campfire'}[type]||type;
-    return '<div class="craft-wrap">'+
-      _craftSlot(ing)+
-      '<div class="craft-arrow">→</div>'+resultSlot+
-      '<div class="craft-type-label">'+esc(label)+'</div>'+
-      '</div>';
+  // Everything else (furnace family, stonecutter, machines): inputs row, arrow, outputs, plus scalar facts.
+  const ins=[]; const facts=[];
+  for(const [k,v] of Object.entries(recipe)) {
+    if(k==='_view'||k==='id'||k==='type'||k==='category'||k==='group') continue;
+    if(_OUT_KEYS.includes(k)) continue;
+    if(_IN_KEYS.includes(k)) { ins.push(..._slots(v)); continue; }
+    if(typeof v==='number'||typeof v==='string'&&v.length<24) facts.push(k.replace(/_/g,' ')+' '+v);
   }
-
-  // Stonecutter
-  if(type==='stonecutting') {
-    const ing=_ingLabel(recipe.ingredient);
-    return '<div class="craft-wrap">'+
-      _craftSlot(ing)+
-      '<div class="craft-arrow">→</div>'+resultSlot+
-      '<div class="craft-type-label">stonecutter</div>'+
-      '</div>';
-  }
-
-  // Generic: gather all ingredient-like fields
-  const ings=[];
-  for(const val of Object.values(recipe)) {
-    if(Array.isArray(val)) val.forEach(v=>{const x=_ingLabel(v); if(x) ings.push(x);});
-    else if(val&&typeof val==='object'&&(val.item||val.tag)) ings.push(_ingLabel(val));
-  }
-  if(!ings.length) return '';
-  const slots=ings.slice(0,9); while(slots.length<9) slots.push(null);
-  return '<div class="craft-wrap">'+
-    '<div class="craft-grid" style="opacity:.85">'+slots.map(s=>_craftSlot(s)).join('')+'</div>'+
-    '<div class="craft-arrow">→</div>'+resultSlot+
-    '<div class="craft-type-label">'+esc(type.replace(/_/g,' '))+'</div>'+
-    '</div>';
+  if(!ins.length&&!results.length) return '';
+  const inHtml='<div class="craft-ins">'+ins.slice(0,12).map(s=>_craftSlot(s)).join('')+'</div>';
+  const factHtml=facts.length?'<div class="craft-facts">'+facts.slice(0,6).map(f=>'<span>'+esc(f)+'</span>').join('')+'</div>':'';
+  return _craftFrame(inHtml+arrow+'<div class="craft-ins">'+resultHtml+'</div>'+factHtml,recipe,type.replace(/_/g,' '));
 }
+
+// Tag slots cycle through their member items, like the in-game recipe viewer.
+setInterval(()=>{
+  document.querySelectorAll('.craft-tag[data-cycle]').forEach(el=>{
+    if(el.matches(':hover')) return;
+    let list; try { list=JSON.parse(el.dataset.cycle); } catch(e) { return; }
+    if(list.length<2) return;
+    const i=(list.findIndex(m=>m[0]===el.dataset.cur)+1)%list.length;
+    el.dataset.cur=list[i][0];
+    const img=el.querySelector('img'); const fb=el.querySelector('.craft-fallback');
+    const url=_texUrl(list[i][0]);
+    if(img&&url) { img.style.display=''; img.src=url; }
+    if(fb) { fb.textContent=list[i][1]; fb.style.display=img&&url?'none':''; }
+  });
+},1200);
 
 async function loadOrgTree(id,recipeIdx) {
   const bodyEl=document.getElementById('tree-body');
@@ -1652,6 +1808,65 @@ function renderBoard() {
 
 // ── Quest Check ────────────────────────────────────────────────────────────────
 
+
+// ── Export view ───────────────────────────────────────────────────────────────
+
+const _STATE_TXT={absent:'not there',current:'up to date',stale:'out of date'};
+async function loadExport() {
+  const box=document.getElementById('export-scroll');
+  let st;
+  try { st=await api('/api/export/status'); } catch(e) { box.innerHTML='<div class="loading">'+esc(e.message)+'</div>'; return; }
+  _paintExportDot(st);
+  const c=st.counts;
+  const opTxt={replace:'edited',add:'custom',delete:'retired'};
+  const changes=st.changes.length
+    ? '<table class="exp-table">'+st.changes.map(x=>'<tr><td><span class="craft-badge'+(x.op==='delete'?' craft-badge-off':'')+'">'+opTxt[x.op]+'</span></td>'+
+        '<td><a onclick="goItem(\''+esc(x.result||'')+'\')" style="cursor:pointer">'+esc(x.name||x.result||'?')+'</a></td><td class="exp-id">'+esc(x.id)+'</td></tr>').join('')+'</table>'
+    : '<div class="pane-hint">No changes yet. Open an item and press Edit or Retire on one of its recipes.</div>';
+  const state=(s)=>s==null?'':'<span class="exp-state exp-'+s+'">'+_STATE_TXT[s]+'</span>';
+  const pkg=!st.built?'not built yet':(st.package_current?'up to date with your changes':'out of date: you changed things since')
+    +(st.generated?' · built '+esc(st.generated.replace('T',' ').replace('+00:00',' UTC')):'');
+  box.innerHTML=
+    '<h2>Export</h2>'+
+    '<p class="exp-lead">Everything you change stays in Pack Forge (<code>'+esc(st.workspace)+'</code>). Nothing reaches the game or the pack repo until you push it below.</p>'+
+    '<div class="exp-card"><h3>Changes <small>'+st.edit_count+' · '+c.replace+' edited, '+c.add+' custom, '+c.delete+' retired</small></h3>'+changes+'</div>'+
+    '<div class="exp-card"><h3>1. Build the export</h3><p>'+pkg+'</p>'+
+      '<button class="exp-btn exp-primary" onclick="expAct(\'build\')">Build export</button></div>'+
+    '<div class="exp-card"><h3>2. Test in the game instance '+state(st.instance)+'</h3>'+
+      (st.instance_target?'<p>Copies the KubeJS script to <code>'+esc(st.instance_target)+'</code>. Start the instance (or <code>/reload</code>) to try it. Remove it again before running a capture, so the capture stays vanilla to the pack.</p>'+
+        '<button class="exp-btn" '+(st.built?'':'disabled ')+'onclick="expAct(\'deploy\',{})">Deploy to '+esc(st.instance_name||'instance')+'</button> '+
+        '<button class="exp-btn" '+(st.instance&&st.instance!=='absent'?'':'disabled ')+'onclick="expAct(\'deploy\',{undeploy:true})">Remove from instance</button>'
+       :'<p>No game instance is set for this pack (packforge.toml: instance or mc_dir).</p>')+'</div>'+
+    '<div class="exp-card"><h3>3. Update the pack repo '+state(st.repo)+'</h3>'+
+      '<p>Importer <code>'+esc(st.importer)+'</code> writes <code>'+esc(st.repo_target||'?')+'</code>. You then review and commit it in that repo yourself.</p>'+
+      '<button class="exp-btn" '+(st.built?'':'disabled ')+'onclick="expRepo()">Write to the pack repo…</button></div>'+
+    '<div id="exp-msg" class="exp-msg"></div>';
+}
+function _paintExportDot(st) {
+  const d=document.getElementById('export-dot');
+  if(d) d.style.display=(st.edit_count&&!(st.package_current&&st.instance!=='stale'))?'':'none';
+}
+function _expMsg(t,err) { const m=document.getElementById('exp-msg'); if(m){ m.textContent=t; m.className='exp-msg'+(err?' exp-err':''); } }
+async function expAct(action,body) {
+  try {
+    const r=await _post('/api/export/'+action,body||{});
+    await loadExport();
+    _expMsg(action==='build'?'Built: '+r.counts.replace+' edited, '+r.counts.add+' custom, '+r.counts.delete+' retired.'
+      :(r.removed===false?'Nothing was deployed.':(r.path?'Deployed to '+r.path:'Removed from the instance.')));
+  } catch(e) { _expMsg(e.message,true); }
+}
+async function expRepo() {
+  try {
+    const plan=await _post('/api/export/repo-import',{confirm:false});
+    if(!confirm('Write into the pack repo?\n\n'+plan.target+(plan.exists?'\n(replaces the existing file)':'')+
+        '\n\nThis changes files in that repo. Review and commit them there afterwards.')) return;
+    const done=await _post('/api/export/repo-import',{confirm:true});
+    await loadExport();
+    _expMsg('Wrote '+done.target+'. Review and commit it in the pack repo.');
+  } catch(e) { _expMsg(e.message,true); }
+}
+api('/api/export/status').then(_paintExportDot).catch(()=>{});
+
 let _checkLoaded=false;
 
 async function loadCheck() {
@@ -1694,7 +1909,6 @@ async function loadCheck() {
 }
 
 // ── Init ───────────────────────────────────────────────────────────────────────
-initCraftWorkspace();
 handleHash();
 runSearch(); // populate icon grid on load
 </script>
