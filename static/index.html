@@ -345,6 +345,61 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .q-link, .q-chip { cursor: pointer; color: #9db0ff; } .q-link:hover { text-decoration: underline; }
 .q-chip { display: inline-block; background: var(--surface-200); border: 1px solid var(--line); border-radius: 3px; padding: 1px 7px; margin: 0 4px 4px 0; font-size: 11px; }
 .q-warn { background: #3a1a1a; color: #ff9d9d; border-radius: 4px; padding: 6px 8px; font-size: 11px; margin: 6px 0; }
+.btn-sm { white-space: nowrap; line-height: 1.2; min-height: 26px; padding: 4px 12px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 600 11px var(--font-sans); cursor: pointer; }
+.btn-sm:hover:not(:disabled) { border-color: var(--accent, #5b8def); } .btn-sm.on { border-color: var(--accent, #5b8def); color: var(--accent, #5b8def); } .btn-sm:disabled { opacity: .5; cursor: default; }
+.q-lay-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 10px; }
+.q-lay-cur { font: 500 11px var(--font-sans); color: var(--ink-muted); margin-bottom: 10px; } .q-lay-cur b { color: var(--ink); }
+.q-lay-list { display: flex; flex-direction: column; gap: 8px; }
+.q-lay-card { display: flex; gap: 10px; text-align: left; padding: 8px; background: var(--surface-200); border: 1px solid var(--line-control); border-radius: 4px; color: var(--ink); cursor: pointer; font: inherit; }
+.q-lay-card:hover:not(:disabled) { border-color: var(--accent, #5b8def); } .q-lay-card.on { border-color: var(--pass, #4caf7d); } .q-lay-card:disabled { cursor: default; }
+.q-lay-thumb { flex: none; width: 96px; height: 72px; background: #11141b; border-radius: 3px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.q-lay-thumb svg { width: 100%; height: 100%; } .q-lay-wait { font: 500 10px var(--font-sans); color: var(--ink-subtle); text-align: center; padding: 4px; }
+.q-lay-info { min-width: 0; } .q-lay-name { font: 700 12px var(--font-sans); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.q-lay-blurb { font: 400 11px var(--font-sans); color: var(--ink-muted); margin: 2px 0 4px; }
+.q-lay-stat { display: flex; flex-wrap: wrap; gap: 3px 8px; font: 500 10px var(--font-mono); } .q-lay-stat .ok { color: var(--pass, #4caf7d); } .q-lay-stat .warn { color: #ffb347; } .q-lay-stat .bad { color: #ff6b6b; }
+.q-tag { font: 600 9px var(--font-sans); letter-spacing: .04em; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; background: var(--surface-300, #2a2f3a); color: var(--ink-muted); }
+.q-tag-best { background: #1d3b2c; color: #6fd39b; } .q-tag-on { background: #1d2f4a; color: #7fb0ff; }
+.q-lay-note { font: 400 11px var(--font-sans); color: var(--ink-subtle); margin-top: 12px; line-height: 1.4; }
+.qm-bar, .ql-bar { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; } .qm-bar h2, .ql-bar h2 { margin: 0; font: 700 15px var(--font-sans); }
+.qm-wrap { position: relative; overflow: hidden; touch-action: none; flex: 1; min-height: 0; } .qm-node { cursor: pointer; } #qm-svg { cursor: grab; } .qm-zoom { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 6px; } .qm-node:hover rect { fill: #1d2330; }
+.qm-t { fill: var(--ink, #e6e9f0); font: 700 13px var(--font-sans); } .qm-s { fill: #8a93aa; font: 500 10px var(--font-sans); }
+.qm-legend { margin-left: auto; display: flex; gap: 12px; font: 500 11px var(--font-sans); color: var(--ink-muted); } .qm-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; } .qm-legend i.dash { background: none; border-top: 2px dashed #ffb347; height: 0; width: 14px; }
+.ql-search { flex: 1; min-width: 200px; max-width: 360px; height: 26px; padding: 0 8px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 500 12px var(--font-sans); }
+.ql-wrap { overflow: auto; flex: 1; min-height: 0; } table.ql { width: 100%; border-collapse: collapse; font: 500 12px var(--font-sans); }
+table.ql th { position: sticky; top: 0; background: var(--surface-100, #151922); text-align: left; padding: 8px 12px; font: 700 10px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-subtle); }
+table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql tbody tr { cursor: pointer; } table.ql tbody tr:hover { background: var(--surface-200); }
+.ql-grp { color: var(--ink-subtle); } .ql-ty { font: 500 11px var(--font-mono); color: var(--ink-muted); } .q-badge-bad { color: #ff6b6b; font-weight: 700; }
+.q-dep-in, .q-dep-out, .q-dep-up, .q-dep-down { stroke-dasharray: 9 7; animation: qflow .9s linear infinite; }
+.q-dep-in { stroke: #ffb347; stroke-width: 3.5; } .q-dep-out { stroke: #6fd39b; stroke-width: 3.5; }
+.q-dep-up { stroke: #ffb347; stroke-width: 2; opacity: .5; } .q-dep-down { stroke: #6fd39b; stroke-width: 2; opacity: .5; }
+@keyframes qflow { to { stroke-dashoffset: -16; } }
+.q-tracing .q-dep:not(.q-dep-in):not(.q-dep-out):not(.q-dep-up):not(.q-dep-down) { opacity: .15; }
+.q-node.q-far { opacity: .3; } .q-node.q-parent .q-shape { stroke: #ffb347; stroke-width: 3; } .q-node.q-child .q-shape { stroke: #6fd39b; stroke-width: 3; }
+.q-key-in { color: #ffb347; } .q-key-out { color: #6fd39b; }
+@media (prefers-reduced-motion: reduce) { .q-dep-in, .q-dep-out, .q-dep-up, .q-dep-down { animation: none; } }
+.board-help { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-100); font: 400 12px/1.5 var(--font-sans); color: var(--ink-muted); }
+.board-help summary { cursor: pointer; padding: 8px 12px; font-weight: 600; color: var(--ink); } .board-help-body { padding: 0 14px 6px; max-width: 920px; } .board-help-body p { margin: 0 0 8px; }
+.board-toolbar b { color: var(--ink); margin-right: 6px; }
+.map-controls { display:flex; gap:10px; align-items:center; padding:8px 16px; border-bottom:1px solid var(--line); }
+.map-controls input { margin-left:auto; width:260px; }
+.map-chip { font:500 12px var(--font-sans); padding:4px 10px; border:1px solid var(--line); border-radius:12px; cursor:pointer; margin-right:6px; color:var(--ink-subtle); background:var(--surface-100); }
+.map-chip.on { background:var(--primary-soft); border-color:var(--primary); color:var(--ink); }
+.map-row td { cursor:pointer; } .map-row:hover td { background:var(--surface-200); }
+.map-edit td { height:auto; padding:10px 12px; background:var(--surface-200); cursor:default; }
+.map-edit textarea, .map-edit input { width:100%; box-sizing:border-box; margin:3px 0 8px; font:400 12px var(--font-mono); }
+.map-num { text-align:right; font-family:var(--font-mono); } .map-st-mapped { color:var(--primary); }
+.board-columns { gap: 14px; }
+.board-col { width: 226px; }
+.board-col-head { padding: 9px 11px 8px; } .board-col-title { font: 700 13px/17px var(--font-sans); } .board-col-n { opacity: .75; margin-right: 2px; }
+.board-col-count { float: right; font: 600 11px var(--font-mono); opacity: .75; } .board-col-sub { font: 500 11px/15px var(--font-sans); opacity: .8; margin-top: 1px; }
+.board-col-meta { font: 400 11px/15px var(--font-sans); color: var(--ink-subtle); padding: 0 2px 2px; }
+.board-lane { font: 700 10px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--lane); border-left: 3px solid var(--lane); padding-left: 6px; margin: 8px 0 3px; }
+.board-lane:first-child { margin-top: 2px; }
+.board-activity { border-style: dashed; background: transparent; } .board-kind { font: 600 9px var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-subtle); margin-left: 4px; }
+.board-empty { font: 400 11px var(--font-sans); color: var(--ink-subtle); padding: 8px 4px; }
+.q-select { height: 24px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 500 11px var(--font-sans); }
+.q-off { font: 500 11px var(--font-mono); color: var(--pass); margin-right: 6px; } .q-off-warn { color: #ffb347; }
+.q-offscreen .q-shape { stroke: #ffb347; }
 .tree-root { display: block; }
 
 /* The card */
@@ -413,12 +468,12 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .board-scroll { flex: 1; overflow: auto; padding: 16px 20px; }
 .board-provisional { padding: 8px 12px; border-radius: 4px; background: var(--warn-soft);
   color: var(--warn); font-size: 12px; margin-bottom: 12px; }
-.board-columns { display: flex; gap: 12px; min-height: 100%; align-items: flex-start; }
+.board-columns { display: flex; gap: 12px; min-height: 100%; align-items: stretch; }
 .board-col { width: 200px; flex: none; display: flex; flex-direction: column; gap: 6px; }
 .board-col-head { padding: 8px 10px; border-radius: 4px; font: 600 13px/18px var(--font-sans); }
-.board-col-items { display: flex; flex-direction: column; gap: 4px; min-height: 60px; padding: 4px;
+.board-col-items { flex: 1; display: flex; flex-direction: column; gap: 4px; min-height: 60px; padding: 4px;
   border: 1px dashed var(--line); border-radius: 4px; }
-.board-col-items.drag-over { background: var(--primary-soft); border-color: var(--primary); }
+.board-col.drag-over .board-col-items, .board-col-items.drag-over { background: var(--primary-soft); border-color: var(--primary); }
 .board-card { padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px;
   background: var(--surface-100); cursor: grab; }
 .board-card:hover { border-color: var(--line-control); background: var(--surface-200); }
@@ -534,8 +589,12 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
     <nav class="topbar-nav">
       <a id="nav-browse" class="active" onclick="goSearch()">Items</a>
       <a id="nav-tags" onclick="goView('tags')">Tags</a>
-      <a id="nav-tiers" onclick="goView('tiers')">Tier Board</a>
+      <a id="nav-tiers" onclick="goView('tiers')" title="The phases of the game and the items that mark each one">Phase Board</a>
       <a id="nav-quests" onclick="goView('quests')">Quests</a>
+      <a id="nav-qmap" onclick="goView('qmap')">Quest Map</a>
+      <a id="nav-qlist" onclick="goView('qlist')">Quest List</a>
+      <a id="nav-mach" onclick="goView('mach')" title="The machine or station each kind of recipe is made in">Machines</a>
+      <a id="nav-map" onclick="goView('map')" title="Items nobody has said how to make yet, most useful to fix first">Mapping</a>
       <a id="nav-check" onclick="goView('check')">Tier Check</a>
       <a id="nav-export" onclick="goView('export')">Export<span class="nav-dot" id="export-dot" style="display:none"></span></a>
     </nav>
@@ -667,10 +726,28 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
       </div>
     </div>
 
+    <div class="full-view" id="view-mach">
+      <div class="board-toolbar"><b>Machines</b><span id="mach-summary">Each kind of recipe and the machine it is made in. Say which machine, and items made there get a depth that includes it.</span></div>
+      <div class="map-controls"><span id="mach-chips"></span><input id="mach-q" type="search" placeholder="Search recipe type" oninput="machSearchSoon()"></div>
+      <div class="board-scroll"><div id="mach-list"><div class="loading">Loading…</div></div></div>
+    </div>
+
+    <div class="full-view" id="view-map">
+      <div class="board-toolbar">
+        <b>Mapping</b><span id="map-summary">Items with no known way to be made. Say how, and everything built from them gets a depth.</span>
+      </div>
+      <div class="map-controls">
+        <span id="map-chips"></span>
+        <input id="map-q" type="search" placeholder="Search name or id" oninput="mapSearchSoon()">
+      </div>
+      <div class="board-scroll"><div id="map-list"><div class="loading">Loading…</div></div></div>
+    </div>
+
     <div class="full-view" id="view-tiers">
       <div class="board-toolbar">
-        Milestone items from milestones.json. Drag a card to move it — saves immediately.
+        <b>Phase Board</b><span>What the player works toward in each phase of the pack. Drag a card to another phase to move it. Hover anything for what it means.</span>
         <span style="margin-left:auto;font-size:12px" id="board-status"></span>
+        <button class="btn-sm" id="board-reset" onclick="resetBoard()" style="display:none" title="Throw away your moves and read the pack repo's file again">Reset board</button>
       </div>
       <div class="board-scroll">
         <div id="board-provisional-note"></div>
@@ -683,6 +760,17 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
         <div class="q-side" id="q-side"><div class="loading">Loading…</div></div>
         <div class="q-main">
           <div class="q-bar"><span class="q-bar-title" id="q-title"></span><span class="q-bar-n" id="q-count"></span><span class="q-sp"></span>
+            <span class="q-off" id="q-off" style="display:none"></span>
+            <select class="q-select" id="q-res" title="Screen the player sees (what the game shows when it opens this chapter)" onchange="qSetRes(this.value)">
+              <option value="free">Free view</option>
+              <option value="1280x720">1280 × 720</option><option value="1366x768">1366 × 768</option>
+              <option value="1600x900">1600 × 900</option><option value="1920x1080">1920 × 1080</option>
+              <option value="2560x1440">2560 × 1440</option><option value="3440x1440">3440 × 1440 (ultrawide)</option>
+              <option value="3840x2160">3840 × 2160 (4K)</option></select>
+            <select class="q-select" id="q-gui" title="Minecraft GUI scale. Measured in game at 1920 × 1080, GUI scale 2" onchange="qSetGui(this.value)">
+              <option value="auto">GUI auto</option><option value="1">GUI 1</option><option value="2">GUI 2</option>
+              <option value="3">GUI 3</option><option value="4">GUI 4</option></select>
+            <button class="btn-sm" id="q-layout-btn" onclick="qLayoutToggle()" title="Pre-built layout templates for this chapter">Layout</button>
             <label class="q-tog"><input type="checkbox" onchange="qLabels(this.checked)"> Names</label>
             <button class="craft-btn" onclick="qZoom(1/1.25)">−</button><button class="craft-btn" onclick="qZoom(1.25)">+</button>
             <button class="craft-btn" onclick="qFit()">Fit</button></div>
@@ -696,6 +784,13 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
       <div class="export-scroll" id="export-scroll"><div class="loading">Loading…</div></div>
     </div>
 
+    <div class="full-view" id="view-qmap"><div class="qm-bar"><h2>Quest Map</h2><span class="q-sub" id="qm-sub"></span><span class="qm-legend" id="qm-legend"></span></div><div class="qm-wrap" id="qm-wrap"></div></div>
+    <div class="full-view" id="view-qlist">
+      <div class="ql-bar"><h2>Quest List</h2><span class="q-sub" id="ql-sub"></span>
+        <input class="ql-search" id="ql-q" placeholder="Search quests, items, chapters…" oninput="qlRender()">
+        <select class="q-select" id="ql-ch" onchange="qlRender()"><option value="">All chapters</option></select>
+        <select class="q-select" id="ql-type" onchange="qlRender()"><option value="">Any task</option></select></div>
+      <div class="ql-wrap" id="ql-wrap"></div></div>
     <div class="full-view" id="view-check">
       <div class="check-toolbar">
         <span id="check-violations"></span>
@@ -873,9 +968,13 @@ function goView(name) {
   setNavActive('nav-'+name);
   window.location.hash=name;
   if(name==='tiers'&&!_boardLoaded) loadBoard();
+  if(name==='map') loadMap();
+  if(name==='mach') loadMach();
   if(name==='check'&&!_checkLoaded) loadCheck();
   if(name==='export') loadExport();
   if(name==='quests') { loadQuests(); if(_qChapter) setTimeout(qFit,0); }
+  if(name==='qmap') loadQMap();
+  if(name==='qlist') loadQList();
   if(name==='tags'&&!_tagsLoaded) loadTags();
 }
 
@@ -884,7 +983,11 @@ function handleHash() {
   const h=window.location.hash.slice(1);
   if(h==='export'){ goView('export'); return; }
   if(h==='quests'){ goView('quests'); return; }
+  if(h==='qmap'){ goView('qmap'); return; }
+  if(h==='qlist'){ goView('qlist'); return; }
   if(h==='tiers'){ goView('tiers'); return; }
+  if(h==='map'){ goView('map'); return; }
+  if(h==='mach'){ goView('mach'); return; }
   if(h==='check'){ goView('check'); return; }
   if(h==='tags'){ goView('tags'); return; }
   if(h.startsWith('item/')){
@@ -1807,32 +1910,161 @@ async function loadBoard() {
   _boardLoaded=true;
   const data=await api('/api/tiers');
   _boardData=data;
-  if(data.provisional){
-    document.getElementById('board-provisional-note').innerHTML=
-      '<div class="board-provisional">⚠ Layer numbers are provisional BFS — no tool-level filtering. CP-642 not merged. Tier assignments from milestones.json are correct.</div>';
-  }
+  if(data.provisional) document.getElementById('board-provisional-note').innerHTML='<div class="board-provisional">⚠ '+esc(data.note)+'</div>';
   renderBoard();
 }
 
+const _LANE_COL={mechanical:'#4caf7d',magic:'#d98cff',lab:'#4dd0e1',combat:'#ff6b6b',shared:'#8a93aa'};
+async function resetBoard() {
+  if(!confirm('Throw away your phase moves and go back to the pack repo\'s milestones?')) return;
+  await post('/api/tiers/reset',{});
+  _boardData=await api('/api/tiers'); renderBoard(); document.getElementById('board-status').textContent='Board reset';
+}
+const GENERIC_PHASES=['Getting started','First base','First automation','Multiplying output','Power and advanced tools','Endgame'];
+const TIP={
+  phase:'A phase is a stage of the game, from the start to the endgame. The items in it are what the player should be able to make or do by then.',
+  quests:'Quest chapters checked against this phase: Check flags a quest that asks for an item from a later phase.',
+  gate:'A gate is something progression needs. It sets the phase of everything that depends on it.',
+  activity:'An activity gives the player something to do in this phase. It is never required to move on.',
+  lane:{shared:'Counts in every lane.',combat:'Feeds every sub-pack and never gates progress.'},
+  laneAny:'Each lane feeds one sub-pack of the pack; the cards under it are what that route needs in this phase.',
+  depth:(d,why)=>d==null?'No path from raw materials found in the data.'+(why?'\n'+why:'')+'\nIt may come from a source not modelled yet (a mob, world generation, a machine not mapped).'
+    :d===0?'Depth 0: a raw material, found in the overworld in any biome and gathered by hand or with simple tools. Chest loot does not count.'
+    :'Depth '+d+': '+d+' processing step'+(d===1?'':'s')+' from raw materials (craft, smelt, sieve, hammer, machine). A shallow item in a late phase, or a deep one in an early phase, is worth a second look.'
+};
+// ── Machines: which station each recipe type is made in ───────────────────────
+let _machStatus='none',_machTimer=null,_machOpen=null,_machData=null;
+const MACH_CHIPS=[['none','Needs a machine','Recipe types with no machine known. Items made this way have no machine requirement yet.'],['guess','Guessed','Matched to a machine by name. Check these.'],
+  ['mapped','Mapped','A machine written down, by the shared list or by you.'],['free','No machine','Hand crafting and the like. Adds no requirement.'],['all','All','Every recipe type in the pack.']];
+function machSearchSoon(){ clearTimeout(_machTimer); _machTimer=setTimeout(loadMach,250); }
+function machFilter(st){ _machStatus=st; _machOpen=null; loadMach(); }
+async function loadMach(){
+  _machData=await api('/api/machines?status='+_machStatus+'&q='+encodeURIComponent(document.getElementById('mach-q').value.trim()));
+  const c=_machData.counts;
+  document.getElementById('mach-chips').innerHTML=MACH_CHIPS.map(([id,l,t])=>'<span class="map-chip'+(id===_machStatus?' on':'')+'" title="'+esc(t)+'" onclick="machFilter(\''+id+'\')">'+l+' '+c[id]+'</span>').join('');
+  document.getElementById('mach-summary').textContent=_machData.total+' recipe types shown, most recipes first.';
+  renderMach();
+}
+function renderMach(){
+  const rows=_machData.rows, el=document.getElementById('mach-list');
+  if(!rows.length){ el.innerHTML='<div class="board-empty" style="padding:24px">Nothing here.</div>'; return; }
+  const stTxt={none:'no machine known',guess:'guessed',mapped:'mapped',free:'no machine'};
+  el.innerHTML='<table class="check-table"><thead><tr><th>Recipe type</th><th>Mod</th><th class="map-num">Recipes</th><th>Makes (examples)</th><th>Machine</th><th>Status</th></tr></thead><tbody>'+
+    rows.map((r,i)=>'<tr class="map-row" onclick="machEdit('+i+')"><td title="'+esc(r.type)+'"><b>'+esc(r.short)+'</b></td><td>'+esc(r.mod)+'</td><td class="map-num">'+r.count+'</td>'+
+      '<td>'+esc(r.outs.join(', '))+'</td><td>'+esc(r.stations.slice(0,3).join(' | '))+(r.stations.length>3?' …':'')+
+      (r.depth!=null?' <span style="color:var(--ink-subtle)">(depth '+r.depth+')</span>':(r.reachable===false?' <span style="color:var(--danger,#e55)" title="The machine itself has no known way to be made">(not obtainable)</span>':''))+'</td>'+
+      '<td class="'+(r.status==='mapped'?'map-st-mapped':'')+'">'+(r.source==='jei'?'from JEI':r.source==='pack'?'mine':stTxt[r.status])+'</td></tr>'+(_machOpen===i?machEditor(r,i):'')).join('')+'</tbody></table>';
+}
+function machEditor(r,i){
+  return '<tr class="map-edit"><td colspan="6"><div style="font:400 12px var(--font-sans);color:var(--ink-subtle)">'+esc(r.type)+'</div>'+
+    '<label>Machine: one alternative per line. Join several that are all needed with + (an altar + pedestals). Item ids, * globs and #tags work.</label>'+
+    '<textarea id="mach-alts" rows="3" placeholder="mod:machine_item">'+esc(r.stations.join('\n'))+'</textarea>'+
+    '<button class="btn-sm" onclick="machSave('+i+')">Save</button> <button class="btn-sm" onclick="machSave('+i+',\'free\')" title="Made by hand or somewhere that needs no machine">No machine</button> '+
+    (r.source==='pack'?'<button class="btn-sm" onclick="machSave('+i+',\'clear\')" title="Go back to the shared list or the guess">Clear mine</button> ':'')+'<span id="mach-msg" style="font-size:12px"></span></td></tr>';
+}
+function machEdit(i){ _machOpen=(_machOpen===i?null:i); renderMach(); }
+async function machSave(i,mode){
+  const r=_machData.rows[i], msg=document.getElementById('mach-msg');
+  const stations=mode==='clear'?null:mode==='free'?[]:document.getElementById('mach-alts').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  if(Array.isArray(stations)&&!stations.length&&!mode){ msg.textContent='Name a machine, or choose No machine.'; return; }
+  msg.textContent='Saving…';
+  const res=await post('/api/machines/set',{type:r.type,stations});
+  if(!res.ok){ msg.textContent=res.error; return; }
+  _boardLoaded=false; _machOpen=null; loadMach();
+}
+
+// ── Mapping: items with no known way to be made ───────────────────────────────
+let _mapStatus='roots',_mapTimer=null,_mapOpen=null,_mapData=null;
+const MAP_CHIPS=[['roots','Start here','Dead ends: fix one and everything waiting on it gets a depth.'],['no_recipe','No recipe','Nothing in the data makes this item.'],
+  ['blocked','Blocked','Has a recipe, but something it needs cannot be made yet.'],['mapped','Mapped by hand','Items you have said how to make.'],['all','All','Every item without a depth, plus the ones mapped by hand.']];
+function mapSearchSoon(){ clearTimeout(_mapTimer); _mapTimer=setTimeout(loadMap,250); }
+function mapFilter(st){ _mapStatus=st; _mapOpen=null; loadMap(); }
+async function loadMap(){
+  const q=document.getElementById('map-q').value.trim();
+  _mapData=await api('/api/mapping?status='+_mapStatus+'&q='+encodeURIComponent(q)+'&limit=200');
+  const c=_mapData.counts;
+  document.getElementById('map-chips').innerHTML=MAP_CHIPS.map(([id,label,tip])=>
+    '<span class="map-chip'+(id===_mapStatus?' on':'')+'" title="'+esc(tip)+'" onclick="mapFilter(\''+id+'\')">'+label+(c[id]!=null?' '+c[id]:'')+'</span>').join('');
+  document.getElementById('map-summary').textContent=_mapData.total+' shown. Sorted by how many items wait on each one, then how many recipes use it.';
+  renderMap();
+}
+function renderMap(){
+  const rows=_mapData.rows; const el=document.getElementById('map-list');
+  if(!rows.length){ el.innerHTML='<div class="board-empty" style="padding:24px">Nothing here.</div>'; return; }
+  const stTxt={no_recipe:'no recipe',blocked:'blocked',mapped:'mapped by hand'};
+  el.innerHTML='<table class="check-table"><thead><tr><th>Item</th><th>Mod</th><th>Status</th><th class="map-num" title="Items with no depth that wait on this one">Holds up</th>'+
+    '<th class="map-num" title="Recipes that use this item">Used in</th><th class="map-num" title="Recipes that make it">Made by</th><th>Waiting on</th></tr></thead><tbody>'+
+    rows.map((r,i)=>'<tr class="map-row" onclick="mapEdit('+i+')"><td title="'+esc(r.id)+'"><b>'+esc(r.name)+'</b></td><td>'+esc(r.mod)+'</td>'+
+      '<td class="map-st-'+r.status+'">'+stTxt[r.status]+'</td><td class="map-num">'+(r.holds_up||'')+'</td><td class="map-num">'+r.used_in+'</td><td class="map-num">'+r.makes+'</td>'+
+      '<td>'+esc(r.status==='mapped'?r.how:(r.root||''))+'</td></tr>'+
+      (_mapOpen===i?mapEditor(r,i):'')).join('')+'</tbody></table>';
+}
+function mapEditor(r,i){
+  return '<tr class="map-edit"><td colspan="7"><div style="font:400 12px var(--font-sans);color:var(--ink-subtle)">'+esc(r.id)+'</div>'+
+    '<label>How is it made? (a note for people)</label><textarea id="map-how" rows="2" placeholder="e.g. Throw a singularity on the ground and blow it up with tiny TNT">'+esc(r.how)+'</textarea>'+
+    '<label>What does it need? Item ids, comma separated. Leave empty if it is simply found or done in the world.</label><input id="map-needs" value="'+esc(r.needs.join(', '))+'" placeholder="ae2:singularity, ae2:tiny_tnt">'+
+    '<button class="btn-sm" onclick="mapSave('+i+')">Save</button> '+(r.status==='mapped'?'<button class="btn-sm" onclick="mapRemove('+i+')">Remove</button> ':'')+
+    '<button class="btn-sm" onclick="goItem(\''+r.id+'\');goSearch()">Open item</button> <span id="map-msg" style="font-size:12px"></span></td></tr>';
+}
+function mapEdit(i){ _mapOpen=(_mapOpen===i?null:i); renderMap(); }
+async function mapSave(i,remove){
+  const r=_mapData.rows[i], msg=document.getElementById('map-msg');
+  const needs=remove?[]:document.getElementById('map-needs').value.split(/[\s,]+/).filter(Boolean);
+  const how=remove?'':document.getElementById('map-how').value;
+  if(!remove&&!how.trim()&&!needs.length){ msg.textContent='Say how it is made, or what it needs.'; return; }
+  msg.textContent='Saving…';
+  const res=await post('/api/mapping/source',{item:r.id,how,needs});
+  if(!res.ok){ msg.textContent=res.error; return; }
+  _boardLoaded=false; _mapOpen=null; loadMap();
+}
+function mapRemove(i){ mapSave(i,true); }
+
+let _moveQueue=Promise.resolve();
+// Move a card at once in the page, then save it; saves run one after another so quick moves keep their order.
+function moveCard(item,toTier){
+  const status=document.getElementById('board-status');
+  let moved=[];
+  _boardData.columns.forEach(c=>{ const keep=[]; c.items.forEach(i=>(i.id===item?moved:keep).push(i)); c.items=keep; });
+  const target=_boardData.columns.find(c=>c.id===toTier);
+  if(!moved.length||!target) return;
+  moved.forEach(i=>{ i.tier=toTier; target.items.push(i); });
+  _boardData.edited=true; renderBoard();
+  const name=moved[0].name; let pending=(moveCard.pending=(moveCard.pending||0)+1);
+  status.textContent='Saving…';
+  _moveQueue=_moveQueue.then(async()=>{
+    const result=await post('/api/tiers/move',{item,tier:toTier}).catch(e=>({ok:false,error:String(e)}));
+    moveCard.pending--;
+    if(!result.ok){ status.textContent='Could not save '+name+': '+result.error; _boardData=await api('/api/tiers'); renderBoard(); }
+    else if(!moveCard.pending) status.textContent='Saved ('+name+' to phase '+(+toTier.replace(/\D/g,'')+1)+', in Pack Forge only)';
+  });
+}
 function renderBoard() {
   if(!_boardData) return;
   const colsEl=document.getElementById('board-columns');
   colsEl.innerHTML='';
+  document.getElementById('board-reset').style.display=_boardData.edited?'':'none';
+  const laneOrder=['shared',...(_boardData.lanes||[]).map(l=>l.id)];
   _boardData.columns.forEach(col=>{
     const n=(col.id||'').replace(/\D/g,'');
-    const colEl=document.createElement('div'); colEl.className='board-col';
+    const colEl=document.createElement('div'); colEl.className='board-col'; colEl.dataset.tier=col.id;
+    const distinct=new Set(col.items.map(i=>i.id)).size;
+    const byLane={}; col.items.forEach(i=>(byLane[i.lane]=byLane[i.lane]||[]).push(i));
+    const lanes=[...laneOrder.filter(l=>byLane[l]),...Object.keys(byLane).filter(l=>!laneOrder.includes(l))];
+    const card=item=>
+      '<div class="board-card'+(item.kind==='activity'?' board-activity':'')+'" draggable="true" data-id="'+esc(item.id)+'" data-tier="'+esc(col.id)+'" title="'+esc(item.id)+
+      (item.note?'\n'+esc(item.note):'')+'" onclick="goItem(\''+item.id+'\');goSearch()">'+
+        '<div class="board-card-name">'+esc(item.name)+(item.kind==='activity'?' <span class="board-kind" title="'+esc(TIP.activity)+'">activity</span>':'')+'</div>'+
+        '<div class="board-card-meta">'+esc(item.mod)+' · <span title="'+esc(TIP.depth(item.layer,item.stuck))+'">'+(item.layer!=null?'depth '+item.layer:'–')+'</span></div>'+
+      '</div>';
     colEl.innerHTML=
-      '<div class="board-col-head" style="background:var(--tier-'+col.id+');color:var(--on-tier-'+n+')">'+
-        'T'+n+' '+esc(col.name)+' <span style="opacity:.7;font-size:10px">('+col.items.length+')</span>'+
+      '<div class="board-col-head" title="'+esc(TIP.phase+(col.detail?'\n\n'+col.detail:''))+'" style="background:var(--tier-'+n+');color:var(--on-tier-'+n+')">'+
+        '<div class="board-col-title"><span class="board-col-n">'+(+n+1)+'</span> '+esc(GENERIC_PHASES[+n]||('Phase '+(+n+1)))+' <span class="board-col-count" title="Items in this phase">'+distinct+'</span></div>'+
+        (col.title?'<div class="board-col-sub">'+esc(col.title)+'</div>':'')+
       '</div>'+
+      '<div class="board-col-meta" title="'+esc(TIP.quests)+'">'+(col.chapters.length?'Quests: '+col.chapters.map(esc).join(', '):'No quest chapters')+
+        (col.layer_range?'<br>Depth '+col.layer_range[0]+(col.layer_range[1]!==col.layer_range[0]?'–'+col.layer_range[1]:'')+' of the items that gate it':'')+'</div>'+
       '<div class="board-col-items" data-tier="'+esc(col.id)+'">'+
-        col.items.map(item=>
-          '<div class="board-card" draggable="true" data-id="'+esc(item.id)+'" data-tier="'+esc(col.id)+'" title="'+esc(item.id)+
-          '" onclick="goItem(\''+item.id+'\');goSearch()">'+
-            '<div class="board-card-name">'+esc(item.name)+'</div>'+
-            '<div class="board-card-meta">'+esc(item.mod)+(item.layer!=null?' · L'+item.layer:'')+'</div>'+
-          '</div>'
-        ).join('')+
+        (lanes.length?lanes.map(l=>'<div class="board-lane" title="'+esc(TIP.lane[l]||TIP.laneAny)+'" style="--lane:'+(_LANE_COL[l]||'#8a93aa')+'">'+esc((byLane[l][0]||{}).lane_name||l)+'</div>'+byLane[l].map(card).join('')).join(''):'<div class="board-empty">nothing here</div>')+
       '</div>';
     colsEl.appendChild(colEl);
   });
@@ -1840,25 +2072,14 @@ function renderBoard() {
     card.addEventListener('dragstart',e=>{_dragItem=card.dataset.id;_dragFromTier=card.dataset.tier;e.dataTransfer.effectAllowed='move';card.style.opacity='.4';});
     card.addEventListener('dragend',()=>{card.style.opacity='';_dragItem=null;});
   });
-  colsEl.querySelectorAll('.board-col-items').forEach(zone=>{
-    zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('drag-over');});
-    zone.addEventListener('dragleave',()=>zone.classList.remove('drag-over'));
+  colsEl.querySelectorAll('.board-col').forEach(zone=>{
+    zone.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';zone.classList.add('drag-over');});
+    zone.addEventListener('dragleave',e=>{ if(!zone.contains(e.relatedTarget)) zone.classList.remove('drag-over'); });
     zone.addEventListener('drop',async e=>{
       e.preventDefault();zone.classList.remove('drag-over');
       const toTier=zone.dataset.tier;
       if(!_dragItem||!toTier||toTier===_dragFromTier) return;
-      const status=document.getElementById('board-status');
-      status.textContent='Saving…';
-      const result=await post('/api/tiers/move',{item:_dragItem,tier:toTier});
-      if(result.ok){
-        status.textContent='Moved '+_dragItem+' → '+toTier;
-        const col=_boardData.columns.find(c=>c.id===_dragFromTier);
-        const item=col?.items.find(i=>i.id===_dragItem);
-        if(col&&item) col.items.splice(col.items.indexOf(item),1);
-        const target=_boardData.columns.find(c=>c.id===toTier);
-        if(target&&item){item.tier=toTier;target.items.push(item);}
-        renderBoard();
-      } else { status.textContent='Error: '+result.error; }
+      moveCard(_dragItem,toTier);
     });
   });
 }
@@ -1927,7 +2148,63 @@ api('/api/export/status').then(_paintExportDot).catch(()=>{});
 // ── Quests view (FTB Quests book, laid out like the in-game screen) ───────────
 
 let _qTree=null, _qChapter=null, _qSel=null, _qView={x:0,y:0,k:1}, _qLoaded=false, _qLabels=false;
-const QU=56;   // pixels per quest unit at zoom 1
+const QU=56;   // pixels per quest unit at zoom 1 (SVG space)
+// Game screen model, measured in game (cp-verdant quest_layout_lib): at 1920x1080, GUI scale 2 one quest unit is
+// 56 screen px (28 GUI px); the pinned chapter list covers 4.3 units on the left; the game centres the chapter on
+// the autofocus quest, else on the middle of everything. A screen shows ((W/s)-162)/28 x ((H/s)-8)/28 units.
+const GUI_PX_PER_UNIT=28, GUI_INSET={l:120,r:21,t:4,b:4};
+let _qRes=localStorage.getItem('pf-q-res')||'1920x1080', _qGuiSel=localStorage.getItem('pf-q-gui')||'2';
+function _qScreen() {
+  if(_qRes==='free') return null;
+  const [W,H]=_qRes.split('x').map(Number);
+  const s=_qGuiSel==='auto'?Math.max(1,Math.floor(Math.min(W/320,H/240))):parseInt(_qGuiSel);
+  const u=GUI_PX_PER_UNIT;
+  return {W,H,s,wu:W/s/u,hu:H/s/u,
+    inset:{l:GUI_INSET.l/u,r:GUI_INSET.r/u,t:GUI_INSET.t/u,b:GUI_INSET.b/u}};
+}
+function _qFocus() {
+  const c=_qChapter; if(!c||!c.quests.length) return {x:0,y:0};
+  const f=c.quests.find(q=>q.id===c.autofocus_id);
+  if(f) return {x:f.x,y:f.y};
+  const x0=Math.min(...c.quests.map(q=>q.x-q.size/2)), x1=Math.max(...c.quests.map(q=>q.x+q.size/2));
+  const y0=Math.min(...c.quests.map(q=>q.y-q.size/2)), y1=Math.max(...c.quests.map(q=>q.y+q.size/2));
+  return {x:(x0+x1)/2,y:(y0+y1)/2};
+}
+// {x0,y0,x1,y1} in quest units: the whole window, and the part the player can see (right of the chapter list)
+function _qRects() {
+  const sc=_qScreen(); if(!sc) return null;
+  const f=_qFocus(), win={x0:f.x-sc.wu/2,y0:f.y-sc.hu/2,x1:f.x+sc.wu/2,y1:f.y+sc.hu/2};
+  const vis={x0:win.x0+sc.inset.l,y0:win.y0+sc.inset.t,x1:win.x1-sc.inset.r,y1:win.y1-sc.inset.b};
+  return {sc,win,vis,list:{x0:win.x0,y0:win.y0,x1:win.x0+sc.inset.l,y1:win.y1}};
+}
+function qSetRes(v) { _qRes=v; localStorage.setItem('pf-q-res',v); if(_qChapter){ _qMarkOff(); qFit(); if(_qLayoutOpen) qLayoutLoad(); } }
+function qSetGui(v) { _qGuiSel=v; localStorage.setItem('pf-q-gui',v); if(_qChapter){ _qMarkOff(); qFit(); if(_qLayoutOpen) qLayoutLoad(); } }
+function _qMarkOff() {
+  const r=_qRects(), badge=document.getElementById('q-off'); let off=0;
+  document.querySelectorAll('.q-node').forEach(n=>{
+    const q=_qChapter.quests.find(x=>x.id===n.dataset.id);
+    const out=!!r&&(q.x<r.vis.x0||q.x>r.vis.x1||q.y<r.vis.y0||q.y>r.vis.y1);
+    n.classList.toggle('q-offscreen',out); if(out) off++;
+  });
+  if(!r) { badge.style.display='none'; return; }
+  badge.style.display='';
+  badge.textContent=off?off+' of '+_qChapter.quests.length+' quests off the first screen':'everything on the first screen';
+  badge.classList.toggle('q-off-warn',off>0);
+}
+function _qFrameUpdate() {
+  const g=document.getElementById('q-frame'); if(!g) return;
+  const r=_qRects();
+  if(!r) { g.innerHTML=''; return; }
+  const k=_qView.k*QU, X=u=>_qView.x+u*k, Y=u=>_qView.y+u*k;
+  const w=r.win, v=r.vis, l=r.list;
+  const big=1e5;
+  g.innerHTML=
+    '<path d="M'+(-big)+' '+(-big)+'H'+big+'V'+big+'H'+(-big)+'Z M'+X(w.x0)+' '+Y(w.y0)+'V'+Y(w.y1)+'H'+X(w.x1)+'V'+Y(w.y0)+'Z" fill="rgba(0,0,0,.55)" fill-rule="evenodd"/>'+
+    '<rect x="'+X(l.x0)+'" y="'+Y(l.y0)+'" width="'+(X(l.x1)-X(l.x0))+'" height="'+(Y(l.y1)-Y(l.y0))+'" fill="rgba(20,22,28,.78)"/>'+
+    '<text x="'+(X(l.x0)+8)+'" y="'+(Y(l.y0)+18)+'" fill="#8a93aa" font-size="11" font-family="var(--font-sans)">chapter list</text>'+
+    '<rect x="'+X(w.x0)+'" y="'+Y(w.y0)+'" width="'+(X(w.x1)-X(w.x0))+'" height="'+(Y(w.y1)-Y(w.y0))+'" fill="none" stroke="#ffd966" stroke-width="2"/>'+
+    '<rect x="'+X(v.x0)+'" y="'+Y(v.y0)+'" width="'+(X(v.x1)-X(v.x0))+'" height="'+(Y(v.y1)-Y(v.y0))+'" fill="none" stroke="#ffd966" stroke-width="1" stroke-dasharray="6 5" opacity=".7"/>';
+}
 
 async function loadQuests() {
   if(_qLoaded) return;
@@ -1935,6 +2212,7 @@ async function loadQuests() {
   const side=document.getElementById('q-side');
   try { _qTree=await api('/api/quests'); } catch(e) { side.innerHTML='<div class="loading">'+esc(e.message)+'</div>'; return; }
   if(_qTree.missing) { side.innerHTML='<div class="pane-hint" style="padding:12px">No quest book found for this pack. Run <code>python3 -m registry import</code>.</div>'; return; }
+  document.getElementById('q-res').value=_qRes; document.getElementById('q-gui').value=_qGuiSel;
   _renderQSide();
   const first=_qTree.groups.flatMap(g=>g.chapters)[0];
   if(first) openChapter(first.id);
@@ -1976,6 +2254,7 @@ async function openChapter(id) {
   document.getElementById('q-count').textContent=_qChapter.quests.length+' quests';
   _drawChapter();
   qFit();
+  if(_qLayoutOpen) { _qLay.key=''; qLayoutLoad(); }
 }
 
 // shape outlines, centred on 0,0, radius r
@@ -2023,14 +2302,20 @@ function _drawChapter() {
       '<title>'+esc(q.title||'')+'</title></g>';
   }).join('');
   box.innerHTML='<svg id="q-svg" width="100%" height="100%"><defs><marker id="q-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">'+
-    '<path d="M0 0L10 5L0 10z" fill="#6b7385"/></marker></defs><g id="q-world">'+imgs+lines+nodes+'</g></svg>';
+    '<path d="M0 0L10 5L0 10z" fill="#6b7385"/></marker></defs><g id="q-world">'+imgs+lines+nodes+'</g><g id="q-frame" pointer-events="none"></g></svg>';
   box.classList.toggle('q-labels',_qLabels);
   _qBindPan();
+  _qMarkOff();
 }
 
-function _qApply() { document.getElementById('q-world').setAttribute('transform','translate('+_qView.x+','+_qView.y+') scale('+_qView.k+')'); }
+function _qApply() { document.getElementById('q-world').setAttribute('transform','translate('+_qView.x+','+_qView.y+') scale('+_qView.k+')'); _qFrameUpdate(); }
 function qFit() {
   const svg=document.getElementById('q-svg'); if(!svg||!_qChapter||!_qChapter.quests.length) return;
+  const w0=svg.clientWidth||800, h0=svg.clientHeight||600, fr=_qRects();
+  if(fr) {   // frame the game window, centred like the game does
+    const k=Math.min(w0*.94/(fr.sc.wu*QU), h0*.94/(fr.sc.hu*QU)), f=_qFocus();
+    _qView={k,x:w0/2-f.x*QU*k,y:h0/2-f.y*QU*k}; _qApply(); return;
+  }
   const qs=_qChapter.quests; const pad=1.5;
   const x0=Math.min(...qs.map(q=>q.x))-pad, x1=Math.max(...qs.map(q=>q.x))+pad, y0=Math.min(...qs.map(q=>q.y))-pad, y1=Math.max(...qs.map(q=>q.y))+pad;
   const w=svg.clientWidth||800, h=svg.clientHeight||600;
@@ -2040,7 +2325,7 @@ function qFit() {
 }
 function qZoom(f) { const svg=document.getElementById('q-svg'); _qZoomAt(f,(svg.clientWidth||800)/2,(svg.clientHeight||600)/2); }
 function _qZoomAt(f,cx,cy) {
-  const k=Math.max(.12,Math.min(4,_qView.k*f)); f=k/_qView.k;
+  const k=Math.max(.05,Math.min(4,_qView.k*f)); f=k/_qView.k;
   _qView={k,x:cx-(cx-_qView.x)*f,y:cy-(cy-_qView.y)*f}; _qApply();
 }
 function qLabels(on) { _qLabels=on; document.getElementById('q-canvas').classList.toggle('q-labels',on); }
@@ -2054,17 +2339,44 @@ function _qBindPan() {
   svg.addEventListener('pointerup',()=>{ if(drag&&!drag.moved){ if(drag.node) selectQuest(drag.node.dataset.id); else closeQuest(); } drag=null; });
 }
 
+// follow a quest's links: what it needs (amber, flowing in) and what it unlocks (green, flowing out), through the whole chapter
+function _qTrace(id) {
+  const svg=document.getElementById('q-svg'); if(!svg) return;
+  const cls=['q-dep-in','q-dep-out','q-dep-up','q-dep-down'];
+  svg.classList.toggle('q-tracing',!!id);
+  svg.querySelectorAll('.q-dep').forEach(l=>cls.forEach(c=>l.classList.remove(c)));
+  svg.querySelectorAll('.q-node').forEach(n=>['q-parent','q-child','q-far'].forEach(c=>n.classList.remove(c)));
+  if(!id||!_qChapter) return;
+  const deps={}, kids={};
+  _qChapter.quests.forEach(q=>{ deps[q.id]=q.dependencies||[]; (q.dependencies||[]).forEach(d=>(kids[d]=kids[d]||[]).push(q.id)); });
+  const walk=(start,next)=>{ const seen=new Set(), st=[start]; while(st.length) for(const n of (next[st.pop()]||[])) if(!seen.has(n)){ seen.add(n); st.push(n); } return seen; };
+  const up=walk(id,deps), down=walk(id,kids);
+  svg.querySelectorAll('.q-dep').forEach(l=>{
+    const f=l.dataset.from, t=l.dataset.to;
+    if(t===id) l.classList.add('q-dep-in');
+    else if(f===id) l.classList.add('q-dep-out');
+    else if((up.has(f)||f===id)&&up.has(t)) l.classList.add('q-dep-up');
+    else if((down.has(t)||t===id)&&down.has(f)) l.classList.add('q-dep-down');
+  });
+  svg.querySelectorAll('.q-node').forEach(n=>{
+    const q=n.dataset.id; if(q===id) return;
+    if(deps[id].includes(q)) n.classList.add('q-parent'); else if((kids[id]||[]).includes(q)) n.classList.add('q-child');
+    else if(!up.has(q)&&!down.has(q)) n.classList.add('q-far');
+  });
+}
+
 function selectQuest(id) {
   const q=_qChapter.quests.find(x=>x.id===id); if(!q) return;
   _qSel=id;
   document.querySelectorAll('.q-node').forEach(n=>n.classList.toggle('q-sel',n.dataset.id===id));
-  document.querySelectorAll('.q-dep').forEach(l=>l.classList.toggle('q-dep-on',l.dataset.from===id||l.dataset.to===id));
+  _qTrace(id);
   _renderQuest(q);
 }
 function closeQuest() {
   _qSel=null;
+  if(_qLayoutOpen) { document.querySelectorAll('.q-node.q-sel').forEach(n=>n.classList.remove('q-sel')); _qTrace(null); _qLayoutRender(); return; }
   document.querySelectorAll('.q-node.q-sel').forEach(n=>n.classList.remove('q-sel'));
-  document.querySelectorAll('.q-dep-on').forEach(n=>n.classList.remove('q-dep-on'));
+  _qTrace(null);
   const p=document.getElementById('q-detail'); p.classList.remove('open'); p.innerHTML='';
 }
 function qCenter(id) {
@@ -2106,10 +2418,173 @@ function _renderQuest(q) {
     (desc?'<div class="q-desc">'+desc+'</div>':'<div class="q-sub" style="margin:8px 0">No description.</div>')+
     '<h4>Tasks ('+q.tasks.length+')</h4>'+(q.tasks.map(t=>_taskRow(t)).join('')||'<div class="q-sub">none</div>')+
     '<h4>Rewards ('+q.rewards.length+')</h4>'+(q.rewards.map(t=>_taskRow(t)).join('')||'<div class="q-sub">none</div>')+
-    '<h4>Needs first ('+q.dependencies.length+')</h4><div>'+(q.dependencies.filter(d=>byId[d]).map(d=>chip(byId[d])).join('')+(extDeps.length?'<span class="q-sub"> + '+extDeps.length+' in other chapters</span>':'')||'<span class="q-sub">nothing: a starting quest</span>')+'</div>'+
-    '<h4>Unlocks ('+unlocks.length+')</h4><div>'+(unlocks.map(chip).join('')||'<span class="q-sub">nothing</span>')+'</div>';
+    '<h4 class="q-key-in">▸ Needs first ('+q.dependencies.length+')</h4><div>'+(q.dependencies.filter(d=>byId[d]).map(d=>chip(byId[d])).join('')+(extDeps.length?'<span class="q-sub"> + '+extDeps.length+' in other chapters</span>':'')||'<span class="q-sub">nothing: a starting quest</span>')+'</div>'+
+    '<h4 class="q-key-out">▸ Unlocks ('+unlocks.length+')</h4><div>'+(unlocks.map(chip).join('')||'<span class="q-sub">nothing</span>')+'</div>';
   p.classList.add('open');
 }
+
+
+// ---- layout templates: pre-built shapes from the quest layout rules, scored for the picked screen
+let _qLayoutOpen=false, _qLay={chapter:null,key:'',info:null,tpl:{},loading:false,busy:false};
+function _qMaxUnits() {   // whole quest units the player sees; anchored to the in-game measure (1920x1080, GUI 2 = 28 x 18)
+  const sc=_qScreen()||{wu:960/GUI_PX_PER_UNIT*1,hu:540/GUI_PX_PER_UNIT};
+  return [Math.floor(28+(sc.wu-960/GUI_PX_PER_UNIT)), Math.floor(18+(sc.hu-540/GUI_PX_PER_UNIT))];
+}
+function qLayoutToggle() {
+  if(_qLayoutOpen) { _qLayoutOpen=false; document.getElementById('q-layout-btn').classList.remove('on'); closeQuest(); setTimeout(qFit,180); return; }
+  _qLayoutOpen=true; document.getElementById('q-layout-btn').classList.add('on'); _qSel=null; setTimeout(qFit,180);
+  document.querySelectorAll('.q-node.q-sel').forEach(n=>n.classList.remove('q-sel'));
+  qLayoutLoad();
+}
+async function qLayoutLoad(force) {
+  if(!_qLayoutOpen||!_qChapter) return;
+  const [w,h]=_qMaxUnits(), cid=_qChapter.id, key=cid+'|'+w+'x'+h;
+  if(_qLay.key!==key||force) _qLay={chapter:cid,key,info:null,tpl:{},loading:true,busy:false};
+  _qLayoutRender();
+  try {
+    if(!_qLay.info) _qLay.info=await (await fetch('/api/quests/layout/'+encodeURIComponent(cid)+'?w='+w+'&h='+h)).json();
+    _qLayoutRender();
+    for(const p of _qLay.info.patterns) {
+      if(_qLay.tpl[p.pattern]) continue;
+      const r=await fetch('/api/quests/layout/'+encodeURIComponent(cid)+'/'+p.pattern+'?w='+w+'&h='+h);
+      if(_qLay.key!==key) return;      // the screen or chapter changed meanwhile
+      _qLay.tpl[p.pattern]=await r.json(); _qLayoutRender();
+    }
+  } catch(e) { /* leave the panel as it is */ }
+  if(_qLay.key===key) { _qLay.loading=false; _qLayoutRender(); }
+}
+function _qRank(s) { return [s.fits?0:1,s.overflow||0,s.defects,s.crossings,s.long_lines,s.longest_line]; }
+function _qLess(a,b) { for(let i=0;i<a.length;i++) if(a[i]!==b[i]) return a[i]<b[i]; return false; }
+function _qBest() {   // the best template, but only if it beats the chapter as it is now
+  const t=Object.values(_qLay.tpl).filter(x=>x&&x.score);
+  t.sort((a,b)=>_qLess(_qRank(a.score),_qRank(b.score))?-1:_qLess(_qRank(b.score),_qRank(a.score))?1:0);
+  const cur=_qLay.info&&_qLay.info.current;
+  return t[0]&&(!cur||_qLess(_qRank(t[0].score),_qRank(cur)))?t[0]:null;
+}
+function _qThumb(t) {
+  const ids=Object.keys(t.positions); if(!ids.length) return '';
+  const P=t.positions, xs=ids.map(i=>P[i][0]), ys=ids.map(i=>P[i][1]);
+  const x0=Math.min(...xs)-1, x1=Math.max(...xs)+1, y0=Math.min(...ys)-1, y1=Math.max(...ys)+1;
+  const deps={}; _qChapter.quests.forEach(q=>deps[q.id]=q.dependencies||[]);
+  let l='', d='';
+  ids.forEach(i=>(deps[i]||[]).forEach(f=>{ if(P[f]) l+='M'+P[f][0]+' '+P[f][1]+'L'+P[i][0]+' '+P[i][1]; }));
+  ids.forEach(i=>d+='<circle cx="'+P[i][0]+'" cy="'+P[i][1]+'" r=".42"/>');
+  return '<svg viewBox="'+x0+' '+y0+' '+(x1-x0)+' '+(y1-y0)+'" preserveAspectRatio="xMidYMid meet"><path d="'+l+'" fill="none" stroke="#6b7385" stroke-width=".12"/><g fill="#9aa6c4">'+d+'</g></svg>';
+}
+function _qStat(s,own) {
+  const bits=[];
+  bits.push('<span class="'+(s.fits?'ok':'bad')+'" title="'+(s.fits?'every quest is on the first screen':'some quests fall off the first screen')+'">'+(s.fits?'all on screen':(s.width<=0?'':'off screen'))+' · '+s.width+'×'+s.height+'</span>');
+  bits.push('<span class="'+(s.crossings?'warn':'ok')+'">'+s.crossings+' crossing'+(s.crossings===1?'':'s')+'</span>');
+  if(s.defects) bits.push('<span class="bad">'+s.defects+' overlap/blocked</span>');
+  if(s.long_lines) bits.push('<span class="warn">'+s.long_lines+' long line'+(s.long_lines===1?'':'s')+'</span>');
+  return bits.join('');
+}
+function _qFocusNote(s,I) {
+  if(!s.focus||s.focus===I.autofocus) return '';
+  const q=_qChapter.quests.find(x=>x.id===s.focus);
+  return '<div class="q-lay-blurb" style="margin:3px 0 0">opens centred on ‘'+esc(q?(q.title||'a quest'):'a quest')+'’</div>';
+}
+function _qLayoutRender() {
+  const p=document.getElementById('q-detail'); if(!_qLayoutOpen) return;
+  p.classList.add('open');
+  const I=_qLay.info, [w,h]=_qMaxUnits(), best=_qBest();
+  let html='<button class="q-close" onclick="qLayoutToggle()">✕</button><h3 style="margin:0 0 2px;font:700 15px var(--font-sans)">Layout templates</h3>'+
+    '<div class="q-sub">'+(I?I.count:'…')+' quests · the screen shows about '+w+' × '+h+' quest units</div>';
+  if(!I) { p.innerHTML=html+'<div class="q-lay-note">Loading…</div>'; return; }
+  html+='<div class="q-lay-actions"><button class="btn-sm" '+(_qLay.busy||!best?'disabled':'')+' onclick="qLayoutAuto()" title="Apply the template that fits this screen best">Auto arrange</button>'+(!best&&!_qLay.loading?'<span class="q-lay-note" style="margin:0">no template beats the current layout</span>':'')+
+    (I.applied?'<button class="btn-sm" onclick="qLayoutReset()">Reset to original</button>':'')+'</div>';
+  if(I.current) html+='<div class="q-lay-cur"><b>'+(I.applied?'Current ('+esc((I.patterns.find(x=>x.pattern===I.applied)||{}).label||I.applied)+')':'Current (original)')+'</b><div class="q-lay-stat">'+_qStat(I.current)+'</div></div>';
+  html+='<div class="q-lay-list">';
+  I.patterns.forEach(pt=>{
+    const t=_qLay.tpl[pt.pattern], tags=[];
+    if(t&&best&&best.pattern===pt.pattern) tags.push('<span class="q-tag q-tag-best">best fit</span>');
+    if(I.suggested===pt.pattern) tags.push('<span class="q-tag" title="'+esc(I.why)+'">suits this chapter</span>');
+    if(I.applied===pt.pattern) tags.push('<span class="q-tag q-tag-on">applied</span>');
+    html+='<button class="q-lay-card'+(I.applied===pt.pattern?' on':'')+'" '+(t&&!_qLay.busy?'':'disabled')+' onclick="qLayoutApply(\''+pt.pattern+'\')">'+
+      '<div class="q-lay-thumb">'+(t?_qThumb(t):'<span class="q-lay-wait">working it out…</span>')+'</div>'+
+      '<div class="q-lay-info"><div class="q-lay-name">'+esc(pt.label)+tags.join('')+'</div><div class="q-lay-blurb">'+esc(pt.blurb)+'</div>'+
+      (t&&t.score?'<div class="q-lay-stat">'+_qStat(t.score)+'</div>'+_qFocusNote(t.score,I):'')+'</div></button>';
+  });
+  html+='</div><div class="q-lay-note">Applying saves the new positions in Pack Forge only (workspace). Quest ids and dependencies don\'t change. Positions reach the game with the quest export (PF-13).</div>';
+  p.innerHTML=html;
+}
+async function _qLayPost(path,body) {
+  _qLay.busy=true; _qLayoutRender();
+  await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const id=_qChapter.id; _qLay.info=null; _qLay.key='';
+  await openChapter(id); _qLay.busy=false;
+}
+function qLayoutApply(pattern) { const [w,h]=_qMaxUnits(); return _qLayPost('/api/quests/layout/apply',{chapter:_qChapter.id,pattern,w,h}); }
+function qLayoutAuto() { const b=_qBest(); if(b) return qLayoutApply(b.pattern); }
+function qLayoutReset() { return _qLayPost('/api/quests/layout/reset',{chapter:_qChapter.id}); }
+
+// ---- quest map: chapters and the links between them
+let _qmLoaded=false;
+const _QM_COL=['#5b8def','#4caf7d','#d98cff','#ffb347','#ff6b6b','#4dd0e1','#c0ca33','#f48fb1'];
+async function loadQMap() {
+  const wrap=document.getElementById('qm-wrap'); wrap.innerHTML='<div class="loading">Loading…</div>';
+  let m; try { m=await api('/api/quests/map'); } catch(e) { wrap.innerHTML='<div class="loading">'+esc(e.message)+'</div>'; return; }
+  const groups=[...new Map(m.nodes.map(n=>[n.group,n.group_title])).entries()];
+  const gc=Object.fromEntries(groups.map(([id],i)=>[id,_QM_COL[i%_QM_COL.length]]));
+  const cols={}; m.nodes.forEach(n=>(cols[n.layer]=cols[n.layer]||[]).push(n));
+  const W=190,H=58,GX=90,GY=22, pos={};
+  Object.keys(cols).forEach(l=>{ cols[l].sort((a,b)=>groups.findIndex(g=>g[0]===a.group)-groups.findIndex(g=>g[0]===b.group)); cols[l].forEach((n,i)=>pos[n.id]={x:20+l*(W+GX),y:20+i*(H+GY)}); });
+  const nl=Math.max(...Object.keys(cols).map(Number))+1, rows=Math.max(...Object.values(cols).map(c=>c.length));
+  const edges=m.edges.map(e=>{ const a=pos[e.from], b=pos[e.to]; if(!a||!b) return '';
+    const x1=a.x+W,y1=a.y+H/2,x2=b.x,y2=b.y+H/2, back=x2<=x1, dx=back?-60:Math.max(30,(x2-x1)/2);
+    const d=back?'M'+a.x+' '+y1+'C'+(a.x-50)+' '+(y1+40)+' '+(b.x+W+50)+' '+(y2+40)+' '+(b.x+W)+' '+y2
+              :'M'+x1+' '+y1+'C'+(x1+dx)+' '+y1+' '+(x2-dx)+' '+y2+' '+x2+' '+y2;
+    return '<path d="'+d+'" fill="none" stroke="'+(e.loop?'#ffb347':'#6b7385')+'" stroke-width="'+Math.min(1+e.count*.6,4)+'"'+(e.loop?' stroke-dasharray="5 4"':'')+' marker-end="url(#qm-arrow)"><title>'+e.count+' quest link'+(e.count===1?'':'s')+(e.loop?' (loops back)':'')+'</title></path>'; }).join('');
+  const nodes=m.nodes.map(n=>{ const p=pos[n.id];
+    return '<g class="qm-node" data-id="'+esc(n.id)+'" transform="translate('+p.x+','+p.y+')"><rect width="'+W+'" height="'+H+'" rx="6" fill="#171b24" stroke="'+gc[n.group]+'" stroke-width="1.5"/>'+
+      '<text x="12" y="24" class="qm-t">'+esc(n.title)+'</text><text x="12" y="43" class="qm-s">'+n.quests+' quests · '+esc(n.group_title)+'</text></g>'; }).join('');
+  wrap.innerHTML='<svg id="qm-svg" width="100%" height="100%"><defs><marker id="qm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8a93aa"/></marker></defs><g id="qm-world">'+edges+nodes+'</g></svg>'+
+    '<div class="qm-zoom"><button class="btn-sm" onclick="qmZoom(1/1.25)">−</button><button class="btn-sm" onclick="qmZoom(1.25)">+</button><button class="btn-sm" onclick="qmFit()">Fit</button></div>';
+  _qmBox={w:40+nl*(W+GX),h:40+rows*(H+GY)}; qmFit(); _qmBind();
+  document.getElementById('qm-sub').textContent=m.nodes.length+' chapters · '+m.edges.length+' links between chapters. Click a chapter to open it.';
+  document.getElementById('qm-legend').innerHTML=groups.map(([id,t])=>'<span><i style="background:'+gc[id]+'"></i>'+esc(t)+'</span>').join('')+'<span><i class="dash"></i>link that loops back</span>';
+}
+let _qmBox={w:800,h:600}, _qmView={k:1,x:0,y:0};
+function _qmApply() { document.getElementById('qm-world').setAttribute('transform','translate('+_qmView.x+','+_qmView.y+') scale('+_qmView.k+')'); }
+function qmFit() {
+  const svg=document.getElementById('qm-svg'); if(!svg) return;
+  const w=svg.clientWidth||800, h=svg.clientHeight||600, k=Math.min(w/_qmBox.w,h/_qmBox.h,1.4);
+  _qmView={k,x:(w-_qmBox.w*k)/2,y:(h-_qmBox.h*k)/2}; _qmApply();
+}
+function _qmZoomAt(f,cx,cy) { const k=Math.max(.15,Math.min(3,_qmView.k*f)); f=k/_qmView.k; _qmView={k,x:cx-(cx-_qmView.x)*f,y:cy-(cy-_qmView.y)*f}; _qmApply(); }
+function qmZoom(f) { const s=document.getElementById('qm-svg'); _qmZoomAt(f,(s.clientWidth||800)/2,(s.clientHeight||600)/2); }
+function _qmBind() {
+  const svg=document.getElementById('qm-svg'); let drag=null;
+  svg.addEventListener('wheel',e=>{ e.preventDefault(); const r=svg.getBoundingClientRect(); _qmZoomAt(e.deltaY<0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top); },{passive:false});
+  svg.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY,vx:_qmView.x,vy:_qmView.y,moved:false,node:e.target.closest('.qm-node')}; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove',e=>{ if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if(Math.abs(dx)+Math.abs(dy)>4) drag.moved=true; if(drag.moved){ _qmView.x=drag.vx+dx; _qmView.y=drag.vy+dy; _qmApply(); } });
+  svg.addEventListener('pointerup',()=>{ if(drag&&!drag.moved&&drag.node) qmOpen(drag.node.dataset.id); drag=null; });
+}
+window.addEventListener('resize',()=>{ if(_activeView==='qmap') qmFit(); });
+async function qmOpen(id) { goView('quests'); await loadQuests(); await openChapter(id); }
+
+// ---- quest list: every quest, with its chapter
+let _qlData=null;
+async function loadQList() {
+  const wrap=document.getElementById('ql-wrap'); if(_qlData) { qlRender(); return; }
+  wrap.innerHTML='<div class="loading">Loading…</div>';
+  try { _qlData=await api('/api/quests/list'); } catch(e) { wrap.innerHTML='<div class="loading">'+esc(e.message)+'</div>'; return; }
+  document.getElementById('ql-ch').innerHTML='<option value="">All chapters</option>'+(_qlData.unplaced.length?'<option value="-">Not in a chapter ('+_qlData.unplaced.length+')</option>':'')+
+    _qlData.chapters.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.group)+' › '+esc(c.title)+'</option>').join('');
+  const types=[...new Set(_qlData.quests.flatMap(q=>q.tasks))].filter(Boolean).sort();
+  document.getElementById('ql-type').innerHTML='<option value="">Any task</option>'+types.map(t=>'<option>'+esc(t)+'</option>').join('');
+  qlRender();
+}
+function qlRender() {
+  if(!_qlData) return;
+  const q=document.getElementById('ql-q').value.trim().toLowerCase(), ch=document.getElementById('ql-ch').value, ty=document.getElementById('ql-type').value;
+  const rows=(ch==='-'?_qlData.unplaced:_qlData.quests).filter(r=>(!ch||ch==='-'||r.chapter===ch)&&(!ty||r.tasks.includes(ty))&&(!q||(r.title+' '+r.chapter_title+' '+(r.item||'')+' '+r.id).toLowerCase().includes(q)));
+  document.getElementById('ql-sub').textContent=rows.length+' of '+_qlData.quests.length+' quests · '+_qlData.unplaced.length+' not in a chapter';
+  document.getElementById('ql-wrap').innerHTML='<table class="ql"><thead><tr><th></th><th>Quest</th><th>Chapter</th><th>Tasks</th><th>Needs</th><th></th></tr></thead><tbody>'+
+    rows.map(r=>'<tr onclick="qlOpen(\''+esc(r.chapter)+'\',\''+esc(r.id)+'\')"><td>'+_qIconHtml(r.icon,24)+'</td><td>'+esc(r.title)+(r.auto_title?' <small>(auto)</small>':'')+(r.optional?' <span class="q-b-opt">optional</span>':'')+
+      '</td><td><span class="ql-grp">'+esc(r.group)+' ›</span> '+esc(r.chapter_title)+'</td><td class="ql-ty">'+esc([...new Set(r.tasks)].join(', '))+'</td><td>'+r.deps+'</td><td>'+(r.problems?'<span class="q-badge-bad">!</span>':'')+'</td></tr>').join('')+'</tbody></table>';
+}
+async function qlOpen(cid,qid) { goView('quests'); await loadQuests(); await openChapter(cid); selectQuest(qid); qCenter(qid); }
 
 let _checkLoaded=false;
 

@@ -20,7 +20,16 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packexport  # noqa: E402
-from quests import Book  # noqa: E402
+from quests import Book
+from layering import load_config as _layers_config, raw_items as _raw_items
+from layering.depth import blocker as _blocker, compute_depths as _compute_depths, recipe_index as _recipe_index
+from layering.stations import StationMap as _StationMap, write_pack_table as _write_stations
+from layering import mapping as _mapping
+from tierboard import MoveError, move_item
+from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
+from questlayout.patterns import layout as _layout_fn, suggest_pattern
+from questlayout.compact import compact as _compact_layout
+from questlayout.plan import graph_of, _score as _layout_score, pick_focus  # noqa: E402
 from edits import EditStore, new_recipe_id, validate_recipe  # noqa: E402
 from registry import PackRef, Registry, RegistryError, load_registry, pack_status  # noqa: E402
 
@@ -60,6 +69,7 @@ class PackData:
         # Captured recipes stay available so an edit can be reverted; edits are applied over them.
         self.original_recipes: dict[str, dict] = dict(self.recipes)
         self.edit_store = EditStore(ref.edits_path)
+        self._layout_cache: dict = {}
         self.edit_store.apply(self.recipes)
         self.tags: dict[str, Any] = snap.get("tags", {})
         self.sources: dict[str, Any] = snap.get("sources", {})
@@ -139,34 +149,18 @@ class PackData:
         """Simple recipe-reachability BFS. Marks as provisional."""
         reachable: set[str] = set()
 
-        # Layer 0: items obtainable from block loot (hand-mineable blocks only).
-        block_sources = self.sources.get("block", {})
-        for _block_id, loot_table in block_sources.items():
-            for item_id in _loot_items(loot_table):
-                if item_id in self.items:
-                    reachable.add(item_id)
-
-        self.layers: list[list[str]] = [sorted(reachable)]
-        item_to_layer: dict[str, int] = {item_id: 0 for item_id in reachable}
-
-        for _iteration in range(40):
-            newly_reachable: set[str] = set()
-            for item_id in self.items:
-                if item_id in reachable:
-                    continue
-                for recipe_id in self.recipes_by_result.get(item_id, []):
-                    recipe = self.recipes[recipe_id]
-                    item_tags = self.tags.get("item", {})
-                    if _recipe_satisfiable(recipe, reachable, item_tags):
-                        newly_reachable.add(item_id)
-                        break
-            if not newly_reachable:
-                break
-            reachable |= newly_reachable
-            layer_num = len(self.layers)
-            self.layers.append(sorted(newly_reachable))
-            for item_id in newly_reachable:
-                item_to_layer[item_id] = layer_num
+        # Layer 0: raw materials, what the overworld gives by hand or with simple tools (layering/raw.py)
+        self.layers_config = _layers_config(self.ref.workspace_dir / "layers.json")
+        self.stations = _StationMap(set(self.items), self.tags.get("item", {}), self.ref.workspace_dir / "stations.json",
+                                      jei_file=self.ref.workspace_dir / "capture" / "mod" / "jei.json")
+        raw = _raw_items(set(self.items), self.tags.get("item", {}), self.sources, self.layers_config) | {_mapping.WORLD}
+        self.hand_sources = _mapping.load_sources(self.ref.workspace_dir / "sources.json")
+        for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses"):
+            self.__dict__.pop(k, None)
+        depth = {i: d for i, d in _compute_depths(list(self.recipes.values()) + _mapping.source_recipes(self.hand_sources), self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}, stations=self.stations).items() if i in self.items}
+        top = max(depth.values(), default=0)
+        self.layers: list[list[str]] = [sorted(i for i, d in depth.items() if d == n) for n in range(top + 1)]
+        item_to_layer: dict[str, int] = depth
 
         self.item_to_layer: dict[str, int] = item_to_layer
 
@@ -341,56 +335,247 @@ class PackData:
 
         return expand(item_id, 0)
 
+    def _index(self):
+        if "_by_out" not in self.__dict__:
+            self._by_out = _recipe_index(self.recipes.values(), self.tags.get("item", {}), {i.split(":")[0] for i in self.items})
+        return self._by_out
+
+    def _depth_for_blockers(self) -> dict:
+        return {**self.item_to_layer, "fluid:minecraft:water": 0, "fluid:minecraft:lava": 0}
+
+    def _roots(self) -> dict:
+        if "_roots_cache" not in self.__dict__:
+            idx = self._index()
+            unreached = [i for i in self.items if i not in self.item_to_layer]
+            self._roots_cache = _mapping.roots(unreached, idx, self.tags.get("item", {}), self._depth_for_blockers(), self.stations)
+            holds: dict[str, int] = {}
+            for root, _ in self._roots_cache.values():
+                holds[root] = holds.get(root, 0) + 1
+            self._holds = holds
+        return self._roots_cache
+
+    def mapping(self, q: str = "", status: str = "roots", limit: int = 200, offset: int = 0) -> dict:
+        """Items with no known way to be made (and the ones a person has mapped by hand), most useful to fix first."""
+        roots = self._roots()
+        if "_uses" not in self.__dict__:
+            self._uses = _mapping.usage_counts(self.recipes.values(), self.tags.get("item", {}), {i.split(":")[0] for i in self.items})
+        idx = self._index()
+        counts = {"roots": 0, "no_recipe": 0, "blocked": 0, "mapped": len(self.hand_sources)}
+        rows = []
+        for iid in self.items:
+            if iid in self.item_to_layer and iid not in self.hand_sources:
+                continue
+            if iid in self.hand_sources:
+                st = "mapped"
+            else:
+                st = "no_recipe" if not idx.get(iid) else "blocked"
+                counts[st] += 1
+                if roots[iid][0] == iid:
+                    counts["roots"] += 1
+            root = roots.get(iid, (iid, []))[0]
+            is_root = iid in roots and root == iid
+            if status == "roots" and not (is_root and st != "mapped"):
+                continue
+            if status in ("no_recipe", "blocked", "mapped") and st != status:
+                continue
+            name = self.name_of(iid)
+            if q and q.lower() not in (name + " " + iid).lower():
+                continue
+            src = self.hand_sources.get(iid, {})
+            rows.append({"id": iid, "name": name, "mod": _mod_display(self.items[iid].get("mod") or iid.split(":")[0]),
+                         "status": st, "used_in": self._uses.get(iid, 0), "makes": len(idx.get(iid, [])),
+                         "holds_up": self._holds.get(iid, 0) if is_root else 0,
+                         "root": self.name_of(root) if root != iid else "", "root_id": root if root != iid else "",
+                         "how": src.get("how", ""), "needs": src.get("needs", [])})
+        rows.sort(key=lambda r: (-r["holds_up"], -r["used_in"], r["name"]))
+        return {"total": len(rows), "counts": counts, "rows": rows[offset:offset + limit]}
+
+    def machines(self, q: str = "", status: str = "none", limit: int = 200) -> dict:
+        """Every recipe type in the pack with the machine it is made in, the unmapped ones first."""
+        if "_types" not in self.__dict__:
+            types: dict[str, dict] = {}
+            for rid, r in self.recipes.items():
+                t = r.get("type") or "?"
+                e = types.setdefault(t, {"count": 0, "outs": []})
+                e["count"] += 1
+                if len(e["outs"]) < 3:
+                    o = _recipe_result_id(r)
+                    if o:
+                        e["outs"].append(o)
+            self._types = types
+        counts = {"none": 0, "mapped": 0, "guess": 0, "free": 0, "all": 0}
+        rows = []
+        for t, e in self._types.items():
+            src, alts = self.stations.describe(t)
+            st = {"pack": "mapped", "jei": "mapped", "shared": "mapped", "guess": "guess", "free": "free", "none": "none"}[src]
+            if src in ("pack", "shared") and not alts:
+                st = "free"
+            slots = self.stations.slots(t)
+            depth = None
+            if slots:
+                ds = [min((self.item_to_layer[a] for a in sl if a in self.item_to_layer), default=None) for sl in slots]
+                depth = None if any(d is None for d in ds) else max(ds)
+            counts[st] += 1; counts["all"] += 1
+            if status != "all" and st != status:
+                continue
+            ns = t.rpartition(":")[0] or "minecraft"
+            name = t.rpartition(":")[2]
+            if q and q.lower() not in t.lower():
+                continue
+            rows.append({"type": t, "mod": _mod_display(ns), "short": name, "count": e["count"], "status": st, "source": src,
+                         "stations": [a if isinstance(a, str) else " + ".join(a) for a in alts],
+                         "depth": depth, "reachable": (depth is not None) if slots else None,
+                         "outs": [self.name_of(o) for o in e["outs"]]})
+        rows.sort(key=lambda r: (-r["count"], r["type"]))
+        return {"total": len(rows), "counts": counts, "rows": rows[:limit]}
+
+    def set_station(self, rtype: str, stations: list | None) -> str | None:
+        """Set the machine(s) a recipe type needs. ``stations``: a list of alternatives, each an id/glob/#tag or several
+        joined with ' + ' (all needed); [] means no machine; None removes the pack's own answer."""
+        if not rtype or rtype == "?":
+            return "no recipe type given"
+        table = dict(self.stations.pack)
+        if stations is None:
+            table.pop(rtype, None)
+        else:
+            alts = []
+            for a in stations:
+                parts = [x.strip() for x in str(a).split("+") if x.strip()]
+                if parts:
+                    alts.append(parts if len(parts) > 1 else parts[0])
+            table[rtype] = alts
+        _write_stations(self.ref.workspace_dir / "stations.json", table)
+        self._compute_layers()
+        return None
+
+    def set_source(self, item: str, how: str, needs: list) -> str | None:
+        """Record how an item is made (empty how and needs removes it). Returns an error text or None."""
+        if item not in self.items:
+            return f"{item} is not an item in this pack"
+        bad = [n for n in needs if n not in self.items]
+        if bad:
+            return "not items in this pack: " + ", ".join(bad)
+        if item in needs:
+            return "an item cannot need itself"
+        sources = dict(self.hand_sources)
+        if not how.strip() and not needs:
+            sources.pop(item, None)
+        else:
+            sources[item] = {"how": how.strip(), "needs": needs}
+        _mapping.save_sources(self.ref.workspace_dir / "sources.json", sources)
+        self._compute_layers()
+        return None
+
+    def _stuck(self, iid: str) -> str:
+        """For an item with no depth: the chain of things it waits on, as names, ending at what cannot be obtained."""
+        if iid in self.item_to_layer:
+            return ""
+        cache = self.__dict__.setdefault("_stuck_cache", {})
+        if iid not in cache:
+            chain = _blocker(iid, self._index(), self.tags.get("item", {}), self._depth_for_blockers(), self.stations)
+            names = [self.name_of(c) if c in self.items else c for c in chain if c]
+            end = "no recipe or source found" if chain and chain[-1] == "" else "something it needs cannot be made"
+            cache[iid] = " needs ".join(names[:5]) + ": " + end
+        return cache[iid]
+
     def get_tier_board(self) -> dict:
         tiers = self.milestones.get("tiers", [])
+        lanes = [{"id": l.get("id"), "name": l.get("name", l.get("id")), "pack": l.get("pack")}
+                 for l in self.milestones.get("lanes", []) if isinstance(l, dict)]
+        lane_name = {l["id"]: l["name"] for l in lanes}
+        lane_name["shared"] = "Shared"
+        b = self.book()
+        stem_title = {}
+        if b is not None:
+            for g in b.tree()["groups"]:
+                for c in g["chapters"]:
+                    stem_title[c["filename"]] = c["title"]
+
+        import fnmatch
+
+        def chapter_titles(patterns):
+            out = []
+            for pat in patterns or []:
+                hits = [t for stem, t in stem_title.items() if fnmatch.fnmatchcase(stem, pat)]
+                out.extend(hits or [pat])
+            return out
 
         columns: list[dict] = []
-
         for tier in tiers:
             tier_id = tier.get("id")
             col_items: list[dict] = []
             seen = set()
 
-            def add_item(iid: str, pinned: bool = False, kind: str = "gate"):
-                if iid in seen or iid not in self.items:
+            def add_item(iid: str, kind: str, note: str, lane: str):
+                if (iid, lane) in seen or iid not in self.items:
                     return
-                seen.add(iid)
-                name = self.name_of(iid)
+                seen.add((iid, lane))
                 item = self.items[iid]
                 col_items.append({
-                    "id": iid,
-                    "name": name,
+                    "id": iid, "name": self.name_of(iid),
                     "mod": _mod_display(item.get("mod") or iid.split(":")[0]),
                     "layer": self.item_to_layer.get(iid),
-                    "tier": tier_id,
-                    "pinned": pinned,
-                    "kind": kind,
+                    "stuck": self._stuck(iid),
+                    "tier": tier_id, "kind": kind, "note": note,
+                    "lane": lane, "lane_name": lane_name.get(lane, lane),
                 })
 
-            for entry in tier.get("shared", []):
-                iid = entry.get("item") if isinstance(entry, dict) else entry
-                kind = entry.get("kind", "gate") if isinstance(entry, dict) else "gate"
-                if iid:
-                    add_item(iid, pinned=True, kind=kind)
-            for lane_entries in tier.get("cells", {}).values():
-                for entry in lane_entries:
-                    iid = entry.get("item") if isinstance(entry, dict) else entry
-                    kind = entry.get("kind", "gate") if isinstance(entry, dict) else "gate"
-                    if iid:
-                        add_item(iid, pinned=True, kind=kind)
+            def entry_parts(entry):
+                if isinstance(entry, dict):
+                    return entry.get("item"), entry.get("kind", "gate"), entry.get("note", "")
+                return entry, "gate", ""
 
+            for entry in tier.get("shared", []):
+                iid, kind, note = entry_parts(entry)
+                if iid:
+                    add_item(iid, kind, note, "shared")
+            for lane, lane_entries in tier.get("cells", {}).items():
+                for entry in lane_entries:
+                    iid, kind, note = entry_parts(entry)
+                    if iid:
+                        add_item(iid, kind, note, lane)
+            full = tier.get("name", tier_id)
+            title, _, rest = full.partition(" (")
+            layers = [i["layer"] for i in col_items if i["layer"] is not None and i["kind"] == "gate"]
             columns.append({
-                "id": tier_id,
-                "name": tier.get("name", tier_id),
+                "id": tier_id, "name": full, "title": title, "detail": rest.rstrip(")"),
+                "chapters": chapter_titles(tier.get("chapters")),
+                "layer_range": [min(layers), max(layers)] if layers else None,
                 "items": col_items,
             })
 
         return {
             "columns": columns,
+            "lanes": lanes,
+            "status": self.milestones.get("status"),
+            "edited": self.ref.milestones_path.exists(),
             "provisional": True,
-            "note": "Tier assignments from milestones.json gate items. CP-642 (layer engine) not merged; layer numbers are a provisional BFS approximation.",
+            "note": "Depth is worked out from the recipes: raw materials are depth 0, and an item is one step deeper than the "
+                    "deepest ingredient of its easiest recipe. It ignores machine and tool requirements for now.",
+            "ores_generate": self.layers_config["ores_generate"],
             "layer_count": len(self.layers),
         }
+
+    def reset_milestones(self):
+        """Drop Pack Forge's edited copy and read the pack repo's file again."""
+        if self.ref.milestones_path.exists():
+            self.ref.milestones_path.unlink()
+        self.milestones = {}
+        path = self.milestones_path()
+        if path.exists():
+            with open(path) as f:
+                self.milestones = json.load(f)
+        self.item_to_tier = {}
+        for tier in self.milestones.get("tiers", []):
+            for entry in tier.get("shared", []):
+                iid = entry.get("item") if isinstance(entry, dict) else entry
+                if iid:
+                    self.item_to_tier[iid] = tier.get("id")
+            for entries in tier.get("cells", {}).values():
+                for entry in entries:
+                    iid = entry.get("item") if isinstance(entry, dict) else entry
+                    if iid:
+                        self.item_to_tier[iid] = tier.get("id")
 
     # ------------------------------------------------------------------
     # Recipe edits (stored apart from the snapshot, see edits/)
@@ -418,11 +603,99 @@ class PackData:
             out.setdefault(f"{v.get('chapter')}:{v.get('quest')}", []).append(v)
         return out
 
+    # ---- quest layout templates (edits live in workspace/<pack>/edits/quest-layout.json, never in the pack repo)
+    @property
+    def layout_path(self) -> Path:
+        return self.ref.workspace_dir / "edits" / "quest-layout.json"
+
+    def _layout_edits(self) -> dict:
+        try:
+            return json.loads(self.layout_path.read_text(encoding="utf-8")).get("chapters", {})
+        except (OSError, ValueError):
+            return {}
+
+    def _write_layout_edits(self, chapters: dict):
+        self.layout_path.parent.mkdir(parents=True, exist_ok=True)
+        self.layout_path.write_text(json.dumps({"version": 1, "chapters": chapters}, indent=1), encoding="utf-8")
+
+    def _raw_chapter(self, chapter_id: str) -> dict | None:
+        b = self.book()
+        return b.chapter(chapter_id) if b else None
+
+    def layout_info(self, chapter_id: str, w: float, h: float) -> dict | None:
+        ch = self._raw_chapter(chapter_id)
+        if ch is None:
+            return None
+        g = graph_of(ch)
+        sug, why = suggest_pattern(g) if g.quests else (None, "empty chapter")
+        applied = self._layout_edits().get(chapter_id)
+        if applied and applied.get("autofocus"):
+            g.autofocus = applied["autofocus"]
+        cur_pos = dict(applied["positions"]) if applied else {q.id: (q.x, q.y) for q in g.quests}
+        cur_pos = {i: tuple(cur_pos.get(i, (q.x, q.y))) for i, q in ((q.id, q) for q in g.quests)}
+        return {"count": len(g.quests), "screen": [w, h], "suggested": sug, "why": why,
+                "applied": applied["pattern"] if applied else None,
+                "autofocus": applied.get("autofocus") if applied else ch.get("autofocus_id"),
+                "current": _layout_score(g, cur_pos, "ltr", w, h, own_focus=True) if g.quests else None,
+                "sigil_pinned": bool(applied and applied.get("sigil")),
+                "patterns": [{"pattern": k, "label": v[0], "blurb": v[1]} for k, v in PATTERN_INFO.items()]}
+
+    def layout_template(self, chapter_id: str, pattern: str, w: float, h: float) -> dict | None:
+        if pattern not in PATTERN_INFO:
+            return None
+        ch = self._raw_chapter(chapter_id)
+        if ch is None:
+            return None
+        g = graph_of(ch)
+        key = (chapter_id, pattern, tuple((q.id, tuple(q.deps), q.size) for q in g.quests))
+        pos = self._layout_cache.get(key)
+        if pos is None:
+            pos = _layout_fn(g, pattern) if g.quests else {}
+            if pos:
+                pos = _compact_layout(g, pos, pattern)
+            self._layout_cache[key] = pos
+        label, blurb = PATTERN_INFO[pattern]
+        return {"pattern": pattern, "label": label, "blurb": blurb,
+                "score": _layout_score(g, pos, pattern, w, h) if g.quests else None,
+                "positions": {i: [p[0], p[1]] for i, p in pos.items()}}
+
+    def layout_apply(self, chapter_id: str, pattern: str, w: float = 28.0, h: float = 18.0) -> str | None:
+        t = self.layout_template(chapter_id, pattern, w, h)
+        if t is None:
+            return "unknown chapter or template"
+        edits = self._layout_edits()
+        ch = self._raw_chapter(chapter_id)
+        g = graph_of(ch)
+        pos = {i: tuple(p) for i, p in t["positions"].items()}
+        g.autofocus = (t["score"] or {}).get("focus") or g.autofocus
+        sx, sy = sigil_centre(g, pos)
+        edits[chapter_id] = {"pattern": pattern, "positions": t["positions"], "sigil": [sx, sy], "autofocus": g.autofocus}
+        self._write_layout_edits(edits)
+        return None
+
+    def layout_reset(self, chapter_id: str) -> None:
+        edits = self._layout_edits()
+        if edits.pop(chapter_id, None) is not None:
+            self._write_layout_edits(edits)
+
     def quest_chapter(self, chapter_id: str) -> dict | None:
         b = self.book()
         ch = b.chapter(chapter_id) if b else None
         if ch is None:
             return None
+        applied = self._layout_edits().get(chapter_id)
+        if applied:
+            pos = applied["positions"]
+            for q in ch["quests"]:
+                if q["id"] in pos:
+                    q["x"], q["y"] = pos[q["id"]]
+            ch["layout"] = applied["pattern"]
+            if applied.get("autofocus"):
+                ch["autofocus_id"] = applied["autofocus"]
+            if applied.get("sigil"):     # the badge follows the screen frame, so it keeps its place in the corner
+                for im in ch["images"]:
+                    if "sigil" in (im.get("image") or ""):
+                        im["x"], im["y"] = applied["sigil"]
         viol = self._violation_index()
         for q in ch["quests"]:
             for t in (*q["tasks"], *q["rewards"]):
@@ -439,6 +712,91 @@ class PackData:
                 q["auto_title"] = True
             q["violations"] = viol.get(f"{ch['filename']}:{q['id']}", [])
         return ch
+
+    # ---- quest map (chapters and the links between them) and the list of every quest
+    def quest_map(self) -> dict:
+        b = self.book()
+        if b is None:
+            return {"nodes": [], "edges": [], "errors": []}
+        tree = b.tree()
+        chapters = {}
+        for g in tree["groups"]:
+            for c in g["chapters"]:
+                chapters[c["id"]] = {**c, "group": g["id"], "group_title": g["title"]}
+        home = {}
+        full = {cid: b.chapter(cid) for cid in chapters}
+        for cid, ch in full.items():
+            for q in ch["quests"]:
+                home.setdefault(q["id"], cid)
+        edges: dict = {}
+        missing = 0
+        for cid, ch in full.items():
+            for q in ch["quests"]:
+                for d in q["dependencies"]:
+                    src = home.get(d)
+                    if src is None:
+                        missing += 1
+                    elif src != cid:
+                        edges[(src, cid)] = edges.get((src, cid), 0) + 1
+        # layers: longest path from a chapter nothing leads into; links that close a loop are skipped
+        succ: dict = {}
+        for (a, c) in edges:
+            succ.setdefault(a, []).append(c)
+        layer, state = {c: 0 for c in chapters}, {}
+        back = set()
+
+        def visit(n):
+            state[n] = 1
+            for m in succ.get(n, []):
+                if state.get(m) == 1:
+                    back.add((n, m))
+                    continue
+                if state.get(m) is None:
+                    visit(m)
+            state[n] = 2
+        for c in chapters:
+            if c not in state:
+                visit(c)
+        order = [c for c in chapters]
+        changed = True
+        for _ in range(len(chapters) + 1):
+            if not changed:
+                break
+            changed = False
+            for (a, c) in edges:
+                if (a, c) in back:
+                    continue
+                if layer[c] < layer[a] + 1:
+                    layer[c] = layer[a] + 1
+                    changed = True
+        nodes = [{"id": c["id"], "title": c["title"], "icon": c["icon"], "quests": c["quest_count"],
+                  "group": c["group"], "group_title": c["group_title"], "layer": layer[c["id"]]} for c in chapters.values()]
+        return {"nodes": nodes,
+                "edges": [{"from": a, "to": c, "count": n, "loop": (a, c) in back} for (a, c), n in edges.items()],
+                "missing_dependencies": missing, "errors": tree["errors"]}
+
+    def quest_list(self) -> dict:
+        b = self.book()
+        if b is None:
+            return {"quests": [], "chapters": [], "errors": []}
+        tree = b.tree()
+        rows, chapters = [], []
+        known = set()
+        for g in tree["groups"]:
+            for c in g["chapters"]:
+                chapters.append({"id": c["id"], "title": c["title"], "group": g["title"]})
+                ch = self.quest_chapter(c["id"])
+                if ch is None:
+                    continue
+                for q in ch["quests"]:
+                    known.add(q["id"])
+                    rows.append({"id": q["id"], "title": q["title"], "auto_title": q.get("auto_title", False),
+                                 "chapter": c["id"], "chapter_title": c["title"], "group": g["title"],
+                                 "optional": q["optional"], "icon": q["icon"], "shape": q["shape"],
+                                 "tasks": [t.get("type") for t in q["tasks"]], "rewards": [t.get("type") for t in q["rewards"]],
+                                 "item": next((t["item"] for t in q["tasks"] if t.get("item")), None),
+                                 "deps": len(q["dependencies"]), "problems": len(q["violations"])})
+        return {"quests": rows, "chapters": chapters, "unplaced": [], "errors": tree["errors"]}
 
     def _rebuild(self):
         self._build_indexes()
@@ -938,6 +1296,29 @@ def make_handler(state: ServerState):
                 self.send_json(pack_data.quest_tree())
                 return
 
+            if path == "/api/quests/map":
+                self.send_json(pack_data.quest_map())
+                return
+
+            if path == "/api/quests/list":
+                self.send_json(pack_data.quest_list())
+                return
+
+            if path.startswith("/api/quests/layout/"):
+                rest = urllib.parse.unquote(path[len("/api/quests/layout/"):]).split("/")
+                try:
+                    w, h = float(qs1("w", "28")), float(qs1("h", "18"))
+                except ValueError:
+                    self.send_error_json("w and h must be numbers")
+                    return
+                res = (pack_data.layout_info(rest[0], w, h) if len(rest) == 1
+                       else pack_data.layout_template(rest[0], rest[1], w, h))
+                if res is None:
+                    self.send_error_json("chapter or template not found", 404)
+                else:
+                    self.send_json(res)
+                return
+
             if path.startswith("/api/quests/chapter/"):
                 ch = pack_data.quest_chapter(urllib.parse.unquote(path[len("/api/quests/chapter/"):]))
                 if ch is None:
@@ -1016,6 +1397,15 @@ def make_handler(state: ServerState):
                 self.send_json(tree)
                 return
 
+            if path == "/api/machines":
+                self.send_json(pack_data.machines(qs.get("q", [""])[0], qs.get("status", ["none"])[0], int(qs.get("limit", ["200"])[0] or 200)))
+                return
+
+            if path == "/api/mapping":
+                self.send_json(pack_data.mapping(qs.get("q", [""])[0], qs.get("status", ["roots"])[0],
+                                                 int(qs.get("limit", ["200"])[0] or 200), int(qs.get("offset", ["0"])[0] or 0)))
+                return
+
             if path == "/api/tiers":
                 self.send_json(pack_data.get_tier_board())
                 return
@@ -1067,28 +1457,46 @@ def make_handler(state: ServerState):
                     self.send_json({"ok": True, "current": state.current_name})
                 return
 
+            if path in ("/api/quests/layout/apply", "/api/quests/layout/reset"):
+                cid = body.get("chapter", "")
+                if path.endswith("reset"):
+                    pack_data.layout_reset(cid)
+                elif (err := pack_data.layout_apply(cid, body.get("pattern", ""), float(body.get("w", 28)), float(body.get("h", 18)))):
+                    self.send_error_json(err, 404)
+                    return
+                self.send_json({"ok": True})
+                return
+
             if path == "/api/tiers/move":
-                item_id = body.get("item")
-                tier_id = body.get("tier")
+                item_id, tier_id = body.get("item"), body.get("tier")
                 if not item_id or not tier_id:
                     self.send_error_json("item and tier required")
                     return
-                tiers = pack_data.milestones.get("tiers", [])
-                for tier in tiers:
-                    tier.setdefault("overrides", [])
-                    tier["overrides"] = [o for o in tier["overrides"]
-                                         if o.get("item") != item_id]
-                target_tier = next((t for t in tiers if t.get("id") == tier_id), None)
-                if target_tier is None:
-                    self.send_error_json(f"Tier {tier_id} not found", 404)
+                try:
+                    move_item(pack_data.milestones, item_id, tier_id)
+                except MoveError as e:
+                    self.send_error_json(str(e), 404)
                     return
-                target_tier.setdefault("overrides", []).append({
-                    "item": item_id,
-                    "kind": "override",
-                })
                 pack_data.item_to_tier[item_id] = tier_id
                 pack_data.save_milestones()
                 self.send_json({"ok": True, "item": item_id, "tier": tier_id})
+                return
+
+            if path == "/api/machines/set":
+                st = body.get("stations")
+                err = pack_data.set_station(str(body.get("type", "")), [str(x) for x in st] if isinstance(st, list) else None)
+                self.send_json({"ok": err is None, **({"error": err} if err else {})})
+                return
+
+            if path == "/api/mapping/source":
+                err = pack_data.set_source(str(body.get("item", "")), str(body.get("how", "")),
+                                           [n for n in body.get("needs", []) if isinstance(n, str)])
+                self.send_json({"ok": err is None, **({"error": err} if err else {})})
+                return
+
+            if path == "/api/tiers/reset":
+                pack_data.reset_milestones()
+                self.send_json({"ok": True})
                 return
 
             if path in ("/api/recipe/save", "/api/recipe/add", "/api/recipe/delete", "/api/recipe/revert"):

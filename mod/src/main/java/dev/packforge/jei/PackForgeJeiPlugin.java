@@ -1,0 +1,30 @@
+package dev.packforge.jei;
+
+import dev.packforge.PackForge;
+import dev.packforge.export.Exporters;
+import mezz.jei.api.IModPlugin;
+import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.resources.ResourceLocation;
+
+/** JEI calls this once every mod's plugin has registered its categories, catalysts and recipes. */
+@JeiPlugin
+public class PackForgeJeiPlugin implements IModPlugin {
+    static volatile IJeiRuntime runtime;
+
+    @Override
+    public ResourceLocation getPluginUid() {
+        return ResourceLocation.fromNamespaceAndPath(PackForge.ID, "jei");
+    }
+
+    @Override
+    public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
+        runtime = jeiRuntime;
+        Exporters.autoRun();
+    }
+
+    @Override
+    public void onRuntimeUnavailable() {
+        runtime = null;
+    }
+}
