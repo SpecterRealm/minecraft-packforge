@@ -38,6 +38,7 @@ import modcards as _mc
 import packissues as _pi
 import overlap as _ov
 import compare as _cmp
+import library as _lib
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -627,14 +628,35 @@ class PackData:
             self._cmp["gen"] = ({t["id"]: rate for t, rate in zip(g["tiers"], row["rates"])} if row else {})
         return self._cmp
 
-    def _cmp_row(self, iid: str, hand: dict) -> dict:
+    @property
+    def library_dir(self) -> Path:
+        """Shared by every pack: what you know about mods outlives any one pack."""
+        return self.ref.workspace_dir.parent / "library"
+
+    def library(self, mod: str) -> dict:
+        try:
+            return {"has_data": True, **_lib.load(self.library_dir, mod), "setup_choices": _lib.SETUP, "upkeep_choices": _lib.UPKEEP}
+        except ValueError as e:
+            return {"has_data": False, "error": str(e)}
+
+    def library_save(self, body: dict) -> str | None:
+        try:
+            _lib.update(self.library_dir, str(body.get("mod", "")), body.get("fields"), body.get("item"), body.get("facts"))
+        except ValueError as e:
+            return str(e)
+        return None
+
+    def _cmp_row(self, iid: str, hand: dict, libc: dict | None = None) -> dict:
         d = self._cmp_data()
         mod = self.items.get(iid, {}).get("mod") or iid.split(":")[0]
         auto = _cmp.from_tooltip(d["tips"].get(iid, []))
         if iid in d["gen"]:
             auto = {"output": d["gen"][iid], "unit": "items/s", "system": "items", "source": "generator rates"}
-        m = _cmp.merge(auto, hand)
+        facts = _lib.item_facts(self.library_dir, iid, libc)
+        m = _cmp.merge(auto, hand, facts)
         m["system"] = m["system"] or _cmp.system_of(mod)
+        m.update({k: facts.get(k) for k in ("setup", "upkeep", "footprint", "animated")})
+        m["used_in"] = len(self.recipes_using_item.get(iid, []))
         rec = d["craft"].get(iid)
         cost = [f"{c['count']}× {self.name_of(c['what']) if c['what'] in self.items else c['what']}" for c in _gens.crafting_cost(rec)] if rec else []
         return {"id": iid, "name": self.name_of(iid), "mod": _mod_display(mod), "layer": self.item_to_layer.get(iid), "emc": d["emc"].get(iid),
@@ -644,10 +666,13 @@ class PackData:
         data = _cmp.load(self._compare_file())
         groups = []
         for g in data["groups"]:
-            rows = [self._cmp_row(i, data["values"].get(i, {})) for i in g["items"] if i in self.items]
+            libc: dict = {}
+            rows = [self._cmp_row(i, data["values"].get(i, {}), libc) for i in g["items"] if i in self.items]
+            plan = [i for i in g.get("plan", []) if i in g["items"]]
             _cmp.flags(rows)
-            groups.append({"id": g["id"], "name": g["name"], "rows": _cmp.order(rows)})
-        return {"has_data": True, "groups": groups}
+            _cmp.plan_flags(rows, plan)
+            groups.append({"id": g["id"], "name": g["name"], "plan": plan, "rows": _cmp.order(rows, plan)})
+        return {"has_data": True, "groups": groups, "setup_choices": _lib.SETUP, "upkeep_choices": _lib.UPKEEP}
 
     def compare_edit(self, body: dict) -> str | None:
         path = self._compare_file()
@@ -670,10 +695,17 @@ class PackData:
                     g["items"].append(i)
             if body.get("remove") in g["items"]:
                 g["items"].remove(body["remove"])
+                g["plan"] = [i for i in g.get("plan", []) if i != body["remove"]]
+            if isinstance(body.get("plan"), list):
+                g["plan"] = [i for i in body["plan"] if i in g["items"]]
             if body.get("suggest"):
                 for i in self._cmp_suggest(str(body["suggest"])):
                     if i not in g["items"]:
                         g["items"].append(i)
+        if body.get("item") and isinstance(body.get("facts"), dict):
+            err = self.library_save({"mod": body["item"].partition(":")[0], "item": body["item"], "facts": body["facts"]})
+            if err:
+                return err
         if body.get("item") and "set" in body:
             vals = {k: v for k, v in (body["set"] or {}).items() if k in ("output", "unit", "system", "note") and v not in (None, "")}
             if vals:
@@ -771,6 +803,7 @@ class PackData:
         res["has_data"] = True
         res["id"] = mod_id
         res["names"] = {i: self.name_of(i) for i in res["stranded_sample"]}
+        res["library"] = self.library(mod_id)
         return res
 
     def _loot_index(self) -> dict:
@@ -1896,6 +1929,10 @@ def make_handler(state: ServerState):
                 self.send_json(pack_data.configs(qs.get("q", [""])[0], qs.get("status", ["all"])[0], int(qs.get("limit", ["300"])[0] or 300)))
                 return
 
+            if path.startswith("/api/library/"):
+                self.send_json(pack_data.library(urllib.parse.unquote(path[len("/api/library/"):])))
+                return
+
             if path == "/api/compare":
                 self.send_json(pack_data.compare())
                 return
@@ -2020,6 +2057,11 @@ def make_handler(state: ServerState):
 
             if path == "/api/keybindings/owner":
                 err = pack_data.set_key_owner(str(body.get("category", "")), str(body.get("mod", "")).strip())
+                self.send_json({"ok": err is None, **({"error": err} if err else {})})
+                return
+
+            if path == "/api/library/save":
+                err = pack_data.library_save(body)
                 self.send_json({"ok": err is None, **({"error": err} if err else {})})
                 return
 

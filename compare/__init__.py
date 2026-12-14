@@ -49,14 +49,17 @@ def _num(v):
         return None
 
 
-def merge(auto: dict | None, hand: dict | None) -> dict:
-    """Hand-entered values win over what the data gives; each field on its own."""
-    a, h = auto or {}, hand or {}
-    out = {"output": _num(h.get("output")) if _num(h.get("output")) is not None else a.get("output"),
-           "unit": h.get("unit") or a.get("unit") or "", "system": h.get("system") or a.get("system") or "",
-           "note": h.get("note", "")}
-    out["source"] = "hand" if _num(h.get("output")) is not None else (a.get("source") or "")
-    return out
+def merge(auto: dict | None, hand: dict | None, lib: dict | None = None) -> dict:
+    """Output, unit and system for a row: this pack's hand-entered value, else the mod library's default, else the data."""
+    a, h, l = auto or {}, hand or {}, lib or {}
+    if _num(h.get("output")) is not None:
+        out, src = _num(h["output"]), "pack"
+    elif _num(l.get("output")) is not None:
+        out, src = _num(l["output"]), "library"
+    else:
+        out, src = a.get("output"), a.get("source") or ""
+    return {"output": out, "source": src, "unit": h.get("unit") or l.get("unit") or a.get("unit") or "",
+            "system": h.get("system") or l.get("system") or a.get("system") or "", "note": h.get("note") or l.get("note") or ""}
 
 
 def flags(rows: list[dict]) -> None:
@@ -81,5 +84,27 @@ def flags(rows: list[dict]) -> None:
             if base > 0 and r["output"] > 4 * base and (best is None or best["output"] < r["output"]):
                 r["flags"].append({"kind": "jump", "with": "", "text": f"{r['output'] / base:.0f}× the best output that arrives earlier"})
 
-def order(rows: list[dict]) -> list[dict]:
-    return sorted(rows, key=lambda r: (r["layer"] is None, r["layer"] or 0, (r["system"], r["unit"]), r["output"] or 0, r["name"]))
+def plan_flags(rows: list[dict], plan: list[str]) -> None:
+    """Check rows against the order you want players to meet them in. Edits rows in place.
+
+    early: arrives at an earlier layer than something your plan puts before it.
+    no_step: something earlier in your plan already makes as much.
+    unused: no recipe uses it and something earlier does as much, so it is a candidate to hide."""
+    pos = {i: n for n, i in enumerate(plan)}
+    planned = sorted((r for r in rows if r["id"] in pos), key=lambda r: pos[r["id"]])
+    for j, r in enumerate(planned):
+        for o in planned[:j]:
+            if o["layer"] is not None and r["layer"] is not None and r["layer"] < o["layer"]:
+                r["flags"].append({"kind": "early", "with": o["id"], "text": f"arrives before {o['name']}, which your plan puts first"})
+            if (o["system"], o["unit"]) == (r["system"], r["unit"]) and o["output"] is not None and r["output"] is not None \
+                    and o["output"] >= r["output"]:
+                r["flags"].append({"kind": "no_step", "with": o["id"], "text": f"{o['name']}, earlier in your plan, makes as much"})
+    for r in rows:
+        if r.get("used_in") == 0 and any(f["kind"] in ("no_gain", "no_step") for f in r["flags"]):
+            r["flags"].append({"kind": "unused", "with": "", "text": "no recipe uses it and something earlier does as much: a candidate to hide"})
+
+
+def order(rows: list[dict], plan: list[str] | None = None) -> list[dict]:
+    pos = {i: n for n, i in enumerate(plan or [])}
+    return sorted(rows, key=lambda r: (r["id"] not in pos, pos.get(r["id"], 0), r["layer"] is None, r["layer"] or 0,
+                                       (r["system"], r["unit"]), r["output"] or 0, r["name"]))

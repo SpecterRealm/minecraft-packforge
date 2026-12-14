@@ -622,7 +622,8 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .cmp-bar i { display: block; height: 100%; background: var(--accent, #6aa7ff); }
 .cmp-cost { color: var(--ink-muted); }
 .cmp-flag { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: var(--surface-300); }
-.f-tie { color: #e9a23b; } .f-no_gain { color: #e55; } .f-jump { color: #e9a23b; }
+.f-tie { color: #e9a23b; } .f-no_gain { color: #e55; } .f-jump { color: #e9a23b; } .f-early { color: #e9a23b; } .f-no_step { color: #e55; } .f-unused { color: #e55; }
+.cmp-act { cursor: pointer; color: var(--ink-subtle); margin-left: 4px; font-size: 11px; } .cmp-act:hover { color: var(--ink); }
 </style>
 </head>
 <body>
@@ -2166,23 +2167,44 @@ async function loadCompare(){
   const g=d.groups.find(x=>x.id===sel.value), el=document.getElementById('cmp-body');
   if(!g){ el.innerHTML='<div class="board-empty" style="padding:24px">No groups yet. Make one with New group, or start from the two suggestions above.</div>'; return; }
   const max={}; g.rows.forEach(r=>{ if(r.output!=null){ const k=r.system+'|'+r.unit; max[k]=Math.max(max[k]||0,r.output); } });
-  let lastLayer=null;
-  const fl={tie:'tie',no_gain:'no gain',jump:'jump'};
-  el.innerHTML='<table class="cmp-table"><thead><tr><th>Layer</th><th>Item</th><th>Output</th><th></th><th>Cost</th><th>EMC</th><th>Flags</th><th></th></tr></thead><tbody>'+g.rows.map(r=>{
-    const sep=r.layer!==lastLayer; lastLayer=r.layer;
-    const w=r.output!=null&&max[r.system+'|'+r.unit]>0?Math.round(100*Math.log10(r.output+1)/Math.log10(max[r.system+'|'+r.unit]+1)):0;
-    const ie=esc(r.id);
-    return '<tr class="'+(sep?'cmp-sep':'')+'"><td>'+(sep?(r.layer===null?'?':'L'+r.layer):'')+'</td>'+
-      '<td><a style="cursor:pointer" onclick="goItem(\''+ie+'\')"><b>'+esc(r.name)+'</b></a> <span class="mod-id">'+esc(r.mod)+'</span></td>'+
-      '<td style="white-space:nowrap"><input class="cmp-in" size="7" value="'+(r.output==null?'':r.output)+'" placeholder="?" title="'+(r.source==='hand'?'Entered by hand':r.source?'From '+esc(r.source):'Not in the data: type a value')+'" onchange="cmpSet(\''+ie+'\',this.parentNode)">'+
+  const fl={tie:'tie',no_gain:'no gain',jump:'jump',early:'early',no_step:'no step',unused:'unused'};
+  const opt=(list,v)=>'<option value=""></option>'+list.map(x=>'<option'+(x===v?' selected':'')+'>'+esc(x)+'</option>').join('');
+  const src={pack:'This pack\'s value',library:'Mod library default',tooltip:'From the item tooltip','generator rates':'From the generator data'};
+  let last=null;
+  el.innerHTML='<table class="cmp-table"><thead><tr><th title="The order you want players to meet them in">Plan</th><th>Layer</th><th>Item</th><th>Setup</th><th>Upkeep</th><th title="Blocks it takes">Blocks</th><th title="Animated (renders moving parts)">Anim</th><th>Output</th><th></th><th title="Recipes that use it">Used in</th><th>Cost</th><th>Flags</th><th></th></tr></thead><tbody>'+g.rows.map(r=>{
+    const p=g.plan.indexOf(r.id), key=p>=0?'plan':r.layer, sep=key!==last; last=key;
+    const ie=esc(r.id), w=r.output!=null&&max[r.system+'|'+r.unit]>0?Math.round(100*Math.log10(r.output+1)/Math.log10(max[r.system+'|'+r.unit]+1)):0;
+    const planCell=p>=0?'<b>'+(p+1)+'</b> <a class="cmp-act" onclick="cmpMove(\''+ie+'\',-1)" title="Earlier">▲</a><a class="cmp-act" onclick="cmpMove(\''+ie+'\',1)" title="Later">▼</a><a class="cmp-act" onclick="cmpMove(\''+ie+'\',0)" title="Take out of the plan">−</a>'
+      :'<a class="cmp-act" onclick="cmpMove(\''+ie+'\',9)" title="Add to the end of your plan">+ plan</a>';
+    return '<tr class="'+(sep?'cmp-sep':'')+'"><td style="white-space:nowrap">'+planCell+'</td><td>'+(r.layer===null?'?':'L'+r.layer)+'</td>'+
+      '<td><a style="cursor:pointer" onclick="goItem(\''+ie+'\')"><b>'+esc(r.name)+'</b></a> <span class="mod-id">'+esc(r.mod)+'</span>'+(r.note?'<div class="mod-id" style="margin:2px 0 0">'+esc(r.note)+'</div>':'')+'</td>'+
+      '<td><select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'setup\',this.value)">'+opt(d.setup_choices,r.setup)+'</select></td>'+
+      '<td><select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'upkeep\',this.value)">'+opt(d.upkeep_choices,r.upkeep)+'</select></td>'+
+      '<td><input class="cmp-in" size="2" value="'+(r.footprint==null?'':r.footprint)+'" onchange="cmpFact(\''+ie+'\',\'footprint\',this.value)"></td>'+
+      '<td><input type="checkbox"'+(r.animated?' checked':'')+' onchange="cmpFact(\''+ie+'\',\'animated\',this.checked?\'yes\':\'\')"></td>'+
+      '<td style="white-space:nowrap"><input class="cmp-in" size="6" value="'+(r.output==null?'':r.output)+'" placeholder="?" title="'+esc(src[r.source]||'Not in the data: type a value')+'" onchange="cmpSet(\''+ie+'\',this.parentNode)">'+
       ' <input class="cmp-in" size="6" value="'+esc(r.unit)+'" placeholder="unit" onchange="cmpSet(\''+ie+'\',this.parentNode)">'+
-      ' <input class="cmp-in" size="5" value="'+esc(r.system)+'" placeholder="system" title="Energy or item system (FE, EU, SU, J ...)" onchange="cmpSet(\''+ie+'\',this.parentNode)"></td>'+
-      '<td style="width:120px"><div class="cmp-bar"><i style="width:'+w+'%"></i></div></td>'+
-      '<td class="cmp-cost">'+esc(r.cost.join(', '))+'</td><td>'+(r.emc==null?'':r.emc.toLocaleString())+'</td>'+
+      ' <input class="cmp-in" size="4" value="'+esc(r.system)+'" placeholder="system" title="FE, EU, SU, J, items ..." onchange="cmpSet(\''+ie+'\',this.parentNode)">'+
+      ' <a class="cmp-act" title="Save this output as the mod\'s default in the library (used by every pack)" onclick="cmpToLib(\''+ie+'\',this.parentNode)">→ lib</a></td>'+
+      '<td style="width:90px"><div class="cmp-bar"><i style="width:'+w+'%"></i></div></td>'+
+      '<td>'+r.used_in+'</td><td class="cmp-cost">'+esc(r.cost.join(', '))+'</td>'+
       '<td>'+r.flags.map(f=>'<span class="cmp-flag f-'+f.kind+'" title="'+esc(f.text)+'">'+fl[f.kind]+'</span>').join(' ')+'</td>'+
-      '<td><a style="cursor:pointer;color:var(--ink-subtle)" onclick="cmpPost({group:\''+esc(g.id)+'\',remove:\''+ie+'\'})" title="Remove from group">✕</a></td></tr>';
+      '<td><a class="cmp-act" onclick="cmpPost({group:\''+esc(g.id)+'\',remove:\''+ie+'\'})" title="Remove from group">✕</a></td></tr>';
   }).join('')+'</tbody></table>';
-  document.getElementById('cmp-summary').textContent=g.rows.length+' items. Flags: tie = same layer and output; no gain = an earlier item does as much; jump = more than 4× anything earlier.';
+  document.getElementById('cmp-summary').textContent=g.rows.length+' items'+(g.plan.length?', '+g.plan.length+' in your plan (shown first, in your order)':'; add items to your plan to set the order players should meet them')+'. Hover a flag for why.';
+}
+function cmpMove(id,dir){
+  const g=_cmpData.groups.find(x=>x.id===cmpGroup()); let p=[...g.plan]; const i=p.indexOf(id);
+  if(dir===9){ if(i<0) p.push(id); }
+  else if(dir===0){ p=p.filter(x=>x!==id); }
+  else if(i>=0){ const j=i+dir; if(j>=0&&j<p.length){ [p[i],p[j]]=[p[j],p[i]]; } }
+  cmpPost({group:g.id,plan:p});
+}
+function cmpFact(id,k,v){ cmpPost({item:id,facts:{[k]:v}}); }
+function cmpToLib(id,td){
+  const [o,u,s]=[...td.querySelectorAll('input')].map(i=>i.value.trim());
+  if(!o){ alert('Type an output first.'); return; }
+  cmpPost({item:id,facts:{output:o,unit:u,system:s},set:{}});
 }
 function cmpSet(id,td){
   const [o,u,s]=[...td.querySelectorAll('input')].map(i=>i.value.trim());
@@ -2286,7 +2308,32 @@ async function toggleModCard(id){
     '<li><b>'+fmtN(d.recipes_own)+'</b> of its own recipes, and <b>'+fmtN(d.recipes_broken)+'</b> recipes from other mods that use its items, stop working</li>'+
     '<li><b>'+fmtN(d.stranded)+'</b> items from other mods would have no way left to be made'+(d.stranded_sample.length?': '+d.stranded_sample.map(i=>esc(d.names[i]||i)).join(', ')+(d.stranded>d.stranded_sample.length?' …':''):'')+'</li>'+
     '<li><b>'+fmtN(d.quests)+'</b> quests name its items'+(d.quests_sample.length?': '+[...new Set(d.quests_sample.map(q=>q.title))].slice(0,6).map(esc).join(', ')+(d.quests>d.quests_sample.length?' …':''):'')+'</li></ul>'+
+    modLibHtml(id,d.library)+
     '<div class="mod-note">Counts come from the pack data: recipes that use its items, loot tables and quests. Items made only through machines or scripts the data does not describe may be missed.</div>';
+}
+
+function modLibHtml(id,L){
+  if(!L||!L.has_data) return '';
+  const links=Object.entries(L.links||{}).map(([k,u])=>'<a href="'+esc(u)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(k)+'</a>').join(' · ');
+  const nItems=Object.keys(L.items||{}).length;
+  return '<div class="mod-lose-title" style="margin-top:10px">Library</div>'+
+    (links?'<div>'+links+'</div>':'')+(L.license?'<div>License: '+esc(L.license)+'</div>':'')+(L.summary?'<div>'+esc(L.summary)+'</div>':'')+
+    (L.notes?'<div class="mod-note" style="white-space:pre-wrap">'+esc(L.notes)+'</div>':'')+(nItems?'<div class="mod-note">Facts on '+nItems+' items (see Compare).</div>':'')+
+    '<div><a class="cmp-act" style="margin:0" onclick="event.stopPropagation();modLibEdit(\''+esc(id)+'\')">'+(links||L.summary||L.notes?'Edit':'Add links and notes')+'</a></div>'+
+    '<div id="mle-'+esc(id)+'" onclick="event.stopPropagation()"></div>';
+}
+async function modLibEdit(id){
+  const L=await api('/api/library/'+encodeURIComponent(id)), box=document.getElementById('mle-'+id);
+  const f=(k,v,ph)=>'<div><input class="cmp-in" style="width:95%" data-k="'+k+'" value="'+esc(v||'')+'" placeholder="'+esc(ph)+'"></div>';
+  box.innerHTML=['curseforge','modrinth','github','wiki','issues'].map(k=>f('links.'+k,(L.links||{})[k],k+' link')).join('')+f('license',L.license,'license')+f('summary',L.summary,'one-line summary')+
+    '<div><textarea class="cmp-in" style="width:95%;height:70px" data-k="notes" placeholder="notes: what it is good for, how it compares, why it is in your packs">'+esc(L.notes||'')+'</textarea></div>'+
+    '<button onclick="modLibSave(\''+esc(id)+'\')">Save to library</button>';
+}
+async function modLibSave(id){
+  const fields={links:{}};
+  document.querySelectorAll('#mle-'+CSS.escape(id)+' [data-k]').forEach(i=>{ const k=i.dataset.k; if(k.startsWith('links.')) fields.links[k.slice(6)]=i.value; else fields[k]=i.value; });
+  await fetch('/api/library/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mod:id,fields})});
+  const box=document.getElementById('ml-'+id); box.dataset.open='0'; toggleModCard(id);
 }
 
 // ── Log issues: broken recipes and errors from the game log ───────────────────
