@@ -20,7 +20,7 @@ final class ClientSide {
         Exporters.register(new TooltipsExporter());
         if (ModList.get().isLoaded("jei")) Exporters.register(new dev.packforge.jei.JeiExporter());
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, e -> ClientAuto.tick());
-        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientChatReceivedEvent.class, e -> { if (!e.isOverlay()) LoginWatcher.onChat(e.getMessage()); });
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientChatReceivedEvent.class, e -> LoginWatcher.onChat(e.getMessage()));
         NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, e -> {
             java.util.function.Function<java.util.function.Supplier<String>, Command<net.minecraft.commands.CommandSourceStack>> run = f -> c -> {
                 String msg = f.get();
