@@ -23,7 +23,7 @@ import packexport  # noqa: E402
 from quests import Book
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
-from questlayout.plan import graph_of, _score as _layout_score  # noqa: E402
+from questlayout.plan import graph_of, _score as _layout_score, pick_focus  # noqa: E402
 from edits import EditStore, new_recipe_id, validate_recipe  # noqa: E402
 from registry import PackRef, Registry, RegistryError, load_registry, pack_status  # noqa: E402
 
@@ -448,11 +448,14 @@ class PackData:
         g = graph_of(ch)
         sug, why = suggest_pattern(g) if g.quests else (None, "empty chapter")
         applied = self._layout_edits().get(chapter_id)
+        if applied and applied.get("autofocus"):
+            g.autofocus = applied["autofocus"]
         cur_pos = dict(applied["positions"]) if applied else {q.id: (q.x, q.y) for q in g.quests}
         cur_pos = {i: tuple(cur_pos.get(i, (q.x, q.y))) for i, q in ((q.id, q) for q in g.quests)}
         return {"count": len(g.quests), "screen": [w, h], "suggested": sug, "why": why,
                 "applied": applied["pattern"] if applied else None,
-                "current": _layout_score(g, cur_pos, "ltr", w, h) if g.quests else None,
+                "autofocus": applied.get("autofocus") if applied else ch.get("autofocus_id"),
+                "current": _layout_score(g, cur_pos, "ltr", w, h, own_focus=True) if g.quests else None,
                 "sigil_pinned": bool(applied and applied.get("sigil")),
                 "patterns": [{"pattern": k, "label": v[0], "blurb": v[1]} for k, v in PATTERN_INFO.items()]}
 
@@ -473,15 +476,17 @@ class PackData:
                 "score": _layout_score(g, pos, pattern, w, h) if g.quests else None,
                 "positions": {i: [p[0], p[1]] for i, p in pos.items()}}
 
-    def layout_apply(self, chapter_id: str, pattern: str) -> str | None:
-        t = self.layout_template(chapter_id, pattern, 28.0, 18.0)
+    def layout_apply(self, chapter_id: str, pattern: str, w: float = 28.0, h: float = 18.0) -> str | None:
+        t = self.layout_template(chapter_id, pattern, w, h)
         if t is None:
             return "unknown chapter or template"
         edits = self._layout_edits()
         ch = self._raw_chapter(chapter_id)
         g = graph_of(ch)
-        sx, sy = sigil_centre(g, {i: tuple(p) for i, p in t["positions"].items()})
-        edits[chapter_id] = {"pattern": pattern, "positions": t["positions"], "sigil": [sx, sy]}
+        pos = {i: tuple(p) for i, p in t["positions"].items()}
+        g.autofocus = (t["score"] or {}).get("focus") or g.autofocus
+        sx, sy = sigil_centre(g, pos)
+        edits[chapter_id] = {"pattern": pattern, "positions": t["positions"], "sigil": [sx, sy], "autofocus": g.autofocus}
         self._write_layout_edits(edits)
         return None
 
@@ -502,6 +507,8 @@ class PackData:
                 if q["id"] in pos:
                     q["x"], q["y"] = pos[q["id"]]
             ch["layout"] = applied["pattern"]
+            if applied.get("autofocus"):
+                ch["autofocus_id"] = applied["autofocus"]
             if applied.get("sigil"):     # the badge follows the screen frame, so it keeps its place in the corner
                 for im in ch["images"]:
                     if "sigil" in (im.get("image") or ""):
@@ -1262,7 +1269,7 @@ def make_handler(state: ServerState):
                 cid = body.get("chapter", "")
                 if path.endswith("reset"):
                     pack_data.layout_reset(cid)
-                elif (err := pack_data.layout_apply(cid, body.get("pattern", ""))):
+                elif (err := pack_data.layout_apply(cid, body.get("pattern", ""), float(body.get("w", 28)), float(body.get("h", 18)))):
                     self.send_error_json(err, 404)
                     return
                 self.send_json({"ok": True})

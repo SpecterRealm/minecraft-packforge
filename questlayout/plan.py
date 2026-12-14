@@ -32,12 +32,47 @@ def graph_of(chapter: dict) -> Graph:
     return Graph(qs, chapter.get("autofocus_id"))
 
 
-def _score(g: Graph, pos: dict, pattern: str, max_w: float, max_h: float) -> dict:
+def _contained(g: Graph, pos: dict, centre: tuple, max_w: float, max_h: float) -> bool:
+    """Is every quest inside the screen frame when the game centres the chapter on ``centre``?"""
+    fx, fy = centre
+    max_w, max_h = max_w + SLACK_W, max_h + SLACK_H     # the limits are the measured 28.5 x 19 screen rounded down
+    x0, y0 = fx + CHAPTER_LIST / 2 - max_w / 2, fy - max_h / 2
+    x1, y1 = x0 + max_w, y0 + max_h
+    for i in pos:
+        b = box_at(g, pos, i)
+        if b[0] < x0 - 1e-6 or b[1] < y0 - 1e-6 or b[2] > x1 + 1e-6 or b[3] > y1 + 1e-6:
+            return False
+    return True
+
+
+def pick_focus(g: Graph, pos: dict, max_w: float, max_h: float) -> tuple[str | None, bool]:
+    """(quest to open the chapter centred on, everything visible?). Keeps the chapter's own autofocus quest when the
+    frame centred on it shows every quest; otherwise the quest nearest the middle of the chapter that does."""
+    if g.autofocus in pos and _contained(g, pos, pos[g.autofocus], max_w, max_h):
+        return g.autofocus, True
+    boxes = [box_at(g, pos, i) for i in pos]
+    mx = (min(b[0] for b in boxes) + max(b[2] for b in boxes)) / 2
+    my = (min(b[1] for b in boxes) + max(b[3] for b in boxes)) / 2
+    order = sorted(pos, key=lambda i: (pos[i][0] - mx) ** 2 + (pos[i][1] - my) ** 2)
+    for i in order:
+        if _contained(g, pos, pos[i], max_w, max_h):
+            return i, True
+    return (order[0] if order else None), False
+
+
+def _score(g: Graph, pos: dict, pattern: str, max_w: float, max_h: float, own_focus: bool = False) -> dict:
+    """``own_focus``: judge the chapter as the game opens it now (its autofocus quest, else the middle); otherwise
+    as it would open once Pack Forge picks the focus quest."""
     findings = lint(g, pos, pattern, 0.5, max_w, max_h)
     count = {}
     for f in findings:
         count[f.kind] = count.get(f.kind, 0) + 1
     w, h = extent(g, pos)
+    if own_focus:
+        focus = g.autofocus if g.autofocus in pos else None
+        shown = _contained(g, pos, frame_centre(g, pos), max_w, max_h)
+    else:
+        focus, shown = pick_focus(g, pos, max_w, max_h)
     return {
         "defects": sum(count.get(k, 0) for k in DEFECTS),
         "crossings": count.get("crossing", 0),
@@ -45,8 +80,9 @@ def _score(g: Graph, pos: dict, pattern: str, max_w: float, max_h: float) -> dic
         "long_lines": count.get("long-line", 0),
         "width": round(w, 2), "height": round(h, 2),
         "longest_line": round(longest_line(g, pos), 2),
-        "fits": w <= max_w + 1e-6 and h <= max_h + 1e-6,
-        "overflow": round(max(0.0, w - max_w) + max(0.0, h - max_h), 2),
+        "fits": shown,
+        "focus": focus,
+        "overflow": round(max(0.0, w - max_w) + max(0.0, h - max_h) + (0.0 if shown else 0.5), 2),
     }
 
 
@@ -75,7 +111,7 @@ def plan_chapter(chapter: dict, max_width: float = MAX_WIDTH, max_height: float 
     out.sort(key=lambda t: rank(t["score"]))
     suggested, why = suggest_pattern(g)
     return {"count": len(g.quests), "screen": [max_width, max_height],
-            "current": _score(g, cur, "ltr", max_width, max_height),
+            "current": _score(g, cur, "ltr", max_width, max_height, own_focus=True),
             "suggested": suggested, "why": why, "best": out[0]["pattern"], "templates": out}
 
 
@@ -91,6 +127,7 @@ def auto_pick(plan: dict) -> dict | None:
 # The part of the quest panel the player sees when the game opens a chapter (see cp-verdant quest_layout_lib render.screen_frame).
 CHAPTER_LIST = 4.3
 SIGIL_SIZE, SIGIL_INSET, SNAP = 2.5, 0.5, 0.25
+SLACK_W, SLACK_H = 0.5, 1.0   # what rounding down to whole units cost: 28.5 x 19 measured, 28 x 18 limit
 
 
 def frame_centre(g: Graph, pos: dict) -> tuple[float, float]:

@@ -1,7 +1,7 @@
 import unittest
 
 from questlayout import auto_pick, plan_chapter, rank, sigil_centre
-from questlayout.plan import graph_of
+from questlayout.plan import graph_of, pick_focus
 
 
 def chapter(deps, size=1.0):
@@ -57,6 +57,15 @@ class PlanTests(unittest.TestCase):
         sx, sy = sigil_centre(g, left)
         mx, my = sigil_centre(g, moved)
         self.assertEqual((mx - sx, my - sy), (10.0, 4.0))          # follows the chapter, so it keeps its place on screen
+
+    def test_focus_moves_to_the_middle_when_the_autofocus_quest_would_cut_the_chapter_off(self):
+        g = graph_of(chapter({str(i): ([str(i - 1)] if i else []) for i in range(9)}))   # a row of 9 quests, 20 wide
+        pos = {str(i): (i * 2.5, 0.0) for i in range(9)}
+        g.autofocus = "0"                                  # the game would open on the left end: the right half is off screen
+        self.assertEqual(pick_focus(g, pos, 28, 18), ("4", True))
+        g.autofocus = "3"                                  # an autofocus quest that already shows everything is kept
+        self.assertEqual(pick_focus(g, pos, 28, 18), ("3", True))
+        self.assertFalse(pick_focus(g, pos, 14, 18)[1])    # too wide for any focus
 
     def test_empty_chapter(self):
         plan = plan_chapter({"quests": []})
