@@ -85,38 +85,56 @@ public final class Exporters {
     /** Kept so JEI can announce itself; the real trigger is the client tick below. */
     public static void autoRun() { }
 
+    private static List<String> wanted() {
+        String auto = dev.packforge.Config.get("auto", "").trim();
+        if (auto.isBlank()) return List.of();
+        return auto.equalsIgnoreCase("all") ? ids() : java.util.Arrays.stream(auto.split(",")).map(String::trim).filter(ALL::containsKey).toList();
+    }
+
     /**
-     * Client tick: once a world has been open for the delay (default 100 ticks), runs the auto exporters that are ready,
-     * and tries again every second for those that are not (JEI finishes loading a little after joining).
+     * Client tick. After the delay (default 100 ticks in a world) it runs ONE exporter per tick, so the progress line above
+     * the hotbar updates between them, and retries the ones that are not ready (JEI, the single-player server) every second.
+     * When everything is captured it says so in chat, in green, and that it is safe to quit.
      */
     public static void tick() {
         if (autoFinished || dev.packforge.Config.get("auto", "").isBlank()) return;
-        if (Minecraft.getInstance().level == null) { ticksInWorld = 0; return; }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null) { ticksInWorld = 0; return; }
         ticksInWorld++;
         int delay = Integer.parseInt(dev.packforge.Config.get("delay", "100"));
-        if (ticksInWorld >= delay && (ticksInWorld - delay) % 20 == 0) runAuto();
-        if (ticksInWorld > delay + 20 * 120) { autoFinished = true; PackForge.LOG.warn("[PACKFORGE] gave up waiting for: {}", dev.packforge.Config.get("auto", "")); }
-    }
-
-    private static void runAuto() {
-        String auto = dev.packforge.Config.get("auto", "").trim();
-        if (auto.isBlank()) return;
-        List<String> wanted = auto.equalsIgnoreCase("all") ? ids() : java.util.Arrays.stream(auto.split(",")).map(String::trim).toList();
+        List<String> wanted = wanted();
+        if (ticksInWorld < delay) {
+            if (ticksInWorld % 10 == 0) dev.packforge.Chat.bar("Pack Forge: capture starts in " + ((delay - ticksInWorld) / 20 + 1) + " s");
+            return;
+        }
+        if (ticksInWorld > delay + 20 * 120) {
+            autoFinished = true;
+            List<String> missing = wanted.stream().filter(i -> !AUTO_DONE.contains(i)).toList();
+            PackForge.LOG.warn("[PACKFORGE] gave up waiting for: {}", missing);
+            dev.packforge.Chat.say("§cCapture incomplete. Never became ready: " + String.join(", ", missing) + ". Captured: " + AUTO_DONE.size() + "/" + wanted.size() + ". Loot and advancements need a single-player world.");
+            return;
+        }
         for (String id : wanted) {
             Exporter e = ALL.get(id);
-            if (e != null && e.ready() && AUTO_DONE.add(id)) {
-                String r = run(id);
-                PackForge.LOG.info("[PACKFORGE] auto: {}", r);
-                if (r.contains(" failed")) FAILED.add(id);
-            }
+            if (AUTO_DONE.contains(id) || e == null || !e.ready()) continue;
+            dev.packforge.Chat.bar("Pack Forge: capturing " + (AUTO_DONE.size() + 1) + "/" + wanted.size() + " – " + id + " …");
+            AUTO_DONE.add(id);
+            String r = run(id);
+            PackForge.LOG.info("[PACKFORGE] auto: {}", r);
+            if (r.contains(" failed")) FAILED.add(id);
+            dev.packforge.Chat.bar("Pack Forge: captured " + AUTO_DONE.size() + "/" + wanted.size());
+            return;                                  // one per tick; the next tick shows the new count
         }
-        if (AUTO_DONE.containsAll(wanted.stream().filter(ALL::containsKey).toList())) {
+        if (AUTO_DONE.containsAll(wanted)) {
             autoFinished = true;
             PackForge.LOG.info("[PACKFORGE] done");
-            String msg = "Capture done: " + String.join(", ", AUTO_DONE) + " -> " + outDir()
-                + (FAILED.isEmpty() ? "" : " (failed: " + String.join(", ", FAILED) + ", see the log)");
-            dev.packforge.Chat.say(msg);
-            if (dev.packforge.Config.flag("exit")) Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());
+            dev.packforge.Chat.say("§a§l✔ Capture complete: " + wanted.size() + "/" + wanted.size() + " files saved. It is safe to quit now.§r\n§7" + outDir()
+                + (FAILED.isEmpty() ? "" : "\n§cFailed (see the log): " + String.join(", ", FAILED)));
+            dev.packforge.Chat.bar("§a§lPack Forge: capture complete, safe to quit");
+            if (dev.packforge.Config.flag("exit")) mc.execute(mc::stop);
+        } else if (ticksInWorld % 20 == 0) {
+            dev.packforge.Chat.bar("Pack Forge: captured " + AUTO_DONE.size() + "/" + wanted.size() + ", waiting for "
+                + wanted.stream().filter(i -> !AUTO_DONE.contains(i)).findFirst().orElse("?") + " …");
         }
     }
 

@@ -11,4 +11,10 @@ public final class Chat {
         Minecraft mc = Minecraft.getInstance();
         mc.execute(() -> { if (mc.player != null) mc.player.displayClientMessage(Component.literal("§6[Pack Forge]§r " + text), false); });
     }
+
+    /** The line above the hotbar. */
+    public static void bar(String text) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player != null) mc.player.displayClientMessage(Component.literal(text), true);
+    }
 }
