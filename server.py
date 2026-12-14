@@ -21,7 +21,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packexport  # noqa: E402
 from quests import Book
-from questlayout import PATTERN_INFO, plan_chapter
+from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
 from questlayout.plan import graph_of, _score as _layout_score  # noqa: E402
 from edits import EditStore, new_recipe_id, validate_recipe  # noqa: E402
@@ -453,6 +453,7 @@ class PackData:
         return {"count": len(g.quests), "screen": [w, h], "suggested": sug, "why": why,
                 "applied": applied["pattern"] if applied else None,
                 "current": _layout_score(g, cur_pos, "ltr", w, h) if g.quests else None,
+                "sigil_pinned": bool(applied and applied.get("sigil")),
                 "patterns": [{"pattern": k, "label": v[0], "blurb": v[1]} for k, v in PATTERN_INFO.items()]}
 
     def layout_template(self, chapter_id: str, pattern: str, w: float, h: float) -> dict | None:
@@ -477,7 +478,10 @@ class PackData:
         if t is None:
             return "unknown chapter or template"
         edits = self._layout_edits()
-        edits[chapter_id] = {"pattern": pattern, "positions": t["positions"]}
+        ch = self._raw_chapter(chapter_id)
+        g = graph_of(ch)
+        sx, sy = sigil_centre(g, {i: tuple(p) for i, p in t["positions"].items()})
+        edits[chapter_id] = {"pattern": pattern, "positions": t["positions"], "sigil": [sx, sy]}
         self._write_layout_edits(edits)
         return None
 
@@ -498,6 +502,10 @@ class PackData:
                 if q["id"] in pos:
                     q["x"], q["y"] = pos[q["id"]]
             ch["layout"] = applied["pattern"]
+            if applied.get("sigil"):     # the badge follows the screen frame, so it keeps its place in the corner
+                for im in ch["images"]:
+                    if "sigil" in (im.get("image") or ""):
+                        im["x"], im["y"] = applied["sigil"]
         viol = self._violation_index()
         for q in ch["quests"]:
             for t in (*q["tasks"], *q["rewards"]):
@@ -514,6 +522,91 @@ class PackData:
                 q["auto_title"] = True
             q["violations"] = viol.get(f"{ch['filename']}:{q['id']}", [])
         return ch
+
+    # ---- quest map (chapters and the links between them) and the list of every quest
+    def quest_map(self) -> dict:
+        b = self.book()
+        if b is None:
+            return {"nodes": [], "edges": [], "errors": []}
+        tree = b.tree()
+        chapters = {}
+        for g in tree["groups"]:
+            for c in g["chapters"]:
+                chapters[c["id"]] = {**c, "group": g["id"], "group_title": g["title"]}
+        home = {}
+        full = {cid: b.chapter(cid) for cid in chapters}
+        for cid, ch in full.items():
+            for q in ch["quests"]:
+                home.setdefault(q["id"], cid)
+        edges: dict = {}
+        missing = 0
+        for cid, ch in full.items():
+            for q in ch["quests"]:
+                for d in q["dependencies"]:
+                    src = home.get(d)
+                    if src is None:
+                        missing += 1
+                    elif src != cid:
+                        edges[(src, cid)] = edges.get((src, cid), 0) + 1
+        # layers: longest path from a chapter nothing leads into; links that close a loop are skipped
+        succ: dict = {}
+        for (a, c) in edges:
+            succ.setdefault(a, []).append(c)
+        layer, state = {c: 0 for c in chapters}, {}
+        back = set()
+
+        def visit(n):
+            state[n] = 1
+            for m in succ.get(n, []):
+                if state.get(m) == 1:
+                    back.add((n, m))
+                    continue
+                if state.get(m) is None:
+                    visit(m)
+            state[n] = 2
+        for c in chapters:
+            if c not in state:
+                visit(c)
+        order = [c for c in chapters]
+        changed = True
+        for _ in range(len(chapters) + 1):
+            if not changed:
+                break
+            changed = False
+            for (a, c) in edges:
+                if (a, c) in back:
+                    continue
+                if layer[c] < layer[a] + 1:
+                    layer[c] = layer[a] + 1
+                    changed = True
+        nodes = [{"id": c["id"], "title": c["title"], "icon": c["icon"], "quests": c["quest_count"],
+                  "group": c["group"], "group_title": c["group_title"], "layer": layer[c["id"]]} for c in chapters.values()]
+        return {"nodes": nodes,
+                "edges": [{"from": a, "to": c, "count": n, "loop": (a, c) in back} for (a, c), n in edges.items()],
+                "missing_dependencies": missing, "errors": tree["errors"]}
+
+    def quest_list(self) -> dict:
+        b = self.book()
+        if b is None:
+            return {"quests": [], "chapters": [], "errors": []}
+        tree = b.tree()
+        rows, chapters = [], []
+        known = set()
+        for g in tree["groups"]:
+            for c in g["chapters"]:
+                chapters.append({"id": c["id"], "title": c["title"], "group": g["title"]})
+                ch = self.quest_chapter(c["id"])
+                if ch is None:
+                    continue
+                for q in ch["quests"]:
+                    known.add(q["id"])
+                    rows.append({"id": q["id"], "title": q["title"], "auto_title": q.get("auto_title", False),
+                                 "chapter": c["id"], "chapter_title": c["title"], "group": g["title"],
+                                 "optional": q["optional"], "icon": q["icon"], "shape": q["shape"],
+                                 "tasks": [t.get("type") for t in q["tasks"]], "rewards": [t.get("type") for t in q["rewards"]],
+                                 "item": next((t["item"] for t in q["tasks"] if t.get("item")), None),
+                                 "deps": len(q["dependencies"]), "problems": len(q["violations"])})
+        return {"quests": rows, "chapters": chapters, "unplaced": [], "errors": tree["errors"]}
 
     def _rebuild(self):
         self._build_indexes()
@@ -1011,6 +1104,14 @@ def make_handler(state: ServerState):
 
             if path == "/api/quests":
                 self.send_json(pack_data.quest_tree())
+                return
+
+            if path == "/api/quests/map":
+                self.send_json(pack_data.quest_map())
+                return
+
+            if path == "/api/quests/list":
+                self.send_json(pack_data.quest_list())
                 return
 
             if path.startswith("/api/quests/layout/"):

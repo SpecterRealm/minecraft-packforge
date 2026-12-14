@@ -1,6 +1,7 @@
 import unittest
 
-from questlayout import auto_pick, plan_chapter
+from questlayout import auto_pick, plan_chapter, rank, sigil_centre
+from questlayout.plan import graph_of
 
 
 def chapter(deps, size=1.0):
@@ -36,6 +37,26 @@ class PlanTests(unittest.TestCase):
         self.assertFalse(any(t["score"]["fits"] for t in small["templates"]))
         pos = lambda p: {t["pattern"]: t["positions"] for t in p["templates"]}
         self.assertEqual(pos(big), pos(small))
+
+    def test_auto_does_nothing_when_no_template_beats_the_current_layout(self):
+        plan = plan_chapter(CHAIN, 28, 18)
+        plan["current"] = dict(plan["templates"][0]["score"])      # the chapter is already as good as the best template
+        self.assertIsNone(auto_pick(plan))
+
+    def test_rank_puts_a_layout_that_fits_before_one_that_runs_far_off_screen(self):
+        fits = {"fits": True, "overflow": 0, "defects": 1, "crossings": 9, "long_lines": 3, "longest_line": 20}
+        huge = {"fits": False, "overflow": 80, "defects": 0, "crossings": 0, "long_lines": 0, "longest_line": 5}
+        near = {"fits": False, "overflow": 4, "defects": 3, "crossings": 3, "long_lines": 0, "longest_line": 5}
+        self.assertLess(rank(fits), rank(near))
+        self.assertLess(rank(near), rank(huge))
+
+    def test_sigil_sits_in_the_top_left_corner_of_the_screen_frame(self):
+        g = graph_of(CHAIN)
+        left = {i: (float(n * 2), 0.0) for n, i in enumerate("abcde")}
+        moved = {i: (x + 10, y + 4) for i, (x, y) in left.items()}
+        sx, sy = sigil_centre(g, left)
+        mx, my = sigil_centre(g, moved)
+        self.assertEqual((mx - sx, my - sy), (10.0, 4.0))          # follows the chapter, so it keeps its place on screen
 
     def test_empty_chapter(self):
         plan = plan_chapter({"quests": []})

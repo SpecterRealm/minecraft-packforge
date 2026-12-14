@@ -30,6 +30,17 @@ while IFS= read -r -d '' f; do
   bash -n "$f" || fail=1
 done < <(find . -path ./.git -prune -o -name '*.sh' -type f -print0)
 
+echo "== web: static/index.html script syntax (when node is installed)"
+if command -v node >/dev/null 2>&1; then
+  python3 - <<'PY' > "${TMPDIR:-/tmp}/packforge-page.js"
+import re
+print("\n".join(re.findall(r"<script>(.*?)</script>", open("static/index.html").read(), re.S)))
+PY
+  node --check "${TMPDIR:-/tmp}/packforge-page.js" || fail=1
+else
+  echo "(node not found, skipped)"
+fi
+
 echo "== woodpecker: dollar escaping"
 python3 scripts/lint_woodpecker.py || fail=1
 

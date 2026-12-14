@@ -360,6 +360,15 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .q-tag { font: 600 9px var(--font-sans); letter-spacing: .04em; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; background: var(--surface-300, #2a2f3a); color: var(--ink-muted); }
 .q-tag-best { background: #1d3b2c; color: #6fd39b; } .q-tag-on { background: #1d2f4a; color: #7fb0ff; }
 .q-lay-note { font: 400 11px var(--font-sans); color: var(--ink-subtle); margin-top: 12px; line-height: 1.4; }
+.qm-bar, .ql-bar { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap; } .qm-bar h2, .ql-bar h2 { margin: 0; font: 700 15px var(--font-sans); }
+.qm-wrap { overflow: auto; padding: 8px; flex: 1; min-height: 0; } .qm-node { cursor: pointer; } .qm-node:hover rect { fill: #1d2330; }
+.qm-t { fill: var(--ink, #e6e9f0); font: 700 13px var(--font-sans); } .qm-s { fill: #8a93aa; font: 500 10px var(--font-sans); }
+.qm-legend { margin-left: auto; display: flex; gap: 12px; font: 500 11px var(--font-sans); color: var(--ink-muted); } .qm-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; } .qm-legend i.dash { background: none; border-top: 2px dashed #ffb347; height: 0; width: 14px; }
+.ql-search { flex: 1; min-width: 200px; max-width: 360px; height: 26px; padding: 0 8px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 500 12px var(--font-sans); }
+.ql-wrap { overflow: auto; flex: 1; min-height: 0; } table.ql { width: 100%; border-collapse: collapse; font: 500 12px var(--font-sans); }
+table.ql th { position: sticky; top: 0; background: var(--surface-100, #151922); text-align: left; padding: 8px 12px; font: 700 10px var(--font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-subtle); }
+table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql tbody tr { cursor: pointer; } table.ql tbody tr:hover { background: var(--surface-200); }
+.ql-grp { color: var(--ink-subtle); } .ql-ty { font: 500 11px var(--font-mono); color: var(--ink-muted); } .q-badge-bad { color: #ff6b6b; font-weight: 700; }
 .q-select { height: 24px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 500 11px var(--font-sans); }
 .q-off { font: 500 11px var(--font-mono); color: var(--pass); margin-right: 6px; } .q-off-warn { color: #ffb347; }
 .q-offscreen .q-shape { stroke: #ffb347; }
@@ -554,6 +563,8 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
       <a id="nav-tags" onclick="goView('tags')">Tags</a>
       <a id="nav-tiers" onclick="goView('tiers')">Tier Board</a>
       <a id="nav-quests" onclick="goView('quests')">Quests</a>
+      <a id="nav-qmap" onclick="goView('qmap')">Quest Map</a>
+      <a id="nav-qlist" onclick="goView('qlist')">Quest List</a>
       <a id="nav-check" onclick="goView('check')">Tier Check</a>
       <a id="nav-export" onclick="goView('export')">Export<span class="nav-dot" id="export-dot" style="display:none"></span></a>
     </nav>
@@ -725,6 +736,13 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
       <div class="export-scroll" id="export-scroll"><div class="loading">Loading…</div></div>
     </div>
 
+    <div class="full-view" id="view-qmap"><div class="qm-bar"><h2>Quest Map</h2><span class="q-sub" id="qm-sub"></span><span class="qm-legend" id="qm-legend"></span></div><div class="qm-wrap" id="qm-wrap"></div></div>
+    <div class="full-view" id="view-qlist">
+      <div class="ql-bar"><h2>Quest List</h2><span class="q-sub" id="ql-sub"></span>
+        <input class="ql-search" id="ql-q" placeholder="Search quests, items, chapters…" oninput="qlRender()">
+        <select class="q-select" id="ql-ch" onchange="qlRender()"><option value="">All chapters</option></select>
+        <select class="q-select" id="ql-type" onchange="qlRender()"><option value="">Any task</option></select></div>
+      <div class="ql-wrap" id="ql-wrap"></div></div>
     <div class="full-view" id="view-check">
       <div class="check-toolbar">
         <span id="check-violations"></span>
@@ -905,6 +923,8 @@ function goView(name) {
   if(name==='check'&&!_checkLoaded) loadCheck();
   if(name==='export') loadExport();
   if(name==='quests') { loadQuests(); if(_qChapter) setTimeout(qFit,0); }
+  if(name==='qmap') loadQMap();
+  if(name==='qlist') loadQList();
   if(name==='tags'&&!_tagsLoaded) loadTags();
 }
 
@@ -913,6 +933,8 @@ function handleHash() {
   const h=window.location.hash.slice(1);
   if(h==='export'){ goView('export'); return; }
   if(h==='quests'){ goView('quests'); return; }
+  if(h==='qmap'){ goView('qmap'); return; }
+  if(h==='qlist'){ goView('qlist'); return; }
   if(h==='tiers'){ goView('tiers'); return; }
   if(h==='check'){ goView('check'); return; }
   if(h==='tags'){ goView('tags'); return; }
@@ -2235,11 +2257,13 @@ async function qLayoutLoad(force) {
   } catch(e) { /* leave the panel as it is */ }
   if(_qLay.key===key) { _qLay.loading=false; _qLayoutRender(); }
 }
-function _qRank(s) { return [s.fits?0:1,s.defects,s.crossings,s.long_lines,s.longest_line]; }
-function _qBest() {
+function _qRank(s) { return [s.fits?0:1,s.overflow||0,s.defects,s.crossings,s.long_lines,s.longest_line]; }
+function _qLess(a,b) { for(let i=0;i<a.length;i++) if(a[i]!==b[i]) return a[i]<b[i]; return false; }
+function _qBest() {   // the best template, but only if it beats the chapter as it is now
   const t=Object.values(_qLay.tpl).filter(x=>x&&x.score);
-  t.sort((a,b)=>{const A=_qRank(a.score),B=_qRank(b.score); for(let i=0;i<A.length;i++) if(A[i]!==B[i]) return A[i]-B[i]; return 0;});
-  return t[0]||null;
+  t.sort((a,b)=>_qLess(_qRank(a.score),_qRank(b.score))?-1:_qLess(_qRank(b.score),_qRank(a.score))?1:0);
+  const cur=_qLay.info&&_qLay.info.current;
+  return t[0]&&(!cur||_qLess(_qRank(t[0].score),_qRank(cur)))?t[0]:null;
 }
 function _qThumb(t) {
   const ids=Object.keys(t.positions); if(!ids.length) return '';
@@ -2266,7 +2290,7 @@ function _qLayoutRender() {
   let html='<button class="q-close" onclick="qLayoutToggle()">✕</button><h3 style="margin:0 0 2px;font:700 15px var(--font-sans)">Layout templates</h3>'+
     '<div class="q-sub">'+(I?I.count:'…')+' quests · the screen shows about '+w+' × '+h+' quest units</div>';
   if(!I) { p.innerHTML=html+'<div class="q-lay-note">Loading…</div>'; return; }
-  html+='<div class="q-lay-actions"><button class="btn-sm" '+(_qLay.busy||!best?'disabled':'')+' onclick="qLayoutAuto()" title="Apply the template that fits this screen best">Auto arrange</button>'+
+  html+='<div class="q-lay-actions"><button class="btn-sm" '+(_qLay.busy||!best?'disabled':'')+' onclick="qLayoutAuto()" title="Apply the template that fits this screen best">Auto arrange</button>'+(!best&&!_qLay.loading?'<span class="q-lay-note" style="margin:0">no template beats the current layout</span>':'')+
     (I.applied?'<button class="btn-sm" onclick="qLayoutReset()">Reset to original</button>':'')+'</div>';
   if(I.current) html+='<div class="q-lay-cur"><b>'+(I.applied?'Current ('+esc((I.patterns.find(x=>x.pattern===I.applied)||{}).label||I.applied)+')':'Current (original)')+'</b><div class="q-lay-stat">'+_qStat(I.current)+'</div></div>';
   html+='<div class="q-lay-list">';
@@ -2292,6 +2316,55 @@ async function _qLayPost(path,body) {
 function qLayoutApply(pattern) { return _qLayPost('/api/quests/layout/apply',{chapter:_qChapter.id,pattern}); }
 function qLayoutAuto() { const b=_qBest(); if(b) return qLayoutApply(b.pattern); }
 function qLayoutReset() { return _qLayPost('/api/quests/layout/reset',{chapter:_qChapter.id}); }
+
+// ---- quest map: chapters and the links between them
+let _qmLoaded=false;
+const _QM_COL=['#5b8def','#4caf7d','#d98cff','#ffb347','#ff6b6b','#4dd0e1','#c0ca33','#f48fb1'];
+async function loadQMap() {
+  const wrap=document.getElementById('qm-wrap'); wrap.innerHTML='<div class="loading">Loading…</div>';
+  let m; try { m=await api('/api/quests/map'); } catch(e) { wrap.innerHTML='<div class="loading">'+esc(e.message)+'</div>'; return; }
+  const groups=[...new Map(m.nodes.map(n=>[n.group,n.group_title])).entries()];
+  const gc=Object.fromEntries(groups.map(([id],i)=>[id,_QM_COL[i%_QM_COL.length]]));
+  const cols={}; m.nodes.forEach(n=>(cols[n.layer]=cols[n.layer]||[]).push(n));
+  const W=190,H=58,GX=90,GY=22, pos={};
+  Object.keys(cols).forEach(l=>{ cols[l].sort((a,b)=>groups.findIndex(g=>g[0]===a.group)-groups.findIndex(g=>g[0]===b.group)); cols[l].forEach((n,i)=>pos[n.id]={x:20+l*(W+GX),y:20+i*(H+GY)}); });
+  const nl=Math.max(...Object.keys(cols).map(Number))+1, rows=Math.max(...Object.values(cols).map(c=>c.length));
+  const edges=m.edges.map(e=>{ const a=pos[e.from], b=pos[e.to]; if(!a||!b) return '';
+    const x1=a.x+W,y1=a.y+H/2,x2=b.x,y2=b.y+H/2, back=x2<=x1, dx=back?-60:Math.max(30,(x2-x1)/2);
+    const d=back?'M'+a.x+' '+y1+'C'+(a.x-50)+' '+(y1+40)+' '+(b.x+W+50)+' '+(y2+40)+' '+(b.x+W)+' '+y2
+              :'M'+x1+' '+y1+'C'+(x1+dx)+' '+y1+' '+(x2-dx)+' '+y2+' '+x2+' '+y2;
+    return '<path d="'+d+'" fill="none" stroke="'+(e.loop?'#ffb347':'#6b7385')+'" stroke-width="'+Math.min(1+e.count*.6,4)+'"'+(e.loop?' stroke-dasharray="5 4"':'')+' marker-end="url(#qm-arrow)"><title>'+e.count+' quest link'+(e.count===1?'':'s')+(e.loop?' (loops back)':'')+'</title></path>'; }).join('');
+  const nodes=m.nodes.map(n=>{ const p=pos[n.id];
+    return '<g class="qm-node" transform="translate('+p.x+','+p.y+')" onclick="qmOpen(\''+esc(n.id)+'\')"><rect width="'+W+'" height="'+H+'" rx="6" fill="#171b24" stroke="'+gc[n.group]+'" stroke-width="1.5"/>'+
+      '<text x="12" y="24" class="qm-t">'+esc(n.title)+'</text><text x="12" y="43" class="qm-s">'+n.quests+' quests · '+esc(n.group_title)+'</text></g>'; }).join('');
+  wrap.innerHTML='<svg width="'+(40+nl*(W+GX))+'" height="'+(40+rows*(H+GY))+'"><defs><marker id="qm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8a93aa"/></marker></defs>'+edges+nodes+'</svg>';
+  document.getElementById('qm-sub').textContent=m.nodes.length+' chapters · '+m.edges.length+' links between chapters. Click a chapter to open it.';
+  document.getElementById('qm-legend').innerHTML=groups.map(([id,t])=>'<span><i style="background:'+gc[id]+'"></i>'+esc(t)+'</span>').join('')+'<span><i class="dash"></i>link that loops back</span>';
+}
+async function qmOpen(id) { goView('quests'); await loadQuests(); await openChapter(id); }
+
+// ---- quest list: every quest, with its chapter
+let _qlData=null;
+async function loadQList() {
+  const wrap=document.getElementById('ql-wrap'); if(_qlData) { qlRender(); return; }
+  wrap.innerHTML='<div class="loading">Loading…</div>';
+  try { _qlData=await api('/api/quests/list'); } catch(e) { wrap.innerHTML='<div class="loading">'+esc(e.message)+'</div>'; return; }
+  document.getElementById('ql-ch').innerHTML='<option value="">All chapters</option>'+(_qlData.unplaced.length?'<option value="-">Not in a chapter ('+_qlData.unplaced.length+')</option>':'')+
+    _qlData.chapters.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.group)+' › '+esc(c.title)+'</option>').join('');
+  const types=[...new Set(_qlData.quests.flatMap(q=>q.tasks))].filter(Boolean).sort();
+  document.getElementById('ql-type').innerHTML='<option value="">Any task</option>'+types.map(t=>'<option>'+esc(t)+'</option>').join('');
+  qlRender();
+}
+function qlRender() {
+  if(!_qlData) return;
+  const q=document.getElementById('ql-q').value.trim().toLowerCase(), ch=document.getElementById('ql-ch').value, ty=document.getElementById('ql-type').value;
+  const rows=(ch==='-'?_qlData.unplaced:_qlData.quests).filter(r=>(!ch||ch==='-'||r.chapter===ch)&&(!ty||r.tasks.includes(ty))&&(!q||(r.title+' '+r.chapter_title+' '+(r.item||'')+' '+r.id).toLowerCase().includes(q)));
+  document.getElementById('ql-sub').textContent=rows.length+' of '+_qlData.quests.length+' quests · '+_qlData.unplaced.length+' not in a chapter';
+  document.getElementById('ql-wrap').innerHTML='<table class="ql"><thead><tr><th></th><th>Quest</th><th>Chapter</th><th>Tasks</th><th>Needs</th><th></th></tr></thead><tbody>'+
+    rows.map(r=>'<tr onclick="qlOpen(\''+esc(r.chapter)+'\',\''+esc(r.id)+'\')"><td>'+_qIconHtml(r.icon,24)+'</td><td>'+esc(r.title)+(r.auto_title?' <small>(auto)</small>':'')+(r.optional?' <span class="q-b-opt">optional</span>':'')+
+      '</td><td><span class="ql-grp">'+esc(r.group)+' ›</span> '+esc(r.chapter_title)+'</td><td class="ql-ty">'+esc([...new Set(r.tasks)].join(', '))+'</td><td>'+r.deps+'</td><td>'+(r.problems?'<span class="q-badge-bad">!</span>':'')+'</td></tr>').join('')+'</tbody></table>';
+}
+async function qlOpen(cid,qid) { goView('quests'); await loadQuests(); await openChapter(cid); selectQuest(qid); qCenter(qid); }
 
 let _checkLoaded=false;
 

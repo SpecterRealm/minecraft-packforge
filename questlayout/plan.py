@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from .graph import Graph
-from .lint import MAX_HEIGHT, MAX_WIDTH, DEFECTS, extent, lint, longest_line
+from .lint import MAX_HEIGHT, MAX_WIDTH, DEFECTS, box_at, extent, lint, longest_line
 from .patterns import PATTERNS, layout, suggest_pattern
 
 PATTERN_INFO = {
@@ -46,11 +46,13 @@ def _score(g: Graph, pos: dict, pattern: str, max_w: float, max_h: float) -> dic
         "width": round(w, 2), "height": round(h, 2),
         "longest_line": round(longest_line(g, pos), 2),
         "fits": w <= max_w + 1e-6 and h <= max_h + 1e-6,
+        "overflow": round(max(0.0, w - max_w) + max(0.0, h - max_h), 2),
     }
 
 
-def _rank(s: dict):
-    return (not s["fits"], s["defects"], s["crossings"], s["long_lines"], s["longest_line"])
+def rank(s: dict):
+    """Lower is better: fits the screen, then how far over it is, then blocked lines, crossings, long lines."""
+    return (not s["fits"], s["overflow"], s["defects"], s["crossings"], s["long_lines"], s["longest_line"])
 
 
 def plan_chapter(chapter: dict, max_width: float = MAX_WIDTH, max_height: float = MAX_HEIGHT) -> dict:
@@ -70,7 +72,7 @@ def plan_chapter(chapter: dict, max_width: float = MAX_WIDTH, max_height: float 
         label, blurb = PATTERN_INFO[name]
         out.append({"pattern": name, "label": label, "blurb": blurb, "score": _score(g, pos, name, max_width, max_height),
                     "positions": {i: [p[0], p[1]] for i, p in pos.items()}})
-    out.sort(key=lambda t: _rank(t["score"]))
+    out.sort(key=lambda t: rank(t["score"]))
     suggested, why = suggest_pattern(g)
     return {"count": len(g.quests), "screen": [max_width, max_height],
             "current": _score(g, cur, "ltr", max_width, max_height),
@@ -78,5 +80,30 @@ def plan_chapter(chapter: dict, max_width: float = MAX_WIDTH, max_height: float 
 
 
 def auto_pick(plan: dict) -> dict | None:
-    """The template Auto applies: the best one that fits the screen (else the least bad)."""
-    return plan["templates"][0] if plan["templates"] else None
+    """The template Auto applies: the best-ranked one, but only when it beats the chapter as it is now."""
+    if not plan["templates"]:
+        return None
+    best = plan["templates"][0]
+    cur = plan["current"]
+    return best if cur is None or rank(best["score"]) < rank(cur) else None
+
+
+# The part of the quest panel the player sees when the game opens a chapter (see cp-verdant quest_layout_lib render.screen_frame).
+CHAPTER_LIST = 4.3
+SIGIL_SIZE, SIGIL_INSET, SNAP = 2.5, 0.5, 0.25
+
+
+def frame_centre(g: Graph, pos: dict) -> tuple[float, float]:
+    """Where the game centres the chapter: the autofocus quest, else the middle of the box round every quest."""
+    if g.autofocus in pos:
+        return pos[g.autofocus]
+    boxes = [box_at(g, pos, i) for i in pos]
+    return ((min(b[0] for b in boxes) + max(b[2] for b in boxes)) / 2, (min(b[1] for b in boxes) + max(b[3] for b in boxes)) / 2)
+
+
+def sigil_centre(g: Graph, pos: dict, max_w: float = MAX_WIDTH, max_h: float = MAX_HEIGHT) -> tuple[float, float]:
+    """Centre of the sigil badge: SIGIL_INSET in from the top-left corner of the screen frame (chapter list pinned)."""
+    fx, fy = frame_centre(g, pos)
+    x0, y0 = fx + CHAPTER_LIST / 2 - max_w / 2, fy - max_h / 2
+    snap = lambda v: round(v / SNAP) * SNAP + 0.0
+    return snap(x0 + SIGIL_INSET + SIGIL_SIZE / 2), snap(y0 + SIGIL_INSET + SIGIL_SIZE / 2)
