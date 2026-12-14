@@ -34,6 +34,7 @@ import configs as _configs
 from headless import logs as _logs
 from headless import sources as _sources
 import modcards as _mc
+import packissues as _pi
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -512,6 +513,45 @@ class PackData:
         return self._impact
 
     # ---- mod cards: what each mod is, what it needs, and what the pack loses without it
+    def pack_issues(self, kind: str = "", q: str = "") -> dict:
+        """Everything wrong that the captured data can show, in one ranked list."""
+        found: list[dict] = []
+        log = self.issues("recipes")
+        if log.get("has_data"):
+            by: dict[str, list[str]] = {}
+            for e in log["rows"]:
+                by.setdefault(e["mod"], []).append(e["id"])
+            found += _pi.recipe_failures(by)
+        rows, idx, lix = [], self._index(), self._loot_index()
+        for item, qs in self._quest_items().items():
+            if item.startswith("#"):
+                continue
+            for qq in qs:
+                if qq["role"] != "task":
+                    continue
+                if item not in self.items:
+                    state = "missing"
+                elif (item not in self.item_to_layer and item not in self.hand_sources and not idx.get(item)
+                      and not _loot.natural(lix.get(item, []))):
+                    state = "unmade"
+                else:
+                    continue
+                rows.append({"item": item, "quest": qq["title"], "chapter": qq["chapter"], "state": state})
+        found += _pi.quest_items(rows, {i: self.name_of(i) for i in {r["item"] for r in rows}})
+        kv = self.keybindings(status="all", limit=10000)
+        if kv.get("has_data"):
+            keys = _keys.load(self.ref.workspace_dir / "capture" / "mod" / "keybindings.json")
+            ov = {r["id"]: r["owner"] for r in kv["rows"]}
+            found += _pi.key_conflicts(_keys.conflicts(keys), ov, {r["id"]: r["name"] for r in kv["rows"]})
+        runs = self.impact().get("runs") or []
+        found += _pi.failed_starts(runs) + _pi.noisy_mods(runs) + _pi.tier_breaks(self.violations.get("violations", []))
+        found = _pi.rank(found)
+        total = _pi.summary(found)
+        ql = q.lower().strip()
+        shown = [i for i in found if (not kind or i["kind"] == kind or i["severity"] == kind)
+                 and (not ql or ql in (i["title"] + " " + i["mod"] + " " + i["detail"]).lower())]
+        return {"has_data": True, "summary": total, "total": len(shown), "issues": shown[:600]}
+
     def _mod_list(self) -> list[dict]:
         try:
             return json.loads((self.ref.workspace_dir / "capture" / "mod" / "mods.json").read_text(encoding="utf-8"))["data"]["mods"]
@@ -531,7 +571,8 @@ class PackData:
                     for q in (ch or {}).get("quests", []):
                         for t in (*q["tasks"], *q["rewards"]):
                             if t.get("item"):
-                                out.setdefault(t["item"], []).append({"id": q["id"], "title": q["title"], "chapter": c["title"]})
+                                out.setdefault(t["item"], []).append({"id": q["id"], "title": q["title"], "chapter": c["title"],
+                                                                      "role": "task" if t in q["tasks"] else "reward"})
         self._qitems = out
         return out
 
@@ -1714,6 +1755,10 @@ def make_handler(state: ServerState):
 
             if path == "/api/configs":
                 self.send_json(pack_data.configs(qs.get("q", [""])[0], qs.get("status", ["all"])[0], int(qs.get("limit", ["300"])[0] or 300)))
+                return
+
+            if path == "/api/packissues":
+                self.send_json(pack_data.pack_issues(qs.get("kind", [""])[0], qs.get("q", [""])[0]))
                 return
 
             if path == "/api/modcards":

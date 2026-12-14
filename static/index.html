@@ -604,6 +604,14 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .mod-lose-title { font-weight: 600; margin-bottom: 4px; }
 .mod-lose ul { margin: 6px 0 0 16px; padding: 0; }
 .mod-note { margin-top: 6px; color: var(--ink-subtle); font-size: 11px; }
+
+.health-row { display: flex; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 12px; }
+.health-row:hover { background: var(--surface-100); }
+.health-sev { flex: 0 0 56px; font: 600 10px var(--font-mono); text-transform: uppercase; padding-top: 2px; }
+.sev-high .health-sev { color: #e55; } .sev-medium .health-sev { color: #e9a23b; } .sev-low .health-sev { color: var(--ink-subtle); }
+.health-main b { font-size: 13px; }
+.health-detail { color: var(--ink-muted); margin-top: 2px; }
+.health-sample { color: var(--ink-subtle); margin-top: 2px; font: 11px var(--font-mono); }
 </style>
 </head>
 <body>
@@ -643,7 +651,10 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
         </div>
       </div>
       <div class="nav-group">
-        <a id="nav-issues" class="nav-main" onclick="goView('issues')" title="Recipes that failed to load and other errors from the game log">Health<span class="nav-count" id="health-count"></span></a>
+        <a id="nav-health" class="nav-main" onclick="goView('health')" title="Everything wrong with the pack that the captured data can show, worst first">Health<span class="nav-count" id="health-count"></span></a>
+        <div class="nav-menu">
+          <a id="nav-issues" onclick="goView('issues')" title="Recipes that failed to load and other errors from the game log">Log Issues</a>
+        </div>
       </div>
       <div class="nav-group">
         <a id="nav-export" class="nav-main" onclick="goView('export')">Export<span class="nav-dot" id="export-dot" style="display:none"></span></a>
@@ -790,6 +801,12 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
           <option value="items">Most items</option><option value="recipes">Most recipes</option><option value="used">Most used by other mods' recipes</option>
           <option value="needed">Most mods depend on it</option><option value="errors">Most log errors</option><option value="name">Name</option></select></div>
       <div class="board-scroll"><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div></div>
+    </div>
+
+    <div class="full-view" id="view-health">
+      <div class="board-toolbar"><b>Pack Issues</b><span id="health-summary">Everything the captured data shows is wrong, worst first.</span></div>
+      <div class="map-controls"><span id="health-chips"></span><input id="health-q" type="search" placeholder="Search mod or text" oninput="healthSearchSoon()"></div>
+      <div class="board-scroll"><div id="health-list"><div class="loading">Loading… the first time takes a few seconds.</div></div></div>
     </div>
 
     <div class="full-view" id="view-issues">
@@ -1071,6 +1088,7 @@ function goView(name) {
   if(name==='loot') loadLoot();
   if(name==='impact') loadImpact();
   if(name==='mods') loadMods();
+  if(name==='health') loadHealth();
   if(name==='cfg') loadCfg();
   if(name==='issues') loadIssues();
   if(name==='check'&&!_checkLoaded) loadCheck();
@@ -1085,7 +1103,7 @@ window.addEventListener('hashchange',handleHash);
 
 // the number of recipes the game failed to load, on the Health tab
 async function updateNavCounts(){
-  try { const d=await api('/api/issues?kind=recipes'); if(d.has_data) document.getElementById('health-count').textContent=d.counts.recipes||''; } catch(e){}
+  try { const d=await api('/api/packissues'); if(d.has_data) document.getElementById('health-count').textContent=d.summary.high||''; } catch(e){}
 }
 setTimeout(updateNavCounts,800);
 function handleHash() {
@@ -1099,7 +1117,7 @@ function handleHash() {
   if(h==='mach'){ goView('mach'); return; }
   if(h==='check'){ goView('check'); return; }
   if(h==='tags'){ goView('tags'); return; }
-  if(['mods','impact','cfg','issues','loot','gens','keys'].includes(h)){ goView(h); return; }
+  if(['health','mods','impact','cfg','issues','loot','gens','keys'].includes(h)){ goView(h); return; }
   if(h.startsWith('item/')){
     goSearch();
     const id=decodeURIComponent(h.slice(5));
@@ -2099,6 +2117,31 @@ async function machSave(i,mode){
   const res=await post('/api/machines/set',{type:r.type,stations});
   if(!res.ok){ msg.textContent=res.error; return; }
   _boardLoaded=false; _machOpen=null; loadMach();
+}
+
+// ── Pack issues ───────────────────────────────────────────────────────────────
+let _hKind='', _hTimer=null, _hList=[];
+function healthSearchSoon(){ clearTimeout(_hTimer); _hTimer=setTimeout(loadHealth,250); }
+function healthFilter(k){ _hKind=k; loadHealth(); }
+const HEALTH_KINDS=[['','All'],['high','High'],['medium','Medium'],['low','Low'],['recipe_failed','Recipes failed'],['quest_item_missing','Quest item missing'],['quest_item_unmade','Quest item unmade'],['key_conflict','Key conflicts'],['start_failed','Won\'t start'],['noisy_mod','Noisy mods']];
+async function loadHealth(){
+  const d=await api('/api/packissues?kind='+_hKind+'&q='+encodeURIComponent(document.getElementById('health-q').value.trim())), el=document.getElementById('health-list');
+  if(!d.has_data){ el.innerHTML='<div class="board-empty" style="padding:24px">No data yet.</div>'; return; }
+  const s=d.summary;
+  document.getElementById('health-chips').innerHTML=HEALTH_KINDS.map(([id,l])=>{ const n=id===''?s.high+s.medium+s.low:(s[id]!==undefined?s[id]:s.kinds[id]||0); return '<span class="map-chip'+(id===_hKind?' on':'')+'" onclick="healthFilter(\''+id+'\')">'+l+' '+n+'</span>'; }).join('');
+  document.getElementById('health-summary').textContent=d.total+' shown. High means something is broken; medium means probably wrong; low is worth a look.';
+  _hList=d.issues;
+  el.innerHTML=d.issues.map((i,n)=>'<div class="health-row sev-'+i.severity+'" onclick="healthGo('+n+')">'+
+    '<span class="health-sev">'+i.severity+'</span><div class="health-main"><b>'+esc(i.title)+'</b>'+
+    '<div class="health-detail">'+esc(i.detail)+'</div>'+(i.sample.length?'<div class="health-sample">'+i.sample.map(esc).join(' · ')+(i.count>i.sample.length?' …':'')+'</div>':'')+'</div></div>').join('')||'<div class="board-empty" style="padding:24px">Nothing found.</div>';
+}
+function healthGo(n){
+  const l=(_hList[n]||{}).link||{};
+  if(l.view==='item'){ goItem(l.id); return; }
+  if(!l.view) return;
+  goView(l.view);
+  const q=document.getElementById({issues:'issues-q',keys:'keys-q',mods:'mods-q'}[l.view]||'');
+  if(q&&l.q){ q.value=l.q; q.dispatchEvent(new Event('input')); }
 }
 
 // ── Mod cards ─────────────────────────────────────────────────────────────────
