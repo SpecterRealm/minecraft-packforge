@@ -65,6 +65,20 @@ class T(unittest.TestCase):
         self.assertEqual(bad["grade"]["space"], "bad")
         self.assertEqual(create["verdict"], "ok")
 
+    def test_review_tools(self):
+        def tool(i, layer, level, speed, dur, area=1, upkeep="manual"):
+            r = row(i, layer, None, system="", unit="")
+            r.update(level=level, speed=speed, durability=dur, area=area, upkeep=upkeep, used_in=1)
+            return r
+        iron, hammer, gold = tool("iron", 2, "iron", 6, 250), tool("hammer", 4, "iron", 4, 900, area=9), tool("gold", 3, "gold", 12, 32)
+        rows = [iron, hammer, gold]
+        c.review(rows, ["iron", "hammer", "gold"], "tool")
+        self.assertIn("biggest area", hammer["best"])
+        self.assertTrue(any(n["level"] == "info" and "bigger area" in n["text"] for n in hammer["notes"]))
+        self.assertTrue(any("faster" in n["text"] for n in gold["notes"]))
+        self.assertEqual(iron["grade"]["level"], "good")
+        self.assertEqual([a["key"] for a in c.axis_list("tool")], ["level", "speed", "durability", "area", "upkeep"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -617,6 +617,7 @@ class PackData:
     def _cmp_data(self) -> dict:
         if "_cmp" not in self.__dict__:
             self._cmp = {"tips": {i["id"]: i["lines"] for i in self._cap_json("tooltips.json").get("items", [])},
+                         "comp": {i["id"]: i for i in self._cap_json("items.json").get("items", []) if i.get("maxStack") == 1},
                          "emc": {e["id"]: e["emc"] for e in self._cap_json("emc.json").get("emc", [])}, "craft": {}}
             for r in self.recipes.values():
                 res = r.get("result")
@@ -655,12 +656,45 @@ class PackData:
         facts = _lib.item_facts(self.library_dir, iid, libc)
         m = _cmp.merge(auto, hand, facts)
         m["system"] = m["system"] or _cmp.system_of(mod)
-        m.update({k: facts.get(k) for k in ("setup", "upkeep", "footprint", "animated")})
+        tool = self._tool_auto(iid)
+        m.update({k: facts.get(k, tool.get(k)) for k in ("setup", "upkeep", "footprint", "animated", "level", "speed", "durability", "area", "customizable")})
+        m["tool_source"] = {k: ("library" if k in facts else "data") for k in tool if tool.get(k) is not None}
         m["used_in"] = len(self.recipes_using_item.get(iid, []))
         rec = d["craft"].get(iid)
         cost = [f"{c['count']}× {self.name_of(c['what']) if c['what'] in self.items else c['what']}" for c in _gens.crafting_cost(rec)] if rec else []
         return {"id": iid, "name": self.name_of(iid), "mod": _mod_display(mod), "layer": self.item_to_layer.get(iid), "emc": d["emc"].get(iid),
                 "cost": cost, **m}
+
+    _VANILLA_SPEED = {"wooden": 2, "stone": 4, "iron": 6, "diamond": 8, "netherite": 9, "golden": 12}
+
+    def _tool_auto(self, iid: str) -> dict:
+        """What the capture says about a tool: durability, mining level, and for vanilla tools the speed."""
+        it = self._cmp_data()["comp"].get(iid)
+        if not it:
+            return {}
+        comps = it.get("components", {})
+        dur = it.get("maxDamage") or 0
+        try:
+            dur = dur or int(comps.get("minecraft:max_damage", 0))
+        except ValueError:
+            pass
+        m = re.search(r"incorrect_for_(\w+?)_tool", comps.get("minecraft:tool", ""))
+        level = {"wooden": "wood", "gold": "gold"}.get(m.group(1), m.group(1)) if m else None
+        if level == "wood":
+            level = "wooden"
+        out = {"durability": dur or None, "level": level if level in _cmp.LEVELS else None}
+        name = iid.partition(":")[2]
+        if iid.startswith("minecraft:"):
+            out["speed"] = self._VANILLA_SPEED.get(name.split("_")[0])
+        if iid.startswith("minecraft:"):
+            out["area"] = 1                  # other mods' area (3x3 hammers and the like) is not in the capture
+        if any("energy" in k for k in comps):
+            out["upkeep"] = "power"
+        elif dur:
+            out["upkeep"] = "manual"
+        if iid.split(":")[0] in ("silentgear", "tconstruct"):
+            out["customizable"] = True
+        return out
 
     def compare(self) -> dict:
         data = _cmp.load(self._compare_file())
@@ -671,8 +705,20 @@ class PackData:
             plan = [i for i in g.get("plan", []) if i in g["items"]]
             _cmp.flags(rows)
             _cmp.plan_flags(rows, plan)
-            _cmp.review(rows, plan)
-            groups.append({"id": g["id"], "name": g["name"], "plan": plan, "rows": _cmp.order(rows, plan)})
+            kind = g.get("kind", "producer")
+            _cmp.review(rows, plan, kind)
+            for r in rows:
+                if kind == "tool":
+                    bits = [str(r["level"]).capitalize() if r.get("level") else "level ?"]
+                    if r.get("speed") is not None:
+                        bits.append(f"speed {r['speed']:g}")
+                    if r.get("durability"):
+                        bits.append(f"{r['durability']:,} uses")
+                    r["headline"] = " · ".join(bits)
+                else:
+                    r["headline"] = f"{r['output']:,g} {r['unit']}" if r["output"] is not None else "output ?"
+            groups.append({"id": g["id"], "name": g["name"], "kind": kind, "axes": _cmp.axis_list(kind), "plan": plan,
+                           "rows": _cmp.order(rows, plan)})
         return {"has_data": True, "groups": groups, "setup_choices": _lib.SETUP, "upkeep_choices": _lib.UPKEEP}
 
     def compare_edit(self, body: dict) -> str | None:
@@ -684,7 +730,7 @@ class PackData:
             name = str(body["new"]).strip()
             slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "group"
             if not any(g["id"] == slug for g in gs):
-                gs.append({"id": slug, "name": name, "items": []})
+                gs.append({"id": slug, "name": name, "items": [], "kind": "tool" if body.get("kind") == "tool" else "producer"})
         elif body.get("delete_group"):
             data["groups"] = [g for g in gs if g["id"] != gid]
         elif gid:
@@ -718,6 +764,9 @@ class PackData:
 
     def _cmp_suggest(self, kind: str) -> list[str]:
         d = self._cmp_data()
+        if kind == "pickaxe":
+            tags = self.tags.get("item", {})
+            return sorted({i for t in ("minecraft:pickaxes", "c:tools/mining_tool", "c:tools/hammer") for i in tags.get(t, []) if i in self.items})
         if kind == "cobble":
             return [i for i in self.items if re.search(r"^cobblegengalore:block_gen_|^createcobblestone:mechanical_generator$", i)]
         rx = re.compile(r"(generator|dynamo|turbine|solar_panel|magmator|furnator|boiler|water_wheel|steam_engine|windmill_bearing)", re.I)

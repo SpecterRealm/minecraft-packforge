@@ -643,7 +643,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .cc-more { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; cursor: default; }
 .cc-form { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0; } .cc-form label { display: flex; gap: 4px; align-items: center; font-size: 11px; color: var(--ink-muted); }
 .cc-legend { padding: 0 14px 14px; font-size: 11px; color: var(--ink-subtle); } .cc-legend .cc-ax { margin: 0 2px; }
-.cc-changes { margin: 8px 12px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-100); font-size: 12px; }
+.cc-changes { margin: 0 12px 16px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-100); font-size: 12px; }
 </style>
 </head>
 <body>
@@ -844,9 +844,8 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
         <span style="flex:1"></span>
         <label style="font-size:12px;display:flex;gap:4px;align-items:center;white-space:nowrap" title="Show every field as a table"><input type="checkbox" id="cmp-table" style="width:auto" onchange="loadCompare()">table</label>
         <select onchange="cmpMenu(this)" title="More"><option value="">More…</option><option value="new">New group</option><option value="cobble">Add cobble generators</option>
-          <option value="power">Add power generators</option><option value="delete">Delete this group</option></select></div>
-      <div id="cmp-changes"></div>
-      <div class="board-scroll"><div id="cmp-body"><div class="loading">Loading…</div></div></div>
+          <option value="power">Add power generators</option><option value="pickaxes">New pickaxe group</option><option value="delete">Delete this group</option></select></div>
+      <div class="board-scroll"><div id="cmp-body"><div class="loading">Loading…</div></div><div id="cmp-changes"></div></div>
     </div>
 
     <div class="full-view" id="view-overlap">
@@ -2216,13 +2215,19 @@ async function loadCompare(){
   }).join('')+'</tbody></table>';
   document.getElementById('cmp-summary').textContent=g.rows.length+' items'+(g.plan.length?', '+g.plan.length+' in your plan (shown first, in your order)':'; add items to your plan to set the order players should meet them')+'. Hover a flag for why.';
 }
-function cmpMenu(sel){ const v=sel.value; sel.value=''; if(v==='new') cmpNew(); else if(v==='delete') cmpDelete(); else if(v) cmpSuggest(v); }
+function cmpMenu(sel){ const v=sel.value; sel.value=''; if(v==='new') cmpNew(); else if(v==='delete') cmpDelete(); else if(v==='pickaxes') cmpPickaxes(); else if(v) cmpSuggest(v); }
+async function cmpPickaxes(){
+  await fetch('/api/compare/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({new:'Pickaxes',kind:'tool'})});
+  await fetch('/api/compare/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({group:'pickaxes',suggest:'pickaxe'})});
+  await loadCompare(); document.getElementById('cmp-group').value='pickaxes'; loadCompare();
+}
 const AX_LABEL={output:'Output',space:'Space',moving:'Moving parts',setup:'Setup',upkeep:'Upkeep'};
 const AX_TIP={output:'How much it makes',space:'Blocks one working setup takes',moving:'Animated parts (more render and server load)',setup:'self-contained → adjacent blocks → piped input or needs a network (rotation, power) → multiblock',upkeep:'passive → rotation or power → fuel → manual'};
+let _cmpAxes=[];
 function cmpCard(r){
   const ie=esc(r.id), warn=r.notes.find(n=>n.level==='warn'), info=r.notes.find(n=>n.level==='info');
-  const out=r.output!=null?'<span class="cc-out">'+(+r.output).toLocaleString()+'</span> <span class="cc-unit">'+esc(r.unit)+'</span>':'<span class="cc-unit">output ?</span>';
-  const dots=Object.keys(AX_LABEL).map(k=>'<span class="cc-ax g-'+(r.grade[k]||'none')+'" title="'+esc(AX_TIP[k]+(r.missing.includes(k)?' (not filled in)':''))+'">'+AX_LABEL[k]+'</span>').join('');
+  const out='<span class="cc-out">'+esc(r.headline)+'</span>';
+  const dots=_cmpAxes.map(a=>'<span class="cc-ax g-'+(r.grade[a.key]||'none')+'" title="'+esc(a.tip+(r.missing.includes(a.key)?' (not filled in)':''))+'">'+esc(a.label)+'</span>').join('')+(r.customizable?'<span class="cc-best" style="border-color:#6aa7ff;color:#6aa7ff">customizable</span>':'');
   return '<div class="cc v-'+r.verdict+'" draggable="true" data-id="'+ie+'" onclick="cmpOpen(\''+ie+'\')">'+
     '<div class="cc-top">'+(r.step!=null?'<span class="cc-step">'+(r.step+1)+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="mod-id">'+esc(r.mod)+(r.layer!=null?' · layer '+r.layer:'')+'</span><span style="flex:1"></span>'+out+'</div>'+
     '<div class="cc-axes">'+dots+(r.best||[]).map(t=>'<span class="cc-best">'+esc(t)+'</span>').join('')+'</div>'+
@@ -2230,6 +2235,7 @@ function cmpCard(r){
     '<div class="cc-more" id="ccm-'+ie+'" style="display:none" onclick="event.stopPropagation()"></div></div>';
 }
 function cmpBoard(g,d,el){
+  _cmpAxes=g.axes;
   const planned=g.rows.filter(r=>r.step!=null).sort((a,b)=>a.step-b.step), rest=g.rows.filter(r=>r.step==null);
   el.innerHTML='<div class="cc-wrap"><div class="cc-col"><div class="cc-head">Your order <span class="mod-id">drag cards here, top is first</span></div>'+
     '<div class="cc-list" id="cc-plan">'+(planned.map(cmpCard).join('')||'<div class="cc-empty">Drag a card here to start your order.</div>')+'</div></div>'+
@@ -2263,11 +2269,15 @@ function cmpOpen(id){
   const opt=(list,v)=>'<option value=""></option>'+list.map(x=>'<option'+(x===v?' selected':'')+'>'+esc(x)+'</option>').join('');
   box.innerHTML=(r.notes.length?r.notes.map(n=>'<div class="n-'+n.level+'">'+(n.level==='warn'?'⚠ ':'')+esc(n.text)+'</div>').join(''):'<div class="mod-id">No notes.</div>')+
     '<div class="cc-form">'+
-    '<label>Setup <select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'setup\',this.value)">'+opt(d.setup_choices,r.setup)+'</select></label>'+
+    (g.kind==='tool'?'':    '<label>Setup <select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'setup\',this.value)">'+opt(d.setup_choices,r.setup)+'</select></label>')+
     '<label>Upkeep <select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'upkeep\',this.value)">'+opt(d.upkeep_choices,r.upkeep)+'</select></label>'+
-    '<label title="Blocks one working setup takes, including water, lava and output">Blocks <input class="cmp-in" size="3" value="'+(r.footprint==null?'':r.footprint)+'" onchange="cmpFact(\''+ie+'\',\'footprint\',this.value)"></label>'+
-    '<label>Moving parts <select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'animated\',this.value)"><option value=""'+(r.animated==null?' selected':'')+'>?</option><option value="yes"'+(r.animated===true?' selected':'')+'>yes</option><option value="no"'+(r.animated===false?' selected':'')+'>no</option></select></label>'+
-    '<label>Output <span><input class="cmp-in" size="6" value="'+(r.output==null?'':r.output)+'" onchange="cmpSet(\''+ie+'\',this.parentNode)"> <input class="cmp-in" size="6" value="'+esc(r.unit)+'" placeholder="unit" onchange="cmpSet(\''+ie+'\',this.parentNode)"> <input class="cmp-in" size="4" value="'+esc(r.system)+'" placeholder="system" onchange="cmpSet(\''+ie+'\',this.parentNode)"></span></label>'+
+    (g.kind==='tool'?'':    '<label title="Blocks one working setup takes, including water, lava and output">Blocks <input class="cmp-in" size="3" value="'+(r.footprint==null?'':r.footprint)+'" onchange="cmpFact(\''+ie+'\',\'footprint\',this.value)"></label>'+
+    '<label>Moving parts <select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'animated\',this.value)"><option value=""'+(r.animated==null?' selected':'')+'>?</option><option value="yes"'+(r.animated===true?' selected':'')+'>yes</option><option value="no"'+(r.animated===false?' selected':'')+'>no</option></select></label>')+
+    (g.kind==='tool'?
+      '<label>Level <select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'level\',this.value)">'+opt(['wooden','stone','iron','diamond','netherite'],r.level)+'</select></label>'+
+      ['speed','durability','area'].map(k=>'<label>'+k[0].toUpperCase()+k.slice(1)+' <input class="cmp-in" size="5" value="'+(r[k]==null?'':r[k])+'" onchange="cmpFact(\''+ie+'\',\''+k+'\',this.value)"></label>').join('')+
+      '<label>Customizable <input type="checkbox" style="width:auto"'+(r.customizable?' checked':'')+' onchange="cmpFact(\''+ie+'\',\'customizable\',this.checked?\'yes\':\'\')"></label>'
+    :'<label>Output <span><input class="cmp-in" size="6" value="'+(r.output==null?'':r.output)+'" onchange="cmpSet(\''+ie+'\',this.parentNode)"> <input class="cmp-in" size="6" value="'+esc(r.unit)+'" placeholder="unit" onchange="cmpSet(\''+ie+'\',this.parentNode)"> <input class="cmp-in" size="4" value="'+esc(r.system)+'" placeholder="system" onchange="cmpSet(\''+ie+'\',this.parentNode)"></span></label>')+
     '</div><div class="mod-id">Used in '+r.used_in+' recipes · costs '+esc(r.cost.join(', ')||'?')+(r.note?' · '+esc(r.note):'')+'</div>'+
     '<div style="margin-top:6px"><a class="cmp-act" style="margin:0" onclick="goItem(\''+ie+'\')">Open item</a> · <a class="cmp-act" onclick="cmpPost({group:\''+esc(g.id)+'\',remove:\''+ie+'\'})">Remove from group</a></div>';
   box.style.display='block';

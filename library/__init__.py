@@ -14,7 +14,8 @@ LINKS = ("curseforge", "modrinth", "github", "wiki", "issues")
 MOD_FIELDS = ("name", "license", "summary", "notes")
 SETUP = ("self-contained", "adjacent blocks", "piped input", "needs a network", "multiblock")
 UPKEEP = ("passive", "fuel", "power", "rotation", "manual")
-ITEM_FIELDS = ("setup", "upkeep", "footprint", "animated", "output", "unit", "system", "note")
+ITEM_FIELDS = ("setup", "upkeep", "footprint", "animated", "output", "unit", "system", "note", "level", "speed", "durability", "area", "customizable")
+NUMERIC = ("footprint", "speed", "durability", "area")
 _ID = re.compile(r"^[a-z0-9_.-]+$")
 
 
@@ -61,16 +62,16 @@ def update(root: Path, mod: str, fields: dict | None = None, item: str | None = 
             if k not in ITEM_FIELDS:
                 continue
             v = _clean(v)
-            if v in (None, "", False) and k != "animated":
+            if v in (None, "", False) and k not in ("animated", "customizable"):
                 cur.pop(k, None)
-            elif k == "animated":
+            elif k in ("animated", "customizable"):
                 if v in (None, ""):
                     cur.pop(k, None)
                 else:
                     cur[k] = v in (True, "true", "yes", "1", 1)
-            elif k == "footprint":
+            elif k in NUMERIC:
                 try:
-                    cur[k] = int(v)
+                    cur[k] = float(v) if "." in str(v) else int(v)
                 except (TypeError, ValueError):
                     cur.pop(k, None)
             else:
