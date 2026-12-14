@@ -250,3 +250,22 @@ class ClassRetryTests(unittest.TestCase):
             log = t / "server.log"
             log.write_text("Caused by: java.lang.ClassNotFoundException: dev.lib.api.Thing\n")
             self.assertEqual(runner.needed_from_log(log, idx, ["addon"]), ["lib"])
+
+
+class IssuesTests(unittest.TestCase):
+    def test_recipe_failures_merge_game_and_kubejs_and_other_lines_group(self):
+        from headless import logs
+        text = "\n".join([
+            "[13Dec2026 21:51:37.912] [Render thread/WARN] [KubeJS Server/]: KubeRecipe.java#90: Failed to parse recipe 'dm:cell[minecraft:crafting_shaped]'! Falling back to vanilla: bad result",
+            "[13Dec2026 21:51:40.483] [Render thread/ERROR] [net.minecraft.world.item.crafting.RecipeManager/]: Parsing error loading recipe dm:cell: JsonParseException: stack size of 2 was larger than maximum: 1",
+            "[13Dec2026 21:51:41.000] [Render thread/ERROR] [malum/Foo]: could not load 12 things",
+            "[13Dec2026 21:51:42.000] [Render thread/ERROR] [malum/Foo]: could not load 30 things",
+        ])
+        with tempfile.TemporaryDirectory() as t:
+            f = Path(t) / "latest.log"
+            f.write_text(text)
+            d = logs.issues(f, {"dm", "malum"})
+        self.assertEqual([(r["id"], sorted(r["sources"])) for r in d["recipes"]], [("dm:cell", ["game", "kubejs"])])
+        self.assertEqual(d["other"][0]["count"], 2)
+        self.assertEqual(d["other"][0]["mod"], "malum")
+        self.assertFalse(logs.issues(Path("/nonexistent"), set())["has_data"])

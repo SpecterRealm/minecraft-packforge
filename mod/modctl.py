@@ -79,6 +79,10 @@ def collect(pack: str) -> int:
     for f in files:
         shutil.copyfile(f, dest / f.name)
         print(f"✓ {dest / f.name}")
+    log = mc / "logs" / "latest.log"
+    if log.is_file():
+        shutil.copyfile(log, dest / "latest.log")
+        print(f"✓ {dest / 'latest.log'}")
     snaps = mc / "packforge" / "snapshots"
     if snaps.is_dir():
         shutil.copytree(snaps, dest / "snapshots", dirs_exist_ok=True)

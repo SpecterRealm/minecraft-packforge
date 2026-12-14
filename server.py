@@ -31,6 +31,7 @@ import generators as _gens
 import loot as _loot
 from headless import impact as _impact
 import configs as _configs
+from headless import logs as _logs
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -441,6 +442,27 @@ class PackData:
                          "outs": [self.name_of(o) for o in e["outs"]]})
         rows.sort(key=lambda r: (-r["count"], r["type"]))
         return {"total": len(rows), "counts": counts, "rows": rows[:limit]}
+
+    def issues(self, kind: str = "recipes", q: str = "") -> dict:
+        """Problems in the game's last log: recipes that failed to load, and other errors and warnings grouped by mod."""
+        log = self.ref.workspace_dir / "capture" / "mod" / "latest.log"
+        if not log.is_file() and self.ref.mc_dir:
+            log = self.ref.mc_dir / "logs" / "latest.log"
+        if not log.is_file():
+            return {"has_data": False}
+        stamp = (str(log), log.stat().st_mtime)
+        if self.__dict__.get("_issues_stamp") != stamp:
+            self._issues = _logs.issues(log, {i.split(":")[0] for i in self.items})
+            self._issues_stamp = stamp
+        d = self._issues
+        ql = q.lower().strip()
+        rows = d["recipes"] if kind == "recipes" else [e for e in d["other"] if kind == "all" or e["level"] == kind]
+        rows = [e for e in rows if not ql or ql in (e["mod"] + " " + e.get("id", "") + " " + e["message"]).lower()]
+        by_mod: dict = {}
+        for e in rows:
+            by_mod[e["mod"]] = by_mod.get(e["mod"], 0) + e.get("count", 1)
+        return {"has_data": True, "counts": d["counts"], "kind": kind, "total": len(rows), "rows": rows[:500],
+                "by_mod": sorted(by_mod.items(), key=lambda t: -t[1])[:12], "log": str(log)}
 
     def configs(self, q: str = "", status: str = "all", limit: int = 300) -> dict:
         """Every setting in the pack's TOML configs (from the game mod's configs.json)."""
@@ -1571,6 +1593,10 @@ def make_handler(state: ServerState):
 
             if path == "/api/machines":
                 self.send_json(pack_data.machines(qs.get("q", [""])[0], qs.get("status", ["none"])[0], int(qs.get("limit", ["200"])[0] or 200)))
+                return
+
+            if path == "/api/issues":
+                self.send_json(pack_data.issues(qs.get("kind", ["recipes"])[0], qs.get("q", [""])[0]))
                 return
 
             if path == "/api/configs":
