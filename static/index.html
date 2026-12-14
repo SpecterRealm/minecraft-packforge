@@ -345,6 +345,21 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .q-link, .q-chip { cursor: pointer; color: #9db0ff; } .q-link:hover { text-decoration: underline; }
 .q-chip { display: inline-block; background: var(--surface-200); border: 1px solid var(--line); border-radius: 3px; padding: 1px 7px; margin: 0 4px 4px 0; font-size: 11px; }
 .q-warn { background: #3a1a1a; color: #ff9d9d; border-radius: 4px; padding: 6px 8px; font-size: 11px; margin: 6px 0; }
+.btn-sm { height: 24px; padding: 0 10px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 600 11px var(--font-sans); cursor: pointer; }
+.btn-sm:hover:not(:disabled) { border-color: var(--accent, #5b8def); } .btn-sm.on { border-color: var(--accent, #5b8def); color: var(--accent, #5b8def); } .btn-sm:disabled { opacity: .5; cursor: default; }
+.q-lay-actions { display: flex; gap: 8px; margin: 12px 0 10px; }
+.q-lay-cur { font: 500 11px var(--font-sans); color: var(--ink-muted); margin-bottom: 10px; } .q-lay-cur b { color: var(--ink); }
+.q-lay-list { display: flex; flex-direction: column; gap: 8px; }
+.q-lay-card { display: flex; gap: 10px; text-align: left; padding: 8px; background: var(--surface-200); border: 1px solid var(--line-control); border-radius: 4px; color: var(--ink); cursor: pointer; font: inherit; }
+.q-lay-card:hover:not(:disabled) { border-color: var(--accent, #5b8def); } .q-lay-card.on { border-color: var(--pass, #4caf7d); } .q-lay-card:disabled { cursor: default; }
+.q-lay-thumb { flex: none; width: 96px; height: 72px; background: #11141b; border-radius: 3px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.q-lay-thumb svg { width: 100%; height: 100%; } .q-lay-wait { font: 500 10px var(--font-sans); color: var(--ink-subtle); text-align: center; padding: 4px; }
+.q-lay-info { min-width: 0; } .q-lay-name { font: 700 12px var(--font-sans); display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.q-lay-blurb { font: 400 11px var(--font-sans); color: var(--ink-muted); margin: 2px 0 4px; }
+.q-lay-stat { display: flex; flex-wrap: wrap; gap: 3px 8px; font: 500 10px var(--font-mono); } .q-lay-stat .ok { color: var(--pass, #4caf7d); } .q-lay-stat .warn { color: #ffb347; } .q-lay-stat .bad { color: #ff6b6b; }
+.q-tag { font: 600 9px var(--font-sans); letter-spacing: .04em; text-transform: uppercase; padding: 1px 5px; border-radius: 3px; background: var(--surface-300, #2a2f3a); color: var(--ink-muted); }
+.q-tag-best { background: #1d3b2c; color: #6fd39b; } .q-tag-on { background: #1d2f4a; color: #7fb0ff; }
+.q-lay-note { font: 400 11px var(--font-sans); color: var(--ink-subtle); margin-top: 12px; line-height: 1.4; }
 .q-select { height: 24px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 500 11px var(--font-sans); }
 .q-off { font: 500 11px var(--font-mono); color: var(--pass); margin-right: 6px; } .q-off-warn { color: #ffb347; }
 .q-offscreen .q-shape { stroke: #ffb347; }
@@ -696,6 +711,7 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
             <select class="q-select" id="q-gui" title="Minecraft GUI scale. Measured in game at 1920 × 1080, GUI scale 2" onchange="qSetGui(this.value)">
               <option value="auto">GUI auto</option><option value="1">GUI 1</option><option value="2">GUI 2</option>
               <option value="3">GUI 3</option><option value="4">GUI 4</option></select>
+            <button class="btn-sm" id="q-layout-btn" onclick="qLayoutToggle()" title="Pre-built layout templates for this chapter">Layout</button>
             <label class="q-tog"><input type="checkbox" onchange="qLabels(this.checked)"> Names</label>
             <button class="craft-btn" onclick="qZoom(1/1.25)">−</button><button class="craft-btn" onclick="qZoom(1.25)">+</button>
             <button class="craft-btn" onclick="qFit()">Fit</button></div>
@@ -1969,8 +1985,8 @@ function _qRects() {
   const vis={x0:win.x0+sc.inset.l,y0:win.y0+sc.inset.t,x1:win.x1-sc.inset.r,y1:win.y1-sc.inset.b};
   return {sc,win,vis,list:{x0:win.x0,y0:win.y0,x1:win.x0+sc.inset.l,y1:win.y1}};
 }
-function qSetRes(v) { _qRes=v; localStorage.setItem('pf-q-res',v); if(_qChapter){ _qMarkOff(); qFit(); } }
-function qSetGui(v) { _qGuiSel=v; localStorage.setItem('pf-q-gui',v); if(_qChapter){ _qMarkOff(); qFit(); } }
+function qSetRes(v) { _qRes=v; localStorage.setItem('pf-q-res',v); if(_qChapter){ _qMarkOff(); qFit(); if(_qLayoutOpen) qLayoutLoad(); } }
+function qSetGui(v) { _qGuiSel=v; localStorage.setItem('pf-q-gui',v); if(_qChapter){ _qMarkOff(); qFit(); if(_qLayoutOpen) qLayoutLoad(); } }
 function _qMarkOff() {
   const r=_qRects(), badge=document.getElementById('q-off'); let off=0;
   document.querySelectorAll('.q-node').forEach(n=>{
@@ -1995,9 +2011,7 @@ function _qFrameUpdate() {
     '<rect x="'+X(l.x0)+'" y="'+Y(l.y0)+'" width="'+(X(l.x1)-X(l.x0))+'" height="'+(Y(l.y1)-Y(l.y0))+'" fill="rgba(20,22,28,.78)"/>'+
     '<text x="'+(X(l.x0)+8)+'" y="'+(Y(l.y0)+18)+'" fill="#8a93aa" font-size="11" font-family="var(--font-sans)">chapter list</text>'+
     '<rect x="'+X(w.x0)+'" y="'+Y(w.y0)+'" width="'+(X(w.x1)-X(w.x0))+'" height="'+(Y(w.y1)-Y(w.y0))+'" fill="none" stroke="#ffd966" stroke-width="2"/>'+
-    '<rect x="'+X(v.x0)+'" y="'+Y(v.y0)+'" width="'+(X(v.x1)-X(v.x0))+'" height="'+(Y(v.y1)-Y(v.y0))+'" fill="none" stroke="#ffd966" stroke-width="1" stroke-dasharray="6 5" opacity=".7"/>'+
-    '<text x="'+(X(w.x1)-8)+'" y="'+(Y(w.y1)-8)+'" text-anchor="end" fill="#ffd966" font-size="12" font-family="var(--font-mono)">'+
-      r.sc.W+'×'+r.sc.H+' · GUI '+r.sc.s+' · shows '+(v.x1-v.x0).toFixed(1)+'×'+(v.y1-v.y0).toFixed(1)+' units</text>';
+    '<rect x="'+X(v.x0)+'" y="'+Y(v.y0)+'" width="'+(X(v.x1)-X(v.x0))+'" height="'+(Y(v.y1)-Y(v.y0))+'" fill="none" stroke="#ffd966" stroke-width="1" stroke-dasharray="6 5" opacity=".7"/>';
 }
 
 async function loadQuests() {
@@ -2048,6 +2062,7 @@ async function openChapter(id) {
   document.getElementById('q-count').textContent=_qChapter.quests.length+' quests';
   _drawChapter();
   qFit();
+  if(_qLayoutOpen) { _qLay.key=''; qLayoutLoad(); }
 }
 
 // shape outlines, centred on 0,0, radius r
@@ -2141,6 +2156,7 @@ function selectQuest(id) {
 }
 function closeQuest() {
   _qSel=null;
+  if(_qLayoutOpen) { document.querySelectorAll('.q-node.q-sel').forEach(n=>n.classList.remove('q-sel')); document.querySelectorAll('.q-dep-on').forEach(n=>n.classList.remove('q-dep-on')); _qLayoutRender(); return; }
   document.querySelectorAll('.q-node.q-sel').forEach(n=>n.classList.remove('q-sel'));
   document.querySelectorAll('.q-dep-on').forEach(n=>n.classList.remove('q-dep-on'));
   const p=document.getElementById('q-detail'); p.classList.remove('open'); p.innerHTML='';
@@ -2188,6 +2204,94 @@ function _renderQuest(q) {
     '<h4>Unlocks ('+unlocks.length+')</h4><div>'+(unlocks.map(chip).join('')||'<span class="q-sub">nothing</span>')+'</div>';
   p.classList.add('open');
 }
+
+
+// ---- layout templates: pre-built shapes from the quest layout rules, scored for the picked screen
+let _qLayoutOpen=false, _qLay={chapter:null,key:'',info:null,tpl:{},loading:false,busy:false};
+function _qMaxUnits() {   // whole quest units the player sees; anchored to the in-game measure (1920x1080, GUI 2 = 28 x 18)
+  const sc=_qScreen()||{wu:960/GUI_PX_PER_UNIT*1,hu:540/GUI_PX_PER_UNIT};
+  return [Math.floor(28+(sc.wu-960/GUI_PX_PER_UNIT)), Math.floor(18+(sc.hu-540/GUI_PX_PER_UNIT))];
+}
+function qLayoutToggle() {
+  if(_qLayoutOpen) { _qLayoutOpen=false; document.getElementById('q-layout-btn').classList.remove('on'); closeQuest(); setTimeout(qFit,180); return; }
+  _qLayoutOpen=true; document.getElementById('q-layout-btn').classList.add('on'); _qSel=null; setTimeout(qFit,180);
+  document.querySelectorAll('.q-node.q-sel').forEach(n=>n.classList.remove('q-sel'));
+  qLayoutLoad();
+}
+async function qLayoutLoad(force) {
+  if(!_qLayoutOpen||!_qChapter) return;
+  const [w,h]=_qMaxUnits(), cid=_qChapter.id, key=cid+'|'+w+'x'+h;
+  if(_qLay.key!==key||force) _qLay={chapter:cid,key,info:null,tpl:{},loading:true,busy:false};
+  _qLayoutRender();
+  try {
+    if(!_qLay.info) _qLay.info=await (await fetch('/api/quests/layout/'+encodeURIComponent(cid)+'?w='+w+'&h='+h)).json();
+    _qLayoutRender();
+    for(const p of _qLay.info.patterns) {
+      if(_qLay.tpl[p.pattern]) continue;
+      const r=await fetch('/api/quests/layout/'+encodeURIComponent(cid)+'/'+p.pattern+'?w='+w+'&h='+h);
+      if(_qLay.key!==key) return;      // the screen or chapter changed meanwhile
+      _qLay.tpl[p.pattern]=await r.json(); _qLayoutRender();
+    }
+  } catch(e) { /* leave the panel as it is */ }
+  if(_qLay.key===key) { _qLay.loading=false; _qLayoutRender(); }
+}
+function _qRank(s) { return [s.fits?0:1,s.defects,s.crossings,s.long_lines,s.longest_line]; }
+function _qBest() {
+  const t=Object.values(_qLay.tpl).filter(x=>x&&x.score);
+  t.sort((a,b)=>{const A=_qRank(a.score),B=_qRank(b.score); for(let i=0;i<A.length;i++) if(A[i]!==B[i]) return A[i]-B[i]; return 0;});
+  return t[0]||null;
+}
+function _qThumb(t) {
+  const ids=Object.keys(t.positions); if(!ids.length) return '';
+  const P=t.positions, xs=ids.map(i=>P[i][0]), ys=ids.map(i=>P[i][1]);
+  const x0=Math.min(...xs)-1, x1=Math.max(...xs)+1, y0=Math.min(...ys)-1, y1=Math.max(...ys)+1;
+  const deps={}; _qChapter.quests.forEach(q=>deps[q.id]=q.dependencies||[]);
+  let l='', d='';
+  ids.forEach(i=>(deps[i]||[]).forEach(f=>{ if(P[f]) l+='M'+P[f][0]+' '+P[f][1]+'L'+P[i][0]+' '+P[i][1]; }));
+  ids.forEach(i=>d+='<circle cx="'+P[i][0]+'" cy="'+P[i][1]+'" r=".42"/>');
+  return '<svg viewBox="'+x0+' '+y0+' '+(x1-x0)+' '+(y1-y0)+'" preserveAspectRatio="xMidYMid meet"><path d="'+l+'" fill="none" stroke="#6b7385" stroke-width=".12"/><g fill="#9aa6c4">'+d+'</g></svg>';
+}
+function _qStat(s) {
+  const bits=[];
+  bits.push('<span class="'+(s.fits?'ok':'bad')+'">'+(s.fits?'fits':'too big')+' · '+s.width+'×'+s.height+'</span>');
+  bits.push('<span class="'+(s.crossings?'warn':'ok')+'">'+s.crossings+' crossing'+(s.crossings===1?'':'s')+'</span>');
+  if(s.defects) bits.push('<span class="bad">'+s.defects+' overlap/blocked</span>');
+  if(s.long_lines) bits.push('<span class="warn">'+s.long_lines+' long line'+(s.long_lines===1?'':'s')+'</span>');
+  return bits.join('');
+}
+function _qLayoutRender() {
+  const p=document.getElementById('q-detail'); if(!_qLayoutOpen) return;
+  p.classList.add('open');
+  const I=_qLay.info, [w,h]=_qMaxUnits(), best=_qBest();
+  let html='<button class="q-close" onclick="qLayoutToggle()">✕</button><h3 style="margin:0 0 2px;font:700 15px var(--font-sans)">Layout templates</h3>'+
+    '<div class="q-sub">'+(I?I.count:'…')+' quests · the screen shows about '+w+' × '+h+' quest units</div>';
+  if(!I) { p.innerHTML=html+'<div class="q-lay-note">Loading…</div>'; return; }
+  html+='<div class="q-lay-actions"><button class="btn-sm" '+(_qLay.busy||!best?'disabled':'')+' onclick="qLayoutAuto()" title="Apply the template that fits this screen best">Auto arrange</button>'+
+    (I.applied?'<button class="btn-sm" onclick="qLayoutReset()">Reset to original</button>':'')+'</div>';
+  if(I.current) html+='<div class="q-lay-cur"><b>'+(I.applied?'Current ('+esc((I.patterns.find(x=>x.pattern===I.applied)||{}).label||I.applied)+')':'Current (original)')+'</b><div class="q-lay-stat">'+_qStat(I.current)+'</div></div>';
+  html+='<div class="q-lay-list">';
+  I.patterns.forEach(pt=>{
+    const t=_qLay.tpl[pt.pattern], tags=[];
+    if(t&&best&&best.pattern===pt.pattern) tags.push('<span class="q-tag q-tag-best">best fit</span>');
+    if(I.suggested===pt.pattern) tags.push('<span class="q-tag" title="'+esc(I.why)+'">suits this chapter</span>');
+    if(I.applied===pt.pattern) tags.push('<span class="q-tag q-tag-on">applied</span>');
+    html+='<button class="q-lay-card'+(I.applied===pt.pattern?' on':'')+'" '+(t&&!_qLay.busy?'':'disabled')+' onclick="qLayoutApply(\''+pt.pattern+'\')">'+
+      '<div class="q-lay-thumb">'+(t?_qThumb(t):'<span class="q-lay-wait">working it out…</span>')+'</div>'+
+      '<div class="q-lay-info"><div class="q-lay-name">'+esc(pt.label)+tags.join('')+'</div><div class="q-lay-blurb">'+esc(pt.blurb)+'</div>'+
+      (t&&t.score?'<div class="q-lay-stat">'+_qStat(t.score)+'</div>':'')+'</div></button>';
+  });
+  html+='</div><div class="q-lay-note">Applying saves the new positions in Pack Forge only (workspace). Quest ids and dependencies don\'t change. Positions reach the game with the quest export (PF-13).</div>';
+  p.innerHTML=html;
+}
+async function _qLayPost(path,body) {
+  _qLay.busy=true; _qLayoutRender();
+  await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const id=_qChapter.id; _qLay.info=null; _qLay.key='';
+  await openChapter(id); _qLay.busy=false;
+}
+function qLayoutApply(pattern) { return _qLayPost('/api/quests/layout/apply',{chapter:_qChapter.id,pattern}); }
+function qLayoutAuto() { const b=_qBest(); if(b) return qLayoutApply(b.pattern); }
+function qLayoutReset() { return _qLayPost('/api/quests/layout/reset',{chapter:_qChapter.id}); }
 
 let _checkLoaded=false;
 

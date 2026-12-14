@@ -20,7 +20,10 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packexport  # noqa: E402
-from quests import Book  # noqa: E402
+from quests import Book
+from questlayout import PATTERN_INFO, plan_chapter
+from questlayout.patterns import layout as _layout_fn, suggest_pattern
+from questlayout.plan import graph_of, _score as _layout_score  # noqa: E402
 from edits import EditStore, new_recipe_id, validate_recipe  # noqa: E402
 from registry import PackRef, Registry, RegistryError, load_registry, pack_status  # noqa: E402
 
@@ -60,6 +63,7 @@ class PackData:
         # Captured recipes stay available so an edit can be reverted; edits are applied over them.
         self.original_recipes: dict[str, dict] = dict(self.recipes)
         self.edit_store = EditStore(ref.edits_path)
+        self._layout_cache: dict = {}
         self.edit_store.apply(self.recipes)
         self.tags: dict[str, Any] = snap.get("tags", {})
         self.sources: dict[str, Any] = snap.get("sources", {})
@@ -418,11 +422,82 @@ class PackData:
             out.setdefault(f"{v.get('chapter')}:{v.get('quest')}", []).append(v)
         return out
 
+    # ---- quest layout templates (edits live in workspace/<pack>/edits/quest-layout.json, never in the pack repo)
+    @property
+    def layout_path(self) -> Path:
+        return self.ref.workspace_dir / "edits" / "quest-layout.json"
+
+    def _layout_edits(self) -> dict:
+        try:
+            return json.loads(self.layout_path.read_text(encoding="utf-8")).get("chapters", {})
+        except (OSError, ValueError):
+            return {}
+
+    def _write_layout_edits(self, chapters: dict):
+        self.layout_path.parent.mkdir(parents=True, exist_ok=True)
+        self.layout_path.write_text(json.dumps({"version": 1, "chapters": chapters}, indent=1), encoding="utf-8")
+
+    def _raw_chapter(self, chapter_id: str) -> dict | None:
+        b = self.book()
+        return b.chapter(chapter_id) if b else None
+
+    def layout_info(self, chapter_id: str, w: float, h: float) -> dict | None:
+        ch = self._raw_chapter(chapter_id)
+        if ch is None:
+            return None
+        g = graph_of(ch)
+        sug, why = suggest_pattern(g) if g.quests else (None, "empty chapter")
+        applied = self._layout_edits().get(chapter_id)
+        cur_pos = dict(applied["positions"]) if applied else {q.id: (q.x, q.y) for q in g.quests}
+        cur_pos = {i: tuple(cur_pos.get(i, (q.x, q.y))) for i, q in ((q.id, q) for q in g.quests)}
+        return {"count": len(g.quests), "screen": [w, h], "suggested": sug, "why": why,
+                "applied": applied["pattern"] if applied else None,
+                "current": _layout_score(g, cur_pos, "ltr", w, h) if g.quests else None,
+                "patterns": [{"pattern": k, "label": v[0], "blurb": v[1]} for k, v in PATTERN_INFO.items()]}
+
+    def layout_template(self, chapter_id: str, pattern: str, w: float, h: float) -> dict | None:
+        if pattern not in PATTERN_INFO:
+            return None
+        ch = self._raw_chapter(chapter_id)
+        if ch is None:
+            return None
+        g = graph_of(ch)
+        key = (chapter_id, pattern, tuple((q.id, tuple(q.deps), q.size) for q in g.quests))
+        pos = self._layout_cache.get(key)
+        if pos is None:
+            pos = _layout_fn(g, pattern) if g.quests else {}
+            self._layout_cache[key] = pos
+        label, blurb = PATTERN_INFO[pattern]
+        return {"pattern": pattern, "label": label, "blurb": blurb,
+                "score": _layout_score(g, pos, pattern, w, h) if g.quests else None,
+                "positions": {i: [p[0], p[1]] for i, p in pos.items()}}
+
+    def layout_apply(self, chapter_id: str, pattern: str) -> str | None:
+        t = self.layout_template(chapter_id, pattern, 28.0, 18.0)
+        if t is None:
+            return "unknown chapter or template"
+        edits = self._layout_edits()
+        edits[chapter_id] = {"pattern": pattern, "positions": t["positions"]}
+        self._write_layout_edits(edits)
+        return None
+
+    def layout_reset(self, chapter_id: str) -> None:
+        edits = self._layout_edits()
+        if edits.pop(chapter_id, None) is not None:
+            self._write_layout_edits(edits)
+
     def quest_chapter(self, chapter_id: str) -> dict | None:
         b = self.book()
         ch = b.chapter(chapter_id) if b else None
         if ch is None:
             return None
+        applied = self._layout_edits().get(chapter_id)
+        if applied:
+            pos = applied["positions"]
+            for q in ch["quests"]:
+                if q["id"] in pos:
+                    q["x"], q["y"] = pos[q["id"]]
+            ch["layout"] = applied["pattern"]
         viol = self._violation_index()
         for q in ch["quests"]:
             for t in (*q["tasks"], *q["rewards"]):
@@ -938,6 +1013,21 @@ def make_handler(state: ServerState):
                 self.send_json(pack_data.quest_tree())
                 return
 
+            if path.startswith("/api/quests/layout/"):
+                rest = urllib.parse.unquote(path[len("/api/quests/layout/"):]).split("/")
+                try:
+                    w, h = float(qs1("w", "28")), float(qs1("h", "18"))
+                except ValueError:
+                    self.send_error_json("w and h must be numbers")
+                    return
+                res = (pack_data.layout_info(rest[0], w, h) if len(rest) == 1
+                       else pack_data.layout_template(rest[0], rest[1], w, h))
+                if res is None:
+                    self.send_error_json("chapter or template not found", 404)
+                else:
+                    self.send_json(res)
+                return
+
             if path.startswith("/api/quests/chapter/"):
                 ch = pack_data.quest_chapter(urllib.parse.unquote(path[len("/api/quests/chapter/"):]))
                 if ch is None:
@@ -1065,6 +1155,16 @@ def make_handler(state: ServerState):
                     self.send_error_json(str(e), 409)
                 else:
                     self.send_json({"ok": True, "current": state.current_name})
+                return
+
+            if path in ("/api/quests/layout/apply", "/api/quests/layout/reset"):
+                cid = body.get("chapter", "")
+                if path.endswith("reset"):
+                    pack_data.layout_reset(cid)
+                elif (err := pack_data.layout_apply(cid, body.get("pattern", ""))):
+                    self.send_error_json(err, 404)
+                    return
+                self.send_json({"ok": True})
                 return
 
             if path == "/api/tiers/move":
