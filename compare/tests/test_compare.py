@@ -79,6 +79,16 @@ class T(unittest.TestCase):
         self.assertEqual(iron["grade"]["level"], "good")
         self.assertEqual([a["key"] for a in c.axis_list("tool")], ["level", "speed", "durability", "area", "upkeep"])
 
+    def test_tool_stats_from_probes(self):
+        def t(stone, iron, dia, obs, speed, netherite_rule=False):
+            rules = [{"blocks": "#minecraft:incorrect_for_netherite_tool" if netherite_rule else "#minecraft:incorrect_for_iron_tool", "drops": False}]
+            pr = {"stone": {"speed": speed, "drops": stone}, "iron_ore": {"drops": iron}, "diamond_ore": {"drops": dia}, "obsidian": {"drops": obs}}
+            return {"rules": rules, "probes": pr}
+        self.assertEqual(c.tool_stats(t(True, True, True, False, 6.0)), {"level": "iron", "speed": 6.0})
+        self.assertEqual(c.tool_stats(t(True, True, True, True, 9.0, True))["level"], "netherite")
+        self.assertEqual(c.tool_stats(t(False, False, False, False, 1.0)), {"level": None})
+        self.assertEqual(c.tool_stats(None), {})
+
 
 if __name__ == "__main__":
     unittest.main()

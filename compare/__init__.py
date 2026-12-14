@@ -211,3 +211,26 @@ def review(rows: list[dict], plan: list[str], kind: str = "producer") -> None:
         r["missing"] = [k for k in keys if ax[r["id"]][k] is None]
         r["verdict"] = ("warn" if any(n["level"] == "warn" for n in r["notes"]) else "info" if r["notes"] else
                         "ok" if r["step"] is not None else "none")
+
+
+def tool_stats(tool: dict | None) -> dict:
+    """Mining level and speed from the game mod's "tool" export (rules plus probe blocks). Empty when there is none.
+
+    Level comes from what the item can actually harvest: stone → wooden, iron ore → stone, diamond ore → iron,
+    obsidian → diamond; a rule that excludes only netherite-tier blocks makes it netherite. Speed is its speed on stone."""
+    if not tool:
+        return {}
+    pr = tool.get("probes", {})
+    drops = lambda b: bool(pr.get(b, {}).get("drops"))
+    level = None
+    for block, lvl in (("stone", "wooden"), ("iron_ore", "stone"), ("diamond_ore", "iron"), ("obsidian", "diamond")):
+        if drops(block):
+            level = lvl
+    if level == "diamond" and any(r.get("blocks") == "#minecraft:incorrect_for_netherite_tool" and r.get("drops") is False
+                                  for r in tool.get("rules", [])):
+        level = "netherite"
+    out = {"level": level}
+    s = pr.get("stone", {}).get("speed")
+    if isinstance(s, (int, float)) and (s > 1 or drops("stone")):
+        out["speed"] = s
+    return out

@@ -686,6 +686,8 @@ class PackData:
         name = iid.partition(":")[2]
         if iid.startswith("minecraft:"):
             out["speed"] = self._VANILLA_SPEED.get(name.split("_")[0])
+        probed = _cmp.tool_stats(it.get("tool"))         # newer game-mod captures: real level and speed from probe blocks
+        out.update({k: v for k, v in probed.items() if v is not None})
         if iid.startswith("minecraft:"):
             out["area"] = 1                  # other mods' area (3x3 hammers and the like) is not in the capture
         if any("energy" in k for k in comps):
