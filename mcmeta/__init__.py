@@ -201,9 +201,26 @@ def diff(older: dict, newer: dict) -> dict[str, dict]:
     return out
 
 
+DOCKER_JAVA = {21: "eclipse-temurin:21-jre", 25: "eclipse-temurin:25-jre"}
+
+
+def java_needed(mc: str) -> int:
+    """Java major version a release's server needs: 26.x needs 25, 1.20.5 and later 21, older 17."""
+    v = _vkey_mc(mc)
+    return 25 if v >= (26,) else 21 if v >= (1, 20, 5) else 17
+
+
+def java_command(java: str, work: Path) -> list[str]:
+    """`java` on this machine, or `docker:<image>` to run Java in a throwaway container with only the work folder
+    mounted, so nothing is installed here and the local Java and its settings play no part."""
+    if java.startswith("docker:"):
+        return ["docker", "run", "--rm", "-v", f"{work}:/w", "-w", "/w", java[7:], "java"]
+    return [java]
+
+
 def export_registries(mc: str, java: str, out_dir: Path, work: Path) -> Path:
     """Download one release's server jar, run the data generator's reports (no server is started, so no EULA), keep
-    reports/registries.json as <mc>.json, and delete the jar."""
+    reports/registries.json as <mc>.json, and delete the jar. `java` is a path or docker:<image>."""
     import shutil
     import subprocess
     man = json.loads(_get(SOURCES["mojang"]))
@@ -219,7 +236,7 @@ def export_registries(mc: str, java: str, out_dir: Path, work: Path) -> Path:
     import hashlib
     if hashlib.sha1(jar.read_bytes()).hexdigest() != server["sha1"]:
         raise RuntimeError(f"{mc}: server jar checksum does not match Mojang's")
-    run = subprocess.run([java, "-DbundlerMainClass=net.minecraft.data.Main", "-jar", "server.jar", "--reports", "--server", "--output", "out"],
+    run = subprocess.run([*java_command(java, tmp.resolve()), "-DbundlerMainClass=net.minecraft.data.Main", "-jar", "server.jar", "--reports", "--server", "--output", "out"],
                          cwd=tmp, capture_output=True, text=True, timeout=900)
     rep = tmp / "out" / "reports" / "registries.json"
     if not rep.exists():
@@ -234,6 +251,8 @@ def export_registries(mc: str, java: str, out_dir: Path, work: Path) -> Path:
     shutil.rmtree(tmp, ignore_errors=True)
     return dest
 
+
+SUPPORTED_FROM = "1.20"      # older releases are left out until someone scans and checks them
 
 # Kinds a player sees, in the order to show them; everything else is "under the hood".
 SHOWN = [("entity_type", "Mobs and entities"), ("item", "Items"), ("block", "Blocks"), ("worldgen/biome", "Biomes"),
@@ -252,9 +271,16 @@ def changes(older: dict, newer: dict) -> dict:
     return {"shown": shown, "under_the_hood": rest}
 
 
+_REG_CACHE: dict = {}
+
+
 def load_registries(lib: Path, mc: str) -> dict | None:
+    f = lib / "minecraft" / "registries" / f"{mc}.json"
     try:
-        return json.loads((lib / "minecraft" / "registries" / f"{mc}.json").read_text(encoding="utf-8"))
+        key = (str(f), f.stat().st_mtime)
+        if key not in _REG_CACHE:
+            _REG_CACHE[key] = json.loads(f.read_text(encoding="utf-8"))
+        return _REG_CACHE[key]
     except (OSError, ValueError):
         return None
 
@@ -264,3 +290,22 @@ def load_notes(lib: Path, mc: str) -> dict | None:
         return json.loads((lib / "minecraft" / "notes" / f"{mc}.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+def history(lib: Path, releases_newest_first: list[str], kind: str, ident: str) -> list[dict]:
+    """[{mc, has}] oldest first, for every scanned release: whether that release's game has the thing."""
+    out = []
+    for mc in reversed(releases_newest_first):
+        reg = load_registries(lib, mc)
+        if reg is not None:
+            out.append({"mc": mc, "has": ident in set(reg.get(kind, []))})
+    return out
+
+
+def note_mentions(lib: Path, mc: str, name: str) -> list[str]:
+    """Lines of a release's patch notes that name the thing (whole words, any case)."""
+    n = load_notes(lib, mc)
+    if not n or not name:
+        return []
+    rx = re.compile(r"\b" + re.escape(name) + r"s?\b", re.I)
+    return [t for s in n["sections"] for t in [s["heading"], *s["items"]] if t and rx.search(t)][:12]

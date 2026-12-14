@@ -695,6 +695,14 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .mc-warn{margin:8px 0;padding:6px 10px;border-left:3px solid #e0a040;background:#e0a04014;border-radius:4px;font-size:12.5px}
 .mc-notes{margin-top:8px}.mc-nh{font-weight:700;margin:12px 0 4px}.mc-nh.l1,.mc-nh.l2{font-size:15px;color:#7fb6ff}.mc-nh.l3,.mc-nh.l4{font-size:13.5px}
 .mc-vlink{cursor:pointer;font-weight:700;color:#7fb6ff}
+.pill-wrap{display:flex;flex-wrap:wrap;gap:6px}
+.pill-btn{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12.5px;cursor:pointer;color:#fff;background:color-mix(in srgb,var(--c) 30%,transparent);border:1px solid var(--c);text-decoration:none}
+.pill-btn:hover{background:color-mix(in srgb,var(--c) 55%,transparent)}.pill-btn.gone{background:transparent;border-style:dashed;border-color:#e06060;color:#ffb0b0;text-decoration:line-through}
+.mc-vrow[hidden]{display:none}
+.mc-pages{display:flex;gap:6px;justify-content:flex-end;padding:6px 12px}.mc-pg{padding:3px 10px;border-radius:999px;border:1px solid #ffffff33;cursor:pointer;font-size:12px}.mc-pg.on{background:#6aa7ff33;border-color:#6aa7ff}
+.mc-stat-sub{font-size:13px;font-weight:400;opacity:.75}
+.mc-hist{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.mc-hcell{padding:4px 8px;border-radius:6px;font-size:12px;cursor:pointer;border:1px dashed #ffffff33;opacity:.55}
+.mc-hcell.on{opacity:1;border:1px solid var(--c);background:color-mix(in srgb,var(--c) 25%,transparent)}
 .mc-head{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;opacity:.7;padding:4px 12px}
 .mc-head-top{margin-top:8px;border-bottom:1px solid #ffffff22}
 .mc-lcard{padding:10px 12px;border:1px solid #ffffff22;border-radius:10px;cursor:pointer;list-style:none}
@@ -764,7 +772,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
           <a id="nav-gens" onclick="goView('gens')" title="Block generator output per tier, and what each tier costs">Generators</a>
         </div>
       </div>
-      <div class="nav-group"><a id="nav-pack" class="nav-main" onclick="goView('pack')" title="Your mod pack: its progression, quests, health and export">Mod pack</a></div>
+      <div class="nav-group"><a id="nav-pack" class="nav-main" onclick="goView('pack')" title="Your modpack: its progression, quests, health and export">Modpack</a></div>
     </nav>
     <select class="pack-select" id="pack-select" title="Switch pack" onchange="switchPack(this.value)"></select>
     <span class="topbar-meta" id="meta-display"></span>
@@ -2568,7 +2576,7 @@ function modsFilter(){
   const active=Object.values(S).reduce((n,v)=>n+v.size,0);
   let h='<div class="mf-head"><b>Filters</b>'+(active?' <span class="mf-n">'+active+'</span>':'')+'<a onclick="modsClear()">Clear all</a></div>';
   const pk=(document.getElementById('pack-select')||{}).value||'this pack';
-  h+=sec('Mod pack: '+pk,box('where','pack','In '+pk,count('where',m=>m.where==='pack'))+box('where','lib','Not in '+pk+' (library)',count('where',m=>m.where==='lib'))+
+  h+=sec('Modpack: '+pk,box('where','pack','In '+pk,count('where',m=>m.where==='pack'))+box('where','lib','Not in '+pk+' (library)',count('where',m=>m.where==='lib'))+
     box('where','rec','Recommended for '+pk,count('where',_recommended),'Library mods that build on or work with mods in this pack, or add something it has little of, and can load here')+
     '<div class="mf-note">Nothing ticked shows every mod. Change the pack at the top right.</div>',true,'pack');
   // a group with kinds: the parent row has a +/− and its kinds sit under it, A–Z
@@ -2742,12 +2750,15 @@ async function loadPackPage(){
 // ── Minecraft (not tied to a pack) ─────────────────────────────────────────────
 let _mcData=null;
 const _idName=id=>id.split(':').pop().split('/').pop().replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
-function _mcChanges(ch,older){
+const _KIND_C={entity_type:'#e0a040',item:'#6aa7ff',block:'#b98a5a','worldgen/biome':'#4fbf8a','worldgen/structure':'#9a8cff',enchantment:'#c77dff',mob_effect:'#ff8fb1',potion:'#ff8fb1',
+  trim_pattern:'#5fd0d0',trim_material:'#5fd0d0',painting_variant:'#f0c060',jukebox_song:'#f0c060',banner_pattern:'#f0c060',instrument:'#f0c060',wolf_variant:'#e0a040',recipe:'#8fbf60',advancement:'#ffd34d'};
+const _thingBtn=(kind,id,gone)=>'<a class="pill-btn'+(gone?' gone':'')+'" style="--c:'+(_KIND_C[kind]||'#8a8f98')+'" title="'+(gone?'removed: ':'')+esc(id)+'" onclick="location.hash=\'mc/t/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id)+'\'">'+(gone?'− ':'')+esc(_idName(id))+'</a>';
+function _mcChanges(ch){
   if(!ch) return '';
   if(!ch.shown.length&&!ch.under_the_hood.length) return '<div class="mf-note">Nothing added or removed in the game\'s lists.</div>';
-  return '<div class="mp-lines2">'+ch.shown.map(k=>'<div class="mp-wrow"><span><b>'+esc(k.label)+'</b><br><span class="mf-note">'+(k.added.length?'+'+k.added.length+' new':'')+(k.removed.length?' −'+k.removed.length+' gone':'')+'</span></span><div>'+
-      (k.added.length>60?'<details><summary class="mf-note">show the '+k.added.length+' new</summary>':'')+k.added.map(x=>'<span class="cat-pill sm" style="--c:#4fbf8a" title="'+esc(x)+'">'+esc(_idName(x))+'</span>').join(' ')+(k.added.length>60?'</details>':'')+
-      (k.removed.length?' '+k.removed.map(x=>'<span class="cat-pill sm" style="--c:#e06060" title="removed: '+esc(x)+'">'+esc(_idName(x))+'</span>').join(' '):'')+'</div></div>').join('')+'</div>'+
+  return '<div class="mp-lines2">'+ch.shown.map(k=>'<div class="mp-wrow"><span><b style="color:'+(_KIND_C[k.kind]||'inherit')+'">'+esc(k.label)+'</b><br><span class="mf-note">'+(k.added.length?'+'+k.added.length+' new':'')+(k.removed.length?' −'+k.removed.length+' gone':'')+'</span></span><div class="pill-wrap">'+
+      (k.added.length>60?'<details><summary class="mf-note">show the '+k.added.length+' new</summary>':'')+k.added.map(x=>_thingBtn(k.kind,x)).join('')+(k.added.length>60?'</details>':'')+
+      k.removed.map(x=>_thingBtn(k.kind,x,true)).join('')+'</div></div>').join('')+'</div>'+
     (ch.under_the_hood.length?'<details class="mp-sec"><summary class="mf-note">Under the hood: '+ch.under_the_hood.length+' more lists changed (sounds, particles, game rules…)</summary><div class="up-list">'+
       ch.under_the_hood.map(k=>'<span class="cat-pill sm" style="--c:#8a8f98">'+esc(k.kind)+(k.added?' +'+k.added:'')+(k.removed?' −'+k.removed:'')+'</span>').join(' ')+'</div></details>':'');
 }
@@ -2776,20 +2787,22 @@ async function loadMc(sub){
   if(sub.startsWith('v/')) return mcVersion(el,decodeURIComponent(sub.slice(2)));
   if(sub.startsWith('compare/')){ const [a,b]=sub.slice(8).split('/').map(decodeURIComponent); return mcCompare(el,a,b); }
   if(sub.startsWith('loader/')) return mcLoader(el,decodeURIComponent(sub.slice(7)));
-  const lines={}; d.releases.forEach(r=>(lines[_mcLine(r.mc)]=lines[_mcLine(r.mc)]||[]).push(r));
+  if(sub.startsWith('t/')){ const [k,id]=sub.slice(2).split('/').map(decodeURIComponent); return mcThing(el,k,id); }
+  const lines={}; d.releases.filter(r=>r.supported).forEach(r=>(lines[_mcLine(r.mc)]=lines[_mcLine(r.mc)]||[]).push(r));
+  const older=d.releases.filter(r=>!r.supported), PG=6;
   const maxL=Math.max(1,...d.releases.map(r=>r.library));
   const LD=d.loaders.filter(l=>l.name!=='Vanilla');
   const num=n=>n?'<b>'+n+'</b>':'<span class="mf-note">0</span>';
   const packsCell=(ps,mine)=>'<span>'+num(ps.length)+'</span><span title="'+esc(mine.join(', '))+'">'+num(mine.length)+'</span>';
-  const row=r=>'<div class="mc-grid mc-vrow" onclick="location.hash=\'mc/v/'+esc(r.mc)+'\'"><b>'+esc(r.mc)+'</b><span>'+esc(r.date)+'</span><span class="mc-lds">'+LD.map(l=>_ldBadge(l,!!r.loaders[l.name],(r.loaders[l.name]||{}).stable)).join('')+'</span>'+
+  const row=(r,i)=>'<div class="mc-grid mc-vrow" data-pg="'+Math.floor(i/PG)+'"'+(i>=PG?' hidden':'')+' onclick="location.hash=\'mc/v/'+esc(r.mc)+'\'"><b>'+esc(r.mc)+'</b><span>'+esc(r.date)+'</span><span class="mc-lds">'+LD.map(l=>_ldBadge(l,!!r.loaders[l.name],(r.loaders[l.name]||{}).stable)).join('')+'</span>'+
     '<span>'+num(r.library)+'</span>'+packsCell(r.packs,r.mine)+'</div>';
-  const head='<div class="mc-grid mc-head"><span>Minecraft</span><span>Released</span><span>Loaders</span><span>Mods</span><span>Mod packs</span><span>Yours</span></div>';
+  const head='<div class="mc-grid mc-head"><span>Minecraft</span><span>Released</span><span>Loaders</span><span>Mods</span><span>Modpacks</span><span>Your modpacks</span></div>';
   el.innerHTML='<h2>Minecraft</h2><div class="mf-note">Minecraft as a whole, not tied to your pack. Release and loader lists fetched '+esc(d.fetched||'?')+' (<code>make mc-fetch</code>). Mod counts come from the '+d.library+' mods in the library.</div>'+
     '<div class="mp-sec"><b>Ways to play</b><div class="ld-cards">'+d.loaders.map(l=>'<div class="ld-card" onclick="location.hash=\'mc/loader/'+esc(l.name)+'\'">'+_ldBadge(l,true,true,true)+
       '<div><div class="ld-name">'+esc(l.name)+' '+_linkPill(l.site,'Website')+'</div><div class="ld-why">'+esc(l.why)+'</div>'+
       '<div class="mf-note">newest Minecraft: '+esc(l.newest||'—')+' · '+l.versions+' releases</div></div></div>').join('')+'</div></div>'+
     '<div class="mp-sec"><b>Versions</b> <span class="mf-note">grouped by release line; open a line for each release, click a release for what it changed</span>'+
-    '<div class="mc-warn">Mods and mod packs count only what Pack Forge has scanned ('+d.library+' mods, '+d.packs.length+' packs), so they lean toward the packs you have loaded.</div>'+_mcPicker(d.releases[1]?d.releases[1].mc:'',d.releases[0].mc)+
+    '<div class="mc-warn">Mods and modpacks count only what Pack Forge has scanned ('+d.library+' mods, '+d.packs.length+' packs), so they lean toward the packs you have loaded.</div>'+_mcPicker(d.releases[1]?d.releases[1].mc:'',d.releases[0].mc)+
     '<div class="mc-legend">'+LD.map(l=>_ldBadge(l,true,true)+' '+esc(l.name)).join(' &nbsp; ')+'</div>'+_ldKey()+
     head.replace('Minecraft','Release line').replace('Released','Years').replace('mc-head','mc-head mc-head-top')+
     Object.entries(lines).map(([ln,rs],n)=>{
@@ -2802,9 +2815,11 @@ async function loadMc(sub){
       return '<details class="mc-line"'+(packs.length?' open':'')+'><summary class="mc-grid mc-lcard"><span class="mc-lname">'+esc(ln)+'</span>'+
         '<span>'+esc(rs[rs.length-1].date.slice(0,4))+(rs[0].date.slice(0,4)!==rs[rs.length-1].date.slice(0,4)?'–'+esc(rs[0].date.slice(0,4)):'')+' <span class="mf-note">'+rs.length+' release'+(rs.length>1?'s':'')+'</span></span>'+
         '<span class="mc-lds">'+roll+'</span><span>'+num(mods)+'</span>'+packsCell(packs,mine)+'<span class="mc-lwhy">'+esc(why)+'</span></summary>'+
-        '<div class="mc-lrows">'+head+rs.map(row).join('')+'</div></details>';
-    }).join('')+'</div>';
+        '<div class="mc-lrows">'+head+rs.map(row).join('')+(rs.length>PG?'<div class="mc-pages">'+Array.from({length:Math.ceil(rs.length/PG)},(_,p)=>'<a class="mc-pg'+(p?'':' on')+'" onclick="mcPage(this,'+p+')">'+(p*PG+1)+'–'+Math.min(rs.length,(p+1)*PG)+'</a>').join('')+'</div>':'')+'</div></details>';
+    }).join('')+
+    (older.length?'<div class="mf-note" style="margin-top:10px">'+older.length+' releases before '+esc(d.releases.filter(r=>r.supported).slice(-1)[0].mc)+' are left out: Pack Forge only covers what it has scanned and checked, and packs that old rarely still run.</div>':'')+'</div>';
 }
+function mcPage(a,p){ const box=a.closest('.mc-lrows'); box.querySelectorAll('.mc-vrow').forEach(r=>r.hidden=+r.dataset.pg!==p); box.querySelectorAll('.mc-pg').forEach((b,i)=>b.classList.toggle('on',i===p)); }
 function mcVersion(el,mc){
   return api('/api/minecraft/version/'+encodeURIComponent(mc)).then(v=>{
     if(!v.has_data){ el.innerHTML='<a class="mp-back" onclick="location.hash=\'mc\'">← Minecraft</a><h2>'+esc(mc)+'</h2><div class="mf-note">Not a known release.</div>'; return; }
@@ -2812,13 +2827,28 @@ function mcVersion(el,mc){
       '<div class="mc-nav">'+(v.previous?'<a onclick="location.hash=\'mc/v/'+esc(v.previous)+'\'">← '+esc(v.previous)+'</a>':'<span></span>')+(v.next?'<a onclick="location.hash=\'mc/v/'+esc(v.next)+'\'">'+esc(v.next)+' →</a>':'')+'</div>'+
       '<div class="mc-strip">'+
         '<div class="mc-stat"><div class="mc-stat-h">Loaders with builds</div><div class="mc-lds">'+v.loaders.map(l=>'<span class="mc-ld">'+_ldBadge(l,l.has,l.stable)+' '+esc(l.name)+(l.has&&l.stable===false?' <span class="cfg-chg">test</span>':'')+'</span>').join('')+'</div></div>'+
-        '<div class="mc-stat"><div class="mc-stat-h">Your packs on it</div><div class="mc-stat-n">'+v.packs.length+'</div>'+v.packs.map(p=>'<span class="cat-pill sm" style="--c:#4fbf8a">'+esc(p.name)+(p.loader?' · '+esc(p.loader):'')+'</span>').join(' ')+'</div>'+
+        '<div class="mc-stat"><div class="mc-stat-h">Modpacks on it</div><div class="mc-stat-n">'+v.packs.length+' <span class="mc-stat-sub">/ '+v.packs.filter(p=>p.mine!==false).length+' yours</span></div>'+v.packs.map(p=>'<span class="cat-pill sm" style="--c:#4fbf8a">'+esc(p.name)+(p.loader?' · '+esc(p.loader):'')+'</span>').join(' ')+'</div>'+
         '<div class="mc-stat"><div class="mc-stat-h">Mods we know of</div><div class="mc-stat-n">'+v.mods.length+'</div><div class="mf-note">library mods whose jar says it runs here</div></div></div>'+
-      '<div class="mp-sec"><b>What it added</b> <span class="mf-note">'+(v.changes?'from the game itself: '+esc(v.mc)+' against '+esc(v.previous):v.scanned?'no earlier release scanned to compare with':'not scanned yet (make mc-registries)')+'</span>'+_mcChanges(v.changes)+'</div>'+
-      '<details class="mp-sec"'+(v.changes?'':' open')+'><summary><b>What Mojang says about it</b> <span class="mf-note">'+(v.notes?esc(v.notes.title)+', '+esc(v.notes.date):'')+'</span> '+_linkPill(v.wiki,'Minecraft Wiki')+'</summary>'+_mcNotes(v.notes)+'</details>'+
-      '<details class="mp-sec"><summary><b>The '+v.mods.length+' mods we know of on it</b> <span class="mf-note">A–Z; click to show</span></summary><input class="mf-find" style="max-width:300px" placeholder="Find a mod…" oninput="const q=this.value.toLowerCase();this.nextElementSibling.querySelectorAll(\'a\').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(q))"><div class="up-list">'+v.mods.map(m=>'<a class="cat-pill sm" style="--c:#6aa7ff" onclick="location.hash=\'mod/'+esc(m.id)+'\'">'+esc(m.name)+'</a>').join(' ')+'</div></details>'+
-
+      '<div class="mp-tabs">'+[['says','What Mojang says'],['added','What it added'+(v.changes?' ('+v.changes.shown.reduce((n,k)=>n+k.added.length,0)+')':'')],['mods','Mods ('+v.mods.length+')']].map((t,n)=>'<a class="mp-tab'+(n?'':' on')+'" data-t="'+t[0]+'" onclick="mpTab(\''+t[0]+'\')">'+t[1]+'</a>').join('')+'</div>'+
+      '<div class="mp-pane" data-t="says"><div class="mf-note">'+(v.notes?esc(v.notes.title)+', '+esc(v.notes.date)+' · ':'')+_linkPill(v.wiki,'Minecraft Wiki')+'</div>'+_mcNotes(v.notes)+'</div>'+
+      '<div class="mp-pane" data-t="added" hidden><div class="mf-note">'+(v.changes?'From the game itself: '+esc(v.mc)+' against '+esc(v.previous)+'. Click one for its history.':v.scanned?'No earlier release scanned to compare with.':'Not scanned yet (make mc-registries).')+'</div>'+_mcChanges(v.changes)+'</div>'+
+      '<div class="mp-pane" data-t="mods" hidden><input class="mf-find" style="max-width:300px" placeholder="Find a mod…" oninput="const q=this.value.toLowerCase();this.nextElementSibling.querySelectorAll(\'a\').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(q))"><div class="pill-wrap">'+v.mods.map(m=>'<a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'mod/'+esc(m.id)+'\'">'+esc(m.name)+'</a>').join('')+'</div></div>'+
       '<div class="mp-sec">'+_mcPicker(v.mc,v.next||v.mc)+'</div>';
+  });
+}
+function mcThing(el,kind,id){
+  return api('/api/minecraft/thing?kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id)).then(t=>{
+    const back='<a class="mp-back" onclick="history.back()">← Back</a>';
+    if(!t.has_data){ el.innerHTML=back+'<h2>'+esc(id)+'</h2><div class="mf-note">No scanned release has it.</div>'; return; }
+    const c=_KIND_C[kind]||'#8a8f98', first=t.history.find(h=>h.has), now=t.history[t.history.length-1];
+    el.innerHTML='<div class="mp-head"><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+'</div></div>'+back+'</div>'+
+      '<div class="mc-strip" style="grid-template-columns:1fr 1fr 1fr"><div class="mc-stat"><div class="mc-stat-h">Kind</div><span class="pill-btn" style="--c:'+c+';cursor:default">'+esc(t.label)+'</span></div>'+
+      '<div class="mc-stat"><div class="mc-stat-h">First seen</div><div class="mc-stat-n">'+esc(first?first.mc:'—')+'</div><div class="mf-note">'+(first&&first.mc===t.oldest?'already in the oldest scanned release, so it may be older':'')+'</div></div>'+
+      '<div class="mc-stat"><div class="mc-stat-h">In the newest scanned ('+esc(now.mc)+')</div><div class="mc-stat-n">'+(now.has?'Yes':'Removed')+'</div>'+(t.in_pack?'<a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'item/'+esc(t.id)+'\'">Open in your pack</a>':'')+'</div></div>'+
+      '<div class="mp-sec"><b>History</b><div class="mc-hist">'+t.history.map(h=>'<a class="mc-hcell'+(h.has?' on':'')+'" style="--c:'+c+'" title="'+esc(h.mc)+(h.has?': in the game':': not in the game')+'" onclick="location.hash=\'mc/v/'+esc(h.mc)+'\'">'+esc(h.mc)+'</a>').join('')+'</div></div>'+
+      (t.events.length?'<div class="mp-sec"><b>Changes</b><div class="mp-lines2">'+t.events.map(e=>'<div class="mp-wrow"><span><b>'+(e.what==='added'?'Added':'Removed')+' in '+esc(e.mc)+'</b></span><div>'+
+        (e.notes.length?'<div class="mf-note">What Mojang said:</div><div class="mp-lines">'+e.notes.map(n=>'<div>'+esc(n)+'</div>').join('')+'</div>':'<div class="mf-note">Mojang\'s notes for '+esc(e.mc)+' do not mention it by name.</div>')+'</div></div>').join('')+'</div></div>':
+        '<div class="mf-note">No change across the scanned releases.</div>');
   });
 }
 function mcCompare(el,a,b){

@@ -1187,6 +1187,7 @@ class PackData:
         packs = self._all_packs()
         L = d.get("loaders", {})
         rel = [{"mc": r["mc"], "date": r["date"], "library": per_v.get(r["mc"], 0),
+                "supported": _mcm._vkey_mc(r["mc"]) >= _mcm._vkey_mc(_mcm.SUPPORTED_FROM),
                 "mod_ids": sorted(m for m, vs in claims.items() if r["mc"] in vs),
                 "packs": [p["name"] for p in packs if p["mc"] == r["mc"]], "mine": [p["name"] for p in packs if p["mc"] == r["mc"] and p["mine"]],
                 "loaders": {n: {"stable": v[r["mc"]]["stable"]} for n, v in L.items() if r["mc"] in v}}
@@ -1214,6 +1215,26 @@ class PackData:
                              **(L.get(l["name"], {}).get(mc) or {})} for l in _mcm.LOADERS],
                 "mods": [{"id": m, "name": self._name(m)} for m in mods],
                 "packs": [p for p in self._all_packs() if p["mc"] == mc]}
+
+    def minecraft_thing(self, kind: str, ident: str) -> dict:
+        """One game thing (a mob, item, block, biome…) across every scanned release: when it came in, when it went,
+        what Mojang's notes said about it then, and its item page if the pack has it."""
+        rels = [r["mc"] for r in self._mcdata().get("releases", [])]
+        hist = _mcm.history(self.library_dir, rels, kind, ident)
+        if not hist:
+            return {"has_data": False}
+        events, prev = [], None
+        for h in hist:
+            if prev is not None and h["has"] != prev:
+                events.append({"mc": h["mc"], "what": "added" if h["has"] else "removed"})
+            prev = h["has"]
+        name = ident.split(":")[-1].split("/")[-1].replace("_", " ")
+        for e in events:
+            e["notes"] = _mcm.note_mentions(self.library_dir, e["mc"], name)
+        label = dict(_mcm.SHOWN).get(kind, kind)
+        return {"has_data": True, "kind": kind, "label": label, "id": ident, "name": name[:1].upper() + name[1:],
+                "history": hist, "events": events, "oldest": hist[0]["mc"],
+                "in_pack": ident in self.items if kind in ("item", "block") else False}
 
     def minecraft_compare(self, a: str, b: str) -> dict:
         """Two releases side by side: the releases in between (each with its changes on the wiki), which loaders have
@@ -2597,6 +2618,9 @@ def make_handler(state: ServerState):
                 return
             if path.startswith("/api/minecraft/version/"):
                 self.send_json(pack_data.minecraft_version(urllib.parse.unquote(path.rsplit("/", 1)[1])))
+                return
+            if path == "/api/minecraft/thing":
+                self.send_json(pack_data.minecraft_thing(qs1("kind"), qs1("id")))
                 return
             if path == "/api/minecraft/compare":
                 self.send_json(pack_data.minecraft_compare(qs1("a"), qs1("b")))

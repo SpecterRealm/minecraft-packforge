@@ -59,8 +59,18 @@ Tickets hold the bigger work; this list is for decisions and checks.
       release before). Player-facing kinds first (mobs, items, blocks, biomes, structures, enchantments…), the rest folded
       under "Under the hood". Is the split right?
 - [ ] **Release pages, "What Mojang says"**: Mojang's launcher patch notes, shown as headings and separate lines.
-- [ ] **26.x releases need Java 25** for the data generator; only Java 21 is installed. Install Java 25 (or let
-      Pack Forge download Mojang's Java runtime) so 26.x gets scanned too?
+- [ ] **Java in Docker**: a release that needs a newer Java than this machine has runs the data generator in a
+      throwaway `eclipse-temurin` container (only the work folder mounted). 26.x ran that way on Java 25. Should all
+      Java work (headless runs too) move into containers, maybe our own image with the tooling built in?
+- [ ] **Supported from 1.20**: the versions table hides releases before 1.20 (not scanned, packs that old rarely run).
+      Narrow it to 1.21 and 26.x only?
+- [ ] **Release rows paged** 6 at a time inside each line. Right page size?
+- [ ] **Release page tabs**: What Mojang says (first), What it added, Mods. Mods as a tab here, or jump to the Mods page
+      filtered to that release? Try both.
+- [ ] **Page per game thing** (mob, item, block, biome…): kind, first seen, still in the newest, a strip of every scanned
+      release, and Mojang's note lines that name it. Note lines are matched by name, so some are loose (e.g. a texture
+      path). Right first cut?
+- [ ] **Colors per kind** (mobs amber, items blue, blocks brown, biomes green, enchantments purple…). Readable?
 - [ ] **Your packs vs Mod packs**: a pack is yours unless the registry says `mine = false` (for packs you scan to learn from).
 
 - [ ] **Where tweaks live**: start from the item, save as the pack's own override, and keep defaults in the library?

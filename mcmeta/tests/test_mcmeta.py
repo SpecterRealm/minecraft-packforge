@@ -1,5 +1,6 @@
 import json
 import unittest
+from pathlib import Path
 
 import mcmeta
 
@@ -31,6 +32,10 @@ class T(unittest.TestCase):
         got = mcmeta.notes_sections("<p>Intro</p><h2>New Features</h2><ul><li>Added <b>penguins</b></li></ul><h2>Fixes</h2><p>Lots</p>")
         self.assertEqual([s["heading"] for s in got], ["", "New Features", "Fixes"])
         self.assertEqual(got[1]["items"], ["Added penguins"])
+
+    def test_java_needed(self):
+        self.assertEqual([mcmeta.java_needed(v) for v in ("1.20.4", "1.20.5", "1.21.11", "26.1")], [17, 21, 21, 25])
+        self.assertEqual(mcmeta.java_command("docker:img", Path("/w"))[:2], ["docker", "run"])
 
     def test_diff(self):
         d = mcmeta.diff({"item": ["a", "b"], "biome": ["x"]}, {"item": ["a", "c"], "biome": ["x"]})
