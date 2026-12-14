@@ -23,6 +23,7 @@ import packexport  # noqa: E402
 from quests import Book
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
+from questlayout.compact import compact as _compact_layout
 from questlayout.plan import graph_of, _score as _layout_score, pick_focus  # noqa: E402
 from edits import EditStore, new_recipe_id, validate_recipe  # noqa: E402
 from registry import PackRef, Registry, RegistryError, load_registry, pack_status  # noqa: E402
@@ -470,6 +471,8 @@ class PackData:
         pos = self._layout_cache.get(key)
         if pos is None:
             pos = _layout_fn(g, pattern) if g.quests else {}
+            if pos:
+                pos = _compact_layout(g, pos, pattern)
             self._layout_cache[key] = pos
         label, blurb = PATTERN_INFO[pattern]
         return {"pattern": pattern, "label": label, "blurb": blurb,

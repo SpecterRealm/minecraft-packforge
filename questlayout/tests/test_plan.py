@@ -1,6 +1,9 @@
 import unittest
 
 from questlayout import auto_pick, plan_chapter, rank, sigil_centre
+from questlayout.compact import branch, compact
+from questlayout.lint import extent, find_overlaps, find_too_close
+from questlayout.patterns import layout
 from questlayout.plan import graph_of, pick_focus
 
 
@@ -66,6 +69,23 @@ class PlanTests(unittest.TestCase):
         g.autofocus = "3"                                  # an autofocus quest that already shows everything is kept
         self.assertEqual(pick_focus(g, pos, 28, 18), ("3", True))
         self.assertFalse(pick_focus(g, pos, 14, 18)[1])    # too wide for any focus
+
+    def test_branch_is_a_quest_and_what_can_only_be_reached_through_it(self):
+        g = graph_of(chapter({"a": [], "b": ["a"], "c": ["b"], "d": ["b"], "e": ["c", "x"], "x": []}))
+        self.assertEqual(branch(g, "b"), {"b", "c", "d"})           # e also needs x, so it stays out
+
+    def test_compaction_never_makes_a_layout_worse(self):
+        for ch in (CHAIN, HUB, chapter({"r": [], "a": ["r"], "b": ["r"], **{f"a{i}": ["a"] for i in range(5)}, **{f"b{i}": ["b"] for i in range(5)}})):
+            g = graph_of(ch)
+            for pattern in ("ltr", "centre", "cluster"):
+                pos = layout(g, pattern)
+                tight = compact(g, pos, pattern)
+                self.assertEqual(set(tight), set(pos))
+                self.assertEqual(find_overlaps(g, tight) + find_too_close(g, tight), [])
+                w0, h0 = extent(g, pos)
+                w1, h1 = extent(g, tight)
+                self.assertLessEqual(w1 + h1, w0 + h0 + 1e-9)
+                self.assertTrue(all(abs(x * 2 - round(x * 2)) < 1e-9 and abs(y * 2 - round(y * 2)) < 1e-9 for x, y in tight.values()))
 
     def test_empty_chapter(self):
         plan = plan_chapter({"quests": []})
