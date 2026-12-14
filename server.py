@@ -29,6 +29,7 @@ from layering.jei import runtime_recipes as _runtime_recipes
 import keybindings as _keys
 import generators as _gens
 import loot as _loot
+from headless import impact as _impact
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -439,6 +440,15 @@ class PackData:
                          "outs": [self.name_of(o) for o in e["outs"]]})
         rows.sort(key=lambda r: (-r["count"], r["type"]))
         return {"total": len(rows), "counts": counts, "rows": rows[:limit]}
+
+    def impact(self) -> dict:
+        """What each headless run captured and added (python3 -m headless series ...)."""
+        d = self.ref.workspace_dir / "headless"
+        if not d.is_dir():
+            return {"has_data": False}
+        s = _impact.summarize(d)
+        s["has_data"] = bool(s["runs"])
+        return s
 
     def _loot_index(self) -> dict:
         if "_loot_ix" not in self.__dict__:
@@ -1549,6 +1559,10 @@ def make_handler(state: ServerState):
 
             if path == "/api/machines":
                 self.send_json(pack_data.machines(qs.get("q", [""])[0], qs.get("status", ["none"])[0], int(qs.get("limit", ["200"])[0] or 200)))
+                return
+
+            if path == "/api/impact":
+                self.send_json(pack_data.impact())
                 return
 
             if path == "/api/loot":

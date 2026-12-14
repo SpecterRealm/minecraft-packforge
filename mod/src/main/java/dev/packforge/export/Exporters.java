@@ -5,7 +5,6 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import dev.packforge.PackForge;
-import net.minecraft.client.Minecraft;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 
@@ -16,30 +15,23 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /** The exporters Pack Forge knows, how they are run, and where their files go. */
 public final class Exporters {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Gson COMPACT = new GsonBuilder().disableHtmlEscaping().create();
     private static final Map<String, Exporter> ALL = new LinkedHashMap<>();
-    private static final Set<String> AUTO_DONE = ConcurrentHashMap.newKeySet();
 
     static {
-        if (ModList.get().isLoaded("jei")) {
-            register(new dev.packforge.jei.JeiExporter());
-        }
-        register(new KeybindingsExporter());
         register(new FuelExporter());
         register(new FluidsExporter());
         register(new ItemsExporter());
         register(new BlocksExporter());
         register(new EmcExporter());
-        register(new TooltipsExporter());
         register(new ModsExporter());
         register(new BiomesExporter());
         register(new EntitiesExporter());
+        register(new RecipesExporter());
         register(new LootExporter());
         register(new LootModifiersExporter());
         register(new AdvancementsExporter());
@@ -52,6 +44,9 @@ public final class Exporters {
     private Exporters() {}
 
     public static void register(Exporter e) { ALL.put(e.id(), e); }
+
+    /** Kept so the JEI plugin can announce itself; the client tick does the work. */
+    public static void autoRun() { }
 
     public static List<String> ids() { return List.copyOf(ALL.keySet()); }
 
@@ -83,71 +78,39 @@ public final class Exporters {
         }
     }
 
-    private static int ticksInWorld = 0;
-    private static boolean autoFinished = false;
-
-    /** Kept so JEI can announce itself; the real trigger is the client tick below. */
-    public static void autoRun() { }
-
-    private static List<String> wanted() {
+    /** The exporters the settings ask for: "all", or a comma list; only those registered on this side. */
+    public static List<String> wanted() {
         String auto = dev.packforge.Config.get("auto", "").trim();
         if (auto.isBlank()) return List.of();
         return auto.equalsIgnoreCase("all") ? ids() : java.util.Arrays.stream(auto.split(",")).map(String::trim).filter(ALL::containsKey).toList();
     }
 
-    /**
-     * Client tick. After the delay (default 100 ticks in a world) it runs ONE exporter per tick, so the progress line above
-     * the hotbar updates between them, and retries the ones that are not ready (JEI, the single-player server) every second.
-     * When everything is captured it says so in chat, in green, and that it is safe to quit.
-     */
-    public static void tick() {
-        if (autoFinished || dev.packforge.Config.get("auto", "").isBlank()) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) { ticksInWorld = 0; return; }
-        ticksInWorld++;
-        int delay = Integer.parseInt(dev.packforge.Config.get("delay", "100"));
-        List<String> wanted = wanted();
-        if (ticksInWorld < delay) {
-            if (ticksInWorld % 10 == 0) dev.packforge.Chat.bar("Pack Forge: capture starts in " + ((delay - ticksInWorld) / 20 + 1) + " s");
-            return;
-        }
-        if (ticksInWorld > delay + 20 * 120) {
-            autoFinished = true;
-            List<String> missing = wanted.stream().filter(i -> !AUTO_DONE.contains(i)).toList();
-            PackForge.LOG.warn("[PACKFORGE] gave up waiting for: {}", missing);
-            dev.packforge.Chat.say("§cCapture incomplete. Never became ready: " + String.join(", ", missing) + ". Captured: " + AUTO_DONE.size() + "/" + wanted.size() + ". Loot and advancements need a single-player world.");
-            return;
-        }
-        for (String id : wanted) {
-            Exporter e = ALL.get(id);
-            if (AUTO_DONE.contains(id) || e == null || !e.ready()) continue;
-            dev.packforge.Chat.bar("Pack Forge: capturing " + (AUTO_DONE.size() + 1) + "/" + wanted.size() + " – " + id + " …");
-            AUTO_DONE.add(id);
-            String r = run(id);
-            PackForge.LOG.info("[PACKFORGE] auto: {}", r);
-            if (r.contains(" failed")) FAILED.add(id);
-            dev.packforge.Chat.bar("Pack Forge: captured " + AUTO_DONE.size() + "/" + wanted.size());
-            return;                                  // one per tick; the next tick shows the new count
-        }
-        if (AUTO_DONE.containsAll(wanted)) {
-            autoFinished = true;
-            PackForge.LOG.info("[PACKFORGE] done");
-            dev.packforge.Chat.say("§a§l✔ Capture complete: " + wanted.size() + "/" + wanted.size() + " files saved. It is safe to quit now.§r\n§7" + outDir()
-                + (FAILED.isEmpty() ? "" : "\n§cFailed (see the log): " + String.join(", ", FAILED)));
-            dev.packforge.Chat.bar("§a§lPack Forge: capture complete, safe to quit");
-            if (dev.packforge.Config.flag("exit")) mc.execute(mc::stop);
-        } else if (ticksInWorld % 20 == 0) {
-            dev.packforge.Chat.bar("Pack Forge: captured " + AUTO_DONE.size() + "/" + wanted.size() + ", waiting for "
-                + wanted.stream().filter(i -> !AUTO_DONE.contains(i)).findFirst().orElse("?") + " …");
-        }
-    }
+    public static boolean has(String id) { return ALL.containsKey(id); }
 
-    private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
+    public static boolean ready(String id) { Exporter e = ALL.get(id); return e != null && e.ready(); }
 
     /** Runs every exporter now (the /packforge all command). Returns one line per exporter. */
     public static String runAll() {
         StringBuilder sb = new StringBuilder();
         for (String id : ids()) sb.append(id).append(": ").append(run(id)).append("; ");
         return sb.toString();
+    }
+
+    /** Marks the capture finished for tools: {@code <out>/done.json} with what was written and what failed. */
+    public static void writeDone(String side, java.util.Collection<String> done, java.util.Collection<String> failed) {
+        try {
+            JsonObject o = new JsonObject();
+            o.addProperty("written", Instant.now().toString());
+            o.addProperty("side", side);
+            o.addProperty("minecraft", net.minecraft.SharedConstants.getCurrentVersion().getName());
+            o.addProperty("mods", ModList.get().size());
+            com.google.gson.JsonArray d = new com.google.gson.JsonArray(), f = new com.google.gson.JsonArray();
+            done.forEach(d::add);
+            failed.forEach(f::add);
+            o.add("exporters", d);
+            o.add("failed", f);
+            Files.createDirectories(outDir());
+            Files.writeString(outDir().resolve("done.json"), GSON.toJson(o), StandardCharsets.UTF_8);
+        } catch (Throwable t) { PackForge.LOG.error("[PACKFORGE] could not write done.json", t); }
     }
 }

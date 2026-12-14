@@ -1,11 +1,11 @@
 package dev.packforge.export;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.server.MinecraftServer;
+import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
-/** The integrated server, when a single-player world is open (loot tables and advancements live there). */
+/** The running server (integrated or dedicated), once one has started (loot tables and advancements live there). */
 final class Server {
     private Server() {}
 
-    static MinecraftServer get() { return Minecraft.getInstance().getSingleplayerServer(); }
+    static MinecraftServer get() { return ServerLifecycleHooks.getCurrentServer(); }
 }

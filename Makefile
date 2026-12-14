@@ -1,7 +1,7 @@
 PACK           ?= liminal
 AUTO           ?= all
 
-.PHONY: serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove
+.PHONY: serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary
 
 serve:
 	@python3 server.py
@@ -41,3 +41,19 @@ mod-collect:
 
 mod-remove:
 	@python3 mod/modctl.py remove --pack "$(PACK)"
+
+# Headless captures: a dedicated server with chosen mods (see docs/headless.md). MODS=a,b,c  MODE=each|cumulative|pairs|all
+headless-setup:     ## install one NeoForge server (downloads it, needs Java 21)
+	@python3 -m headless setup --pack "$(PACK)" $(if $(NEOFORGE),--neoforge $(NEOFORGE),)
+
+headless-mods:      ## list the mods in the pack's mods folder
+	@python3 -m headless mods --pack "$(PACK)"
+
+headless-run:       ## one run: make headless-run MODS=create,ae2 NAME=x EULA=1
+	@python3 -m headless run --pack "$(PACK)" --name "$(or $(NAME),run)" --mods "$(MODS)" $(if $(CONFIG),--with-config,) $(if $(EULA),--accept-eula,)
+
+headless-series:    ## baseline plus a run per mod (or cumulative, pairs, all): make headless-series MODS=a,b MODE=each EULA=1
+	@python3 -m headless series --pack "$(PACK)" --mods "$(MODS)" --mode "$(or $(MODE),each)" $(if $(CONFIG),--with-config,) $(if $(EULA),--accept-eula,)
+
+headless-summary:   ## what each run captured and added
+	@python3 -m headless summary --pack "$(PACK)"

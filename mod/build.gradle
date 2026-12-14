@@ -20,6 +20,10 @@ neoForge {
             client()
             systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
         }
+        server {
+            server()
+            programArgument '--nogui'
+        }
     }
     mods {
         "${mod_id}" { sourceSet sourceSets.main }
