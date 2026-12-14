@@ -13,7 +13,7 @@ import json
 import os
 import sys
 import urllib.parse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,7 @@ from headless import impact as _impact
 import configs as _configs
 from headless import logs as _logs
 from headless import sources as _sources
+import modcards as _mc
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -493,14 +494,104 @@ class PackData:
                and (not ql or ql in (r["mod"] + " " + r["file"] + " " + r["key"] + " " + r["comment"]).lower())]
         return {"has_data": bool(rows), "counts": counts, "total": len(out), "rows": out[:limit]}
 
+    def _headless_stamp(self):
+        d = self.ref.workspace_dir / "headless"
+        files = list(d.glob("*/run.json")) if d.is_dir() else []
+        return (len(files), max((f.stat().st_mtime for f in files), default=0))
+
     def impact(self) -> dict:
         """What each headless run captured and added (python3 -m headless series ...)."""
         d = self.ref.workspace_dir / "headless"
         if not d.is_dir():
             return {"has_data": False}
-        s = _impact.summarize(d)
-        s["has_data"] = bool(s["runs"])
-        return s
+        stamp = self._headless_stamp()
+        if self.__dict__.get("_impact_stamp") != stamp:
+            s = _impact.summarize(d)
+            s["has_data"] = bool(s["runs"])
+            self._impact, self._impact_stamp = s, stamp
+        return self._impact
+
+    # ---- mod cards: what each mod is, what it needs, and what the pack loses without it
+    def _mod_list(self) -> list[dict]:
+        try:
+            return json.loads((self.ref.workspace_dir / "capture" / "mod" / "mods.json").read_text(encoding="utf-8"))["data"]["mods"]
+        except (OSError, ValueError, KeyError):
+            return []
+
+    def _quest_items(self) -> dict:
+        """item id -> [{id, title, chapter}] for every item a quest task or reward names."""
+        if "_qitems" in self.__dict__:
+            return self._qitems
+        out: dict = {}
+        b = self.book()
+        if b is not None:
+            for g in b.tree()["groups"]:
+                for c in g["chapters"]:
+                    ch = self.quest_chapter(c["id"])
+                    for q in (ch or {}).get("quests", []):
+                        for t in (*q["tasks"], *q["rewards"]):
+                            if t.get("item"):
+                                out.setdefault(t["item"], []).append({"id": q["id"], "title": q["title"], "chapter": c["title"]})
+        self._qitems = out
+        return out
+
+    def _mod_graph(self):
+        if "_modg" not in self.__dict__:
+            mods = self._mod_list()
+            req = _mc.requires(mods)
+            self._modg = (mods, req, _mc.needed_by(req))
+        return self._modg
+
+    def mod_cards(self, q: str = "", sort: str = "items") -> dict:
+        mods, req, users = self._mod_graph()
+        if not mods:
+            return {"has_data": False}
+        if "_mod_counts" not in self.__dict__:
+            items_by, recipes_by, used_by = Counter(), Counter(), {}
+            for iid, it in self.items.items():
+                items_by[it.get("mod", iid.split(":")[0])] += 1
+            for rid in self.recipes:
+                recipes_by[rid.split(":", 1)[0]] += 1
+            for iid, rids in self.recipes_using_item.items():
+                mod = self.items.get(iid, {}).get("mod", iid.split(":")[0])
+                for rid in rids:
+                    if rid.split(":", 1)[0] != mod:
+                        used_by.setdefault(mod, set()).add(rid)
+            self._mod_counts = (items_by, recipes_by, {m: len(v) for m, v in used_by.items()})
+        items_by, recipes_by, used_by = self._mod_counts
+        runs = {(r.get("mods") or [None])[0]: r for r in (self.impact().get("runs") or []) if r["ok"] and len(r["mods"]) == 1}
+        rows, ql = [], q.lower().strip()
+        for m in mods:
+            mid = m["id"]
+            if mid in ("minecraft", "neoforge", "packforge"):
+                continue
+            name = m.get("name") or _mod_display(mid)
+            if ql and ql not in (mid + " " + name).lower():
+                continue
+            run = runs.get(mid) or {}
+            rows.append({"id": mid, "name": name, "version": m.get("version", ""), "items": items_by.get(mid, 0), "recipes": recipes_by.get(mid, 0),
+                         "requires": sorted(req.get(mid, ())), "needed_by": sorted(users.get(mid, ())), "recipes_use_it": used_by.get(mid, 0),
+                         "own": run.get("own") or run.get("added") or {}, "errors": (run.get("log") or {}).get("errors"),
+                         "warnings": (run.get("log") or {}).get("warnings"), "startup_s": (run.get("log") or {}).get("startup_s"),
+                         "tested": bool(run)})
+        key = {"items": lambda r: -r["items"], "recipes": lambda r: -r["recipes"], "needed": lambda r: -len(r["needed_by"]),
+               "used": lambda r: -r["recipes_use_it"], "errors": lambda r: -(r["errors"] or 0), "name": lambda r: r["name"].lower()}.get(sort, lambda r: -r["items"])
+        rows.sort(key=key)
+        return {"has_data": True, "total": len(rows), "mods": rows[:400]}
+
+    def mod_card(self, mod_id: str) -> dict:
+        """The cascade and the losses if one mod is removed."""
+        mods, req, users = self._mod_graph()
+        if mod_id not in req:
+            return {"has_data": False}
+        removed = _mc.cascade(mod_id, users)
+        loot_items = {i for i in self._loot_index() if not i.startswith("#")}
+        res = _mc.lose(removed, self.items, self.recipes, self.tags.get("item", {}), loot_items, self._quest_items())
+        res["cascade"] = sorted(removed - {mod_id})
+        res["has_data"] = True
+        res["id"] = mod_id
+        res["names"] = {i: self.name_of(i) for i in res["stranded_sample"]}
+        return res
 
     def _loot_index(self) -> dict:
         if "_loot_ix" not in self.__dict__:
@@ -1623,6 +1714,14 @@ def make_handler(state: ServerState):
 
             if path == "/api/configs":
                 self.send_json(pack_data.configs(qs.get("q", [""])[0], qs.get("status", ["all"])[0], int(qs.get("limit", ["300"])[0] or 300)))
+                return
+
+            if path == "/api/modcards":
+                self.send_json(pack_data.mod_cards(qs.get("q", [""])[0], qs.get("sort", ["items"])[0]))
+                return
+
+            if path.startswith("/api/modcards/"):
+                self.send_json(pack_data.mod_card(urllib.parse.unquote(path[len("/api/modcards/"):])))
                 return
 
             if path == "/api/impact":
