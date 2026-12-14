@@ -686,7 +686,8 @@ class PackData:
             if any(self.ref.name in v.get("packs", []) for v in d.get("versions", {}).values()):
                 continue                                   # scanned from this pack's jars: it is here, just adds no items
             out.append({"id": mod, "name": d.get("name", mod), "status": d.get("status", ""), "summary": d.get("summary", ""),
-                        "loaders": d.get("loaders", ""), "license": d.get("license", ""), "links": d.get("links", {})})
+                        "loaders": d.get("loaders", ""), "license": d.get("license", ""), "links": d.get("links", {}),
+                        **{k: v for k, v in self._lib_brief(mod).items() if k in ("logo", "mc")}})
         return {"mods": sorted(out, key=lambda m: (m["status"] != "to review", m["name"].lower()))}
 
     def library_save(self, body: dict) -> str | None:

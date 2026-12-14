@@ -111,6 +111,8 @@ def main(argv=None) -> int:
     ap.add_argument("--sweep", metavar="PATH:KEY=V1|V2|V3", help="one run per value, plus a control without the change")
     ap.add_argument("--jobs", type=int, default=1, help="servers to run at the same time (each needs about 3 GB of memory)")
     ap.add_argument("--min-links", type=int, default=3, help="mode related: recipes a pair must share to be run together")
+    ap.add_argument("--extra-jars", action="append", default=[], metavar="DIR",
+                    help="also use the jars in this folder, e.g. workspace/library/jars for mods you are reviewing")
     ap.add_argument("--with-trades", action="store_true", help="also capture villager trades (slow)")
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument("--force", action="store_true", help="redo runs that already have a result")
@@ -134,6 +136,9 @@ def main(argv=None) -> int:
         return 0
 
     idx = jars.index(ref.mc_dir / "mods")
+    for d in a.extra_jars:                         # jars kept outside the pack (mods under review): the pack's own win
+        for mid, info in jars.index(Path(d)).items():
+            idx.setdefault(mid, info)
     if a.cmd == "mods":
         for mid, m in sorted(idx.items()):
             print(f"{mid:<34} {m['version']:<22} {Path(m['jar']).name}")
