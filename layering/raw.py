@@ -12,6 +12,7 @@ What does not count as raw, on purpose:
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 from pathlib import Path
 
@@ -21,7 +22,7 @@ DEFAULTS = {
     "raw_tags": ["minecraft:logs", "minecraft:leaves", "minecraft:saplings", "minecraft:flowers", "minecraft:sand",
                  "c:cobblestones", "c:stones", "c:gravels", "c:sands"],
     "namespaces": ["minecraft"],
-    # Individual items, with the full id.
+    # Individual items, with the full id (a * glob is allowed).
     "raw_items": [
         "minecraft:dirt", "minecraft:grass_block", "minecraft:coarse_dirt", "minecraft:podzol", "minecraft:mycelium",
         "minecraft:clay", "minecraft:clay_ball", "minecraft:gravel", "minecraft:flint", "minecraft:sand",
@@ -101,7 +102,9 @@ def raw_items(items: set, item_tags: dict, sources: dict, cfg: dict) -> set:
     raw: set[str] = set()
     for tag in cfg["raw_tags"]:
         raw.update(i for i in item_tags.get(tag, []) if i.startswith(ns))
-    raw.update(cfg["raw_items"])
+    known = sorted(items)
+    for spec in cfg["raw_items"]:                    # an id, or a glob such as "ars_nouveau:sourcestone*"
+        raw.update(fnmatch.filter(known, spec) if "*" in spec else [spec])
     ores: set[str] = set()
     if cfg["ores_generate"]:
         ores = {i for i in item_tags.get("c:ores", []) if i.startswith(ns)}
