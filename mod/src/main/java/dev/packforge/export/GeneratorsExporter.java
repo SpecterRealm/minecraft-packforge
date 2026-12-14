@@ -23,7 +23,8 @@ public class GeneratorsExporter implements Exporter {
         JsonObject root = new JsonObject();
         try {
             Class<?> cfg = Class.forName("cy.jdkdigital.cobblegengalore.Config");
-            Object v = cfg.getField("TICK_RATE").get(null);
+            java.lang.reflect.Field tf = cfg.getDeclaredField("TICK_RATE"); tf.setAccessible(true);
+            Object v = tf.get(null);
             root.addProperty("tickRate", ((Number) v.getClass().getMethod("get").invoke(v)).intValue());
         } catch (Throwable t) { root.addProperty("tickRateError", t.toString()); }
         JsonArray tiers = new JsonArray();

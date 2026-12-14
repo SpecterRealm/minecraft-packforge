@@ -97,6 +97,10 @@ Pack Forge with `make mod-collect PACK=<pack>` (Pack Forge repo). Settings are i
 | blocks | blocks.json | hardness, blast resistance, light, has a block entity |
 | tooltips | tooltips.json | every item's tooltip text as shown in a world (speed modifiers, FE use, capacities) |
 | generators | generators.json | Cobblegen Galore tier modifiers and cycle length |
+| loot | loot.json | every loot table as loaded (needs a single-player world) |
+| advancements | advancements.json | every advancement with parent, criteria, rewards (single-player world) |
+| tags | tags.json | resolved item, block, fluid and entity tags |
+| configs | configs.json | every text file in config/ and defaultconfigs/, keyed by path (machine energy and speeds live here) |
 | emc | emc.json | ProjectE EMC value per item (only if ProjectE is installed) |
 
 Commands (type in game): `/packforge all`, `/packforge dump <exporter>`, `/packforge probe` (look at a machine: its stored

@@ -27,6 +27,7 @@ from layering.stations import StationMap as _StationMap, write_pack_table as _wr
 from layering import mapping as _mapping
 from layering.jei import runtime_recipes as _runtime_recipes
 import keybindings as _keys
+import generators as _gens
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -430,6 +431,24 @@ class PackData:
                          "outs": [self.name_of(o) for o in e["outs"]]})
         rows.sort(key=lambda r: (-r["count"], r["type"]))
         return {"total": len(rows), "counts": counts, "rows": rows[:limit]}
+
+    def generators(self) -> dict:
+        """Block generator output per tier and recipe, from the game mod's generators.json and the pack's recipes."""
+        cap = self.ref.workspace_dir / "capture" / "mod"
+        tick, tiers = _gens.load_tiers(cap / "generators.json")
+        emc = {}
+        try:
+            emc = {e["id"]: e["emc"] for e in json.loads((cap / "emc.json").read_text(encoding="utf-8"))["data"]["emc"]}
+        except (OSError, ValueError, KeyError):
+            pass
+        v = _gens.build(self.recipes, tiers, tick, emc)
+        for r in v["rows"]:
+            r["name"] = self.name_of(r["result"])
+            r["needs"] = [self.name_of(n) if n in self.items else n.split(":")[-1] for n in r["needs"]]
+        for t in v["tiers"]:
+            t["name"] = self.name_of(t["id"])
+        v["has_data"] = bool(tiers)
+        return v
 
     def _key_owner_file(self):
         return self.ref.workspace_dir / "keybinding_owners.json"
@@ -1441,6 +1460,10 @@ def make_handler(state: ServerState):
 
             if path == "/api/machines":
                 self.send_json(pack_data.machines(qs.get("q", [""])[0], qs.get("status", ["none"])[0], int(qs.get("limit", ["200"])[0] or 200)))
+                return
+
+            if path == "/api/generators":
+                self.send_json(pack_data.generators())
                 return
 
             if path == "/api/keybindings":
