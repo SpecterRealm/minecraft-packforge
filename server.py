@@ -1188,6 +1188,8 @@ class PackData:
         L = d.get("loaders", {})
         rel = [{"mc": r["mc"], "date": r["date"], "library": per_v.get(r["mc"], 0),
                 "supported": _mcm._vkey_mc(r["mc"]) >= _mcm._vkey_mc(_mcm.SUPPORTED_FROM),
+                "data": {"notes": (self.library_dir / "minecraft" / "notes" / f"{r['mc']}.json").exists(),
+                         "game": (self.library_dir / "minecraft" / "registries" / f"{r['mc']}.json").exists()},
                 "mod_ids": sorted(m for m, vs in claims.items() if r["mc"] in vs),
                 "packs": [p["name"] for p in packs if p["mc"] == r["mc"]], "mine": [p["name"] for p in packs if p["mc"] == r["mc"] and p["mine"]],
                 "loaders": {n: {"stable": v[r["mc"]]["stable"]} for n, v in L.items() if r["mc"] in v}}
@@ -1207,9 +1209,11 @@ class PackData:
         mods = sorted((m for m, vs in claims.items() if mc in vs), key=lambda m: self._name(m).lower())
         prev = rels[i + 1]["mc"] if i + 1 < len(rels) else None
         new, old = _mcm.load_registries(self.library_dir, mc), _mcm.load_registries(self.library_dir, prev) if prev else None
+        ch = _mcm.changes(old, new) if new is not None and old is not None else None
+        added = {k["kind"]: k["added"] for k in ch["shown"]} if ch else None
         return {"has_data": True, "mc": mc, "date": rels[i]["date"], "wiki": _mcm.wiki(mc),
-                "notes": _mcm.load_notes(self.library_dir, mc), "scanned": new is not None,
-                "changes": _mcm.changes(old, new) if new is not None and old is not None else None,
+                "notes": _mcm.linked_notes(_mcm.load_notes(self.library_dir, mc), new, added), "scanned": new is not None,
+                "changes": ch, "releases": [r["mc"] for r in rels],
                 "previous": rels[i + 1]["mc"] if i + 1 < len(rels) else None, "next": rels[i - 1]["mc"] if i > 0 else None,
                 "loaders": [{**l, "has": l["name"] == "Vanilla" or mc in L.get(l["name"], {}),
                              **(L.get(l["name"], {}).get(mc) or {})} for l in _mcm.LOADERS],
@@ -1232,8 +1236,10 @@ class PackData:
         for e in events:
             e["notes"] = _mcm.note_mentions(self.library_dir, e["mc"], name)
         label = dict(_mcm.SHOWN).get(kind, kind)
+        last = next(h["mc"] for h in reversed(hist) if h["has"]) if any(h["has"] for h in hist) else hist[-1]["mc"]
         return {"has_data": True, "kind": kind, "label": label, "id": ident, "name": name[:1].upper() + name[1:],
-                "history": hist, "events": events, "oldest": hist[0]["mc"],
+                "history": hist, "events": events, "oldest": hist[0]["mc"], "wiki": _mcm.wiki_thing(ident),
+                "related": _mcm.related(_mcm.load_registries(self.library_dir, last) or {}, ident), "related_in": last,
                 "in_pack": ident in self.items if kind in ("item", "block") else False}
 
     def minecraft_compare(self, a: str, b: str) -> dict:

@@ -33,7 +33,10 @@ def main() -> int:
             jv = int(subprocess.run([java, "-version"], capture_output=True, text=True).stderr.split('"')[1].split(".")[0])
         except SystemExit:
             java, jv = "", 0
-        rels = [r["mc"] for r in load(LIB / "minecraft.json").get("releases", []) if _vkey_mc(r["mc"]) >= _vkey_mc(a.since)]
+        all_rels = [r["mc"] for r in load(LIB / "minecraft.json").get("releases", [])]
+        rels = [m for m in all_rels if _vkey_mc(m) >= _vkey_mc(a.since)]
+        older = [m for m in all_rels if _vkey_mc(m) < _vkey_mc(a.since)]
+        rels += older[:1]                             # the release before, so the first one has something to compare with
         out = LIB / "minecraft" / "registries"
         for mc in sorted(rels, key=_vkey_mc):
             if (out / f"{mc}.json").exists():

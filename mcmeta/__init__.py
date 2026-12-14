@@ -201,7 +201,7 @@ def diff(older: dict, newer: dict) -> dict[str, dict]:
     return out
 
 
-DOCKER_JAVA = {21: "eclipse-temurin:21-jre", 25: "eclipse-temurin:25-jre"}
+DOCKER_JAVA = {17: "eclipse-temurin:17-jre", 21: "eclipse-temurin:21-jre", 25: "eclipse-temurin:25-jre"}
 
 
 def java_needed(mc: str) -> int:
@@ -309,3 +309,69 @@ def note_mentions(lib: Path, mc: str, name: str) -> list[str]:
         return []
     rx = re.compile(r"\b" + re.escape(name) + r"s?\b", re.I)
     return [t for s in n["sections"] for t in [s["heading"], *s["items"]] if t and rx.search(t)][:12]
+
+
+# Kinds whose names are worth linking from patch-note text, most specific first (a mob beats the spawn egg item).
+LINKABLE = ["entity_type", "worldgen/biome", "worldgen/structure", "enchantment", "mob_effect", "item", "block",
+            "trim_pattern", "painting_variant", "jukebox_song", "instrument"]
+
+
+def display_name(ident: str) -> str:
+    n = ident.split(":")[-1].split("/")[-1].replace("_", " ")
+    return n[:1].upper() + n[1:]
+
+
+def name_index(reg: dict, added: dict[str, list[str]] | None = None) -> dict[str, tuple[str, str]]:
+    """{lowercase name: (kind, id)} for linking text to game things; things new in the release win, then LINKABLE order."""
+    idx: dict[str, tuple[str, str]] = {}
+    order = [(k, (added or {}).get(k, [])) for k in LINKABLE] + [(k, reg.get(k, [])) for k in LINKABLE]
+    for kind, ids in order:
+        for i in ids:
+            n = display_name(i).lower()
+            if len(n) >= 3 and n not in idx:
+                idx[n] = (kind, i)
+    return idx
+
+
+def link_text(text: str, idx: dict, rx) -> list:
+    """Split text into plain strings and [match, kind, id] where a game thing is named. Only matches that start with a
+    capital letter count: Mojang capitalises game things ("the Frostbite mob"), so plain words like "stone" stay text."""
+    out, pos = [], 0
+    for m in rx.finditer(text):
+        word = m.group(0)
+        if not word[:1].isupper():
+            continue
+        key = word.lower()
+        hit = idx.get(key) or idx.get(key[:-1] if key.endswith("s") else key)
+        if not hit:
+            continue
+        if m.start() > pos:
+            out.append(text[pos:m.start()])
+        out.append([word, *hit])
+        pos = m.end()
+    if pos < len(text):
+        out.append(text[pos:])
+    return out
+
+
+def linked_notes(notes: dict | None, reg: dict | None, added: dict | None = None) -> dict | None:
+    """Patch notes with each heading and line split into text and links to the game things it names."""
+    if not notes or not reg:
+        return notes
+    idx = name_index(reg, added)
+    names = sorted(idx, key=len, reverse=True)
+    rx = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in names) + r")s?\b", re.I)
+    secs = [{**s, "hseg": link_text(s["heading"], idx, rx) if s["heading"] else [],
+             "segs": [link_text(t, idx, rx) for t in s["items"]]} for s in notes["sections"]]
+    return {**notes, "sections": secs}
+
+
+def related(reg: dict, ident: str) -> dict[str, list[str]]:
+    """Recipes, advancements and loot tables in a release whose id names the thing."""
+    stem = ident.split(":")[-1].split("/")[-1]
+    rx = re.compile(r"(^|[/_:])" + re.escape(stem) + r"($|[/_])")
+    return {k: [i for i in reg.get(k, []) if rx.search(i.split(":")[-1])][:40] for k in ("recipe", "advancement", "loot_table")}
+
+
+def wiki_thing(ident: str) -> str:
+    return "https://minecraft.wiki/w/" + display_name(ident).title().replace(" ", "_")

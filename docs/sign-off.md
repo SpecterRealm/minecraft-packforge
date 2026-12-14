@@ -64,7 +64,17 @@ Tickets hold the bigger work; this list is for decisions and checks.
       Java work (headless runs too) move into containers, maybe our own image with the tooling built in?
 - [ ] **Supported from 1.20**: the versions table hides releases before 1.20 (not scanned, packs that old rarely run).
       Narrow it to 1.21 and 26.x only?
-- [ ] **Release rows paged** 6 at a time inside each line. Right page size?
+- [ ] **Release rows paged** 10 at a time inside each line, with ‹ › arrows and "1–10 of 12".
+- [ ] **Release page layout**: Mojang's summary on top, then ← previous · Compare with [release] · next →, the strip,
+      a find box for the whole page, and tabs What Mojang says / What it added / Mods / Modpacks.
+- [ ] **Patch-note links**: a capitalised name in Mojang's notes that matches a game thing (things new in that release
+      first, then mobs, biomes, structures, enchantments, effects, items, blocks) links to its page. "Spear" stays plain
+      because the game only has "Wooden Spear" etc. Too many links, too few?
+- [ ] **Note sections** fold: top headings open, the rest closed; "Jump to" opens one and scrolls to it.
+- [ ] **"data missing" flag** on a release row when its Mojang notes or game data are not in yet. All of 1.20+ have both;
+      1.19.4 is scanned only as the baseline 1.20 compares against.
+- [ ] **Thing page, Find out more**: Minecraft Wiki button plus its recipes, advancements and loot tables from the newest
+      release that has it (matched by id).
 - [ ] **Release page tabs**: What Mojang says (first), What it added, Mods. Mods as a tab here, or jump to the Mods page
       filtered to that release? Try both.
 - [ ] **Page per game thing** (mob, item, block, biome…): kind, first seen, still in the newest, a strip of every scanned
