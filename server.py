@@ -43,6 +43,7 @@ import library as _lib
 import categories as _cat
 from layering.depth import outputs as _outputs
 from layering.stations import is_free as _layer_free
+from layering.depth import ingredient_slots as _ingredient_slots_cached
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -687,7 +688,7 @@ class PackData:
                 continue                                   # scanned from this pack's jars: it is here, just adds no items
             out.append({"id": mod, "name": d.get("name", mod), "status": d.get("status", ""), "summary": d.get("summary", ""),
                         "loaders": d.get("loaders", ""), "license": d.get("license", ""), "links": d.get("links", {}),
-                        **{k: v for k, v in self._lib_brief(mod).items() if k in ("logo", "mc")}})
+                        **{k: v for k, v in self._lib_brief(mod).items() if k in ("logo", "mc", "mc_ok", "loader", "themes")}})
         return {"mods": sorted(out, key=lambda m: (m["status"] != "to review", m["name"].lower()))}
 
     def library_save(self, body: dict) -> str | None:
@@ -893,19 +894,75 @@ class PackData:
                          "requires": sorted(req.get(mid, ())), "needed_by": sorted(users.get(mid, ())), "recipes_use_it": used_by.get(mid, 0),
                          "own": run.get("own") or run.get("added") or {}, "errors": (run.get("log") or {}).get("errors"),
                          "warnings": (run.get("log") or {}).get("warnings"), "startup_s": (run.get("log") or {}).get("startup_s"),
-                         "tested": bool(run), "categories": cats["mods"].get(mid, []), "power": cats["power"].get(mid, {}),
+                         "tested": bool(run), "categories": (mc := cats["mods"].get(mid) or {}).get("adds", []),
+                         "decorative_only": mc.get("decorative_only", False), "theme_hints": mc.get("theme_hints", []),
+                         "power": cats["power"].get(mid, {}),
                          **self._lib_brief(mid)})
         key = {"items": lambda r: -r["items"], "recipes": lambda r: -r["recipes"], "needed": lambda r: -len(r["needed_by"]),
                "used": lambda r: -r["recipes_use_it"], "errors": lambda r: -(r["errors"] or 0), "name": lambda r: r["name"].lower()}.get(sort, lambda r: -r["items"])
         rows.sort(key=key)
         return {"has_data": True, "total": len(rows), "mods": rows[:400]}
 
+    def mod_page(self, mod: str) -> dict:
+        """One mod on one page: what it adds (by category, its most-used items first), its machines, what it works with."""
+        cats = self.categories()
+        mine = [i for i, it in self.items.items() if it.get("mod", i.split(":")[0]) == mod]
+        lib = _lib.load(self.library_dir, mod)
+        ver = (lib.get("versions") or {}).get(lib.get("latest"), {})
+        uses = lambda i: len(self.recipes_using_item.get(i, []))
+        by_cat: dict[str, list] = {}
+        for i in mine:
+            for c in cats["items"].get(i, {}).get("categories", []) or ["Other"]:
+                by_cat.setdefault(c, []).append(i)
+        adds = []
+        for c, ids in sorted(by_cat.items(), key=lambda kv: (kv[0] in _cat.FILLER or kv[0] == "Other", -len(kv[1]))):
+            ids.sort(key=lambda i: -uses(i))
+            adds.append({"category": c, "parent": _cat.parent(c), "count": len(ids), "definition": _cat.DEFINITIONS.get(c, ""),
+                         "top": [{"id": i, "name": self.name_of(i), "used_in": uses(i), **{k: cats["items"][i].get(k) for k in ("power", "purpose")}}
+                                 for i in ids[:12]]})
+        machines = []
+        for t in sorted({r.get("type") for r in self.recipes.values() if r.get("type")}):
+            if _layer_free(t):
+                continue
+            st = sorted({x for slot in self.stations.slots(t) for x in slot if x in mine})
+            if st:
+                machines.append({"type": t, "recipes": sum(1 for r in self.recipes.values() if r.get("type") == t),
+                                 "machines": [{"id": x, "name": self.name_of(x)} for x in st[:6]]})
+        machines.sort(key=lambda m: -m["recipes"])
+        uses_mine, mine_uses = Counter(), Counter()
+        mine_set = set(mine)
+        for i in mine:
+            for rid in self.recipes_using_item.get(i, []):
+                if rid.split(":", 1)[0] != mod:
+                    uses_mine[rid.split(":", 1)[0]] += 1
+        for rid, r in self.recipes.items():
+            if rid.split(":", 1)[0] == mod:
+                for slot in _ingredient_slots_cached(r, self.tags.get("item", {})):
+                    for x in slot[:1]:
+                        if x not in mine_set and ":" in x and not x.startswith("minecraft:"):
+                            mine_uses[self.items.get(x, {}).get("mod", x.split(":")[0])] += 1
+        _, req, users = self._mod_graph()
+        brief = self._lib_brief(mod)
+        mc = cats["mods"].get(mod) or {}
+        return {"id": mod, "name": lib.get("name") or _mod_display(mod), "version": lib.get("latest", ""), **brief,
+                "license": lib.get("license", ""), "links": lib.get("links", {}), "summary": lib.get("summary", ""), "notes": lib.get("notes", ""),
+                "items": len(mine), "recipes": sum(1 for r in self.recipes if r.split(":", 1)[0] == mod),
+                "categories": mc.get("adds", []), "decorative_only": mc.get("decorative_only", False), "theme_hints": mc.get("theme_hints", []),
+                "power": cats["power"].get(mod, {}), "adds": adds, "machines": machines[:20],
+                "works_with": {"jar": ver.get("works_with", {}), "needs": [d for d in ver.get("deps", []) if d.get("type") == "required"],
+                               "optional": [d for d in ver.get("deps", []) if d.get("type") != "required"],
+                               "addons": sorted(users.get(mod, ())), "requires": sorted(req.get(mod, ())),
+                               "their_recipes_use_it": uses_mine.most_common(15), "it_uses": mine_uses.most_common(15)},
+                "configs": ver.get("configs", []), "data": {"recipe_types": ver.get("recipe_types", {}), "data_folders": ver.get("data_folders", {})},
+                "in_pack": bool(mine) or any(self.ref.name in v.get("packs", []) for v in (lib.get("versions") or {}).values()),
+                "themes_all": _cat.THEMES}
+
     def _lib_brief(self, mod: str) -> dict:
         """Loader, Minecraft version and logo from the library's jar scan."""
         lib = _lib.load(self.library_dir, mod)
         v = (lib.get("versions") or {}).get(lib.get("latest"), {})
-        return {"loader": v.get("loader", ""), "mc": v.get("mc", ""), "logo": (self.library_dir / "logos" / f"{mod}.png").exists(),
-                "status": lib.get("status", "")}
+        return {"loader": v.get("loader", ""), "mc": _mc_versions(v.get("mc", "")), "logo": (self.library_dir / "logos" / f"{mod}.png").exists(),
+                "status": lib.get("status", ""), "themes": lib.get("themes", []), "mc_ok": _mc_supports(v.get("mc", ""))}
 
     def categories(self) -> dict:
         """Item categories from pack data, and each mod's categories built from its items (categories/)."""
@@ -931,16 +988,20 @@ class PackData:
         ores = {tg.get("block") for o in wg.get("ores", []) for tg in o.get("targets", []) if isinstance(tg, dict)}
         made = {o for r in self.recipes.values() for o in _outputs(r)}
         loot = {i for i, es in self._loot_index().items() if not i.startswith("#") and any(e.get("kind") in ("chest", "entity", "archaeology", "gift", "fishing") for e in es)}
-        items, by_mod, units = {}, {}, {}
+        blocks = {b["id"]: b for b in self._cap_json("blocks.json").get("blocks", [])}
+        items, by_mod, units, magic = {}, {}, {}, Counter()
         for iid, it in self.items.items():
             c = cap.get(iid, {})
+            mod = it.get("mod", iid.split(":")[0])
             info = {"id": iid, "tags": tags_of.get(iid, set()), "comps": set(c.get("components", {})), "tool": c.get("tool"),
                     "food": "minecraft:food" in c.get("components", {}), "tips": tips.get(iid, []), "machine_types": machine.get(iid, 0),
                     "ore": iid in ores, "spawn_egg": iid.endswith("_spawn_egg"), "loot_only": iid in loot and iid not in made,
-                    "blockgen": iid in blockgen, "jobs": _cmp.tool_stats(c.get("tool")).get("jobs")}
+                    "blockgen": iid in blockgen, "jobs": _cmp.tool_stats(c.get("tool")).get("jobs"),
+                    "block": iid in blocks, "block_entity": bool(blocks.get(iid, {}).get("blockEntity")),
+                    "used_in_other": any(r.split(":", 1)[0] != mod for r in self.recipes_using_item.get(iid, []))}
             cats, u = _cat.item_categories(info)
             items[iid] = {"categories": cats, "power": u, "purpose": _cat.purpose(info)}
-            mod = it.get("mod", iid.split(":")[0])
+            magic[mod] += _cat.magic_look(info)
             by_mod.setdefault(mod, []).append(cats)
             for x in u:
                 units.setdefault(mod, Counter())[x] += 1
@@ -959,7 +1020,7 @@ class PackData:
             out[mid] = _cat.mod_categories(by_mod.get(mid, []), items=len(by_mod.get(mid, [])), addons=len(users.get(mid, ())),
                                            description=ver.get("description", "") or lib.get("summary", ""), name=m.get("name", ""),
                                            biomes=bios.get(mid, 0), structures=structs.get(mid, 0), entities=ents.get(mid, 0),
-                                           dimensions=dims.get(mid, 0), addon_of=req)
+                                           dimensions=dims.get(mid, 0), requires=req, magic_items=magic.get(mid, 0))
         self._cats = {"items": items, "mods": out, "power": {m: dict(c) for m, c in units.items()}}
         return self._cats
 
@@ -1886,6 +1947,52 @@ MIME = {
 }
 
 
+MC_VERSIONS = ["26.4", "26.3", "26.2", "26.1.2", "26.1.1", "26.1"] + [f"1.21.{n}" for n in range(11, 0, -1)] + ["1.21"] + \
+    [f"1.20.{n}" for n in range(6, 0, -1)] + ["1.20", "1.19.4", "1.19.2", "1.18.2", "1.16.5", "1.12.2"]
+
+
+def _vt(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v))
+
+
+def _mc_supports(rng: str) -> list[str]:
+    """The Minecraft versions in MC_VERSIONS that a mods.toml range allows, e.g. "[1.21,1.21.2)" → 1.21.1, 1.21."""
+    m = re.fullmatch(r"([\[(])\s*([\d.]*)\s*(?:,\s*([\d.]*)\s*)?([\])])", (rng or "").strip())
+    if not m:
+        return []
+    lo_inc, lo, hi, hi_inc = m.group(1) == "[", m.group(2), m.group(3), m.group(4) == "]"
+    if hi is None and "," not in rng:                 # "[1.21.1]": exactly one
+        return [v for v in MC_VERSIONS if v == lo]
+    out = []
+    for v in MC_VERSIONS:
+        t = _vt(v)
+        if lo and (t < _vt(lo) or (t == _vt(lo) and not lo_inc)):
+            continue
+        if hi and (t > _vt(hi) or (t == _vt(hi) and not hi_inc)):
+            continue
+        out.append(v)
+    return out
+
+
+def _mc_versions(rng: str) -> str:
+    """A Minecraft version range from mods.toml as people write it: "[1.21.1]" → "1.21.1", "[1.21,1.21.2)" → "1.21–1.21.1"."""
+    m = re.fullmatch(r"\[([\d.]+)\]", rng or "")
+    if m:
+        return m.group(1)
+    m = re.fullmatch(r"\[([\d.]+),\s*([\d.]+)\)", rng or "")
+    if m:
+        lo, hi = m.groups()
+        p = hi.split(".")
+        if len(p) == 2:                               # up to the next minor version: "1.21.x"
+            prev = f"{p[0]}.{int(p[1]) - 1}.x"
+        else:
+            prev = ".".join(p[:-1] + [str(int(p[-1]) - 1)]) if int(p[-1]) > 0 else hi
+        prev = prev.removesuffix(".0")
+        return lo if prev == lo else f"{lo}–{prev}"
+    m = re.fullmatch(r"\[([\d.]+),\s*\)", rng or "")
+    return f"{m.group(1)}+" if m else (rng or "")
+
+
 class ServerState:
     """The registry plus the pack currently being served; packs load on first use and stay cached."""
 
@@ -2107,6 +2214,13 @@ def make_handler(state: ServerState):
                     self.serve_file(pack_data.library_dir / "logos" / f"{mod}.png")
                 else:
                     self.send_error_json("bad mod id")
+                return
+            if path.startswith("/api/modpage/"):
+                self.send_json(pack_data.mod_page(urllib.parse.unquote(path[len("/api/modpage/"):])))
+                return
+            if path == "/api/modmeta":
+                self.send_json({"tree": _cat.TREE, "ours": sorted(_cat.OURS), "definitions": _cat.DEFINITIONS, "themes": _cat.THEMES,
+                                "versions": MC_VERSIONS})
                 return
             if path == "/api/library":
                 self.send_json(pack_data.library_list())

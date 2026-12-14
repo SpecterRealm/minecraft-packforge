@@ -52,6 +52,12 @@ def update(root: Path, mod: str, fields: dict | None = None, item: str | None = 
                         d["links"][lk] = _clean(lv)
                     else:
                         d["links"].pop(lk, None)
+        elif k == "themes":
+            vals = [t.strip() for t in (v if isinstance(v, list) else str(v or "").split(",")) if t and t.strip()]
+            if vals:
+                d["themes"] = sorted(set(vals))
+            else:
+                d.pop("themes", None)
         elif k in MOD_FIELDS:
             if _clean(v):
                 d[k] = _clean(v)

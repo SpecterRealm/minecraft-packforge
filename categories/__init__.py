@@ -1,80 +1,144 @@
-"""Categories for items, and for mods from their items (CurseForge's names where they fit).
+"""What a mod adds (CurseForge's category tree) and how it feels (themes), worked out from its items.
 
-Every rule reads pack data only (tags, components, tooltips, machines, world generation), so a mod's categories are
-what its items actually are, not what anyone said about it. Each item can be in several categories."""
+Function: every rule reads pack data (tags, components, tooltips, machines, world generation), so a mod's categories are
+what its items actually are. Each category has a written meaning (DEFINITIONS) that says what earns it.
+Theme: magic, industrial, sci-fi and so on describe the look, not what it does. Pack data can only hint at it (THEME_HINTS);
+the theme you set in the library is the one that counts."""
 from __future__ import annotations
 
 import re
 from collections import Counter
 
-# CurseForge's mod categories, plus a few the pack needs that CurseForge has no name for (marked *)
-TOOLS, FOOD, MAGIC, STORAGE, REDSTONE = "Armor, Tools, Weapons", "Food", "Magic", "Storage", "Redstone"
-ENERGY, TRANSPORT, PROCESSING, FARMING = "Technology: Energy", "Technology: Transport", "Technology: Processing", "Technology: Farming"
-ORES, MOBS, STRUCTURES, BIOMES, DIMENSIONS = "World Gen: Ores and Resources", "World Gen: Mobs", "World Gen: Structures", "World Gen: Biomes", "World Gen: Dimensions"
-DECOR, ADVENTURE, BLOCKGEN = "Decoration", "Adventure and RPG", "Resource generation*"
-API, PERFORMANCE, MAPS, QOL, FIXES = "API and Library", "Performance", "Map and Information", "Utility & QoL", "Bug Fixes"
-ORDER = [TECH := "Technology", ENERGY, PROCESSING, TRANSPORT, FARMING, MAGIC, TOOLS, STORAGE, BLOCKGEN, ORES, MOBS, STRUCTURES, BIOMES,
-         DIMENSIONS, FOOD, DECOR, REDSTONE, ADVENTURE, API, PERFORMANCE, MAPS, QOL, FIXES]
-COLORS = {"Technology": "#e0a040", "Magic": "#c58cff", "Armor": "#e06060", "Storage": "#6aa7ff", "Resource": "#4fbf8a", "World": "#4fbf8a",
-          "Food": "#f0c060", "Decoration": "#d08fb0", "Redstone": "#e06060", "Adventure": "#e07040"}
+# CurseForge's mod category tree (Minecraft mods), as on its browse page.
+TREE = {
+    "Addons": ["Applied Energistics 2", "Blood Magic", "Buildcraft", "CraftTweaker", "Create", "Farmer's Delight", "Forestry",
+               "Galacticraft", "Industrial Craft", "Integrated Dynamics", "KubeJS", "Refined Storage", "Skyblock", "Thaumcraft",
+               "Thermal Expansion", "Tinker's Construct", "Twilight Forest"],
+    "Adventure and RPG": [], "API and Library": [], "Armor, Tools, and Weapons": [], "Bug Fixes": [], "Cosmetic": [],
+    "CreativeMode": [], "Education": [], "Food": [], "Horror": [], "Magic": [], "Map and Information": [], "MCreator": [],
+    "Miscellaneous": [], "Performance": [], "Redstone": [], "Server Utility": [], "Storage": [],
+    "Technology": ["Automation", "Energy", "Energy, Fluid, and Item Transport", "Farming", "Genetics", "Player Transport", "Processing"],
+    "Twitch Integration": [], "Utility & QoL": [],
+    "World Gen": ["Biomes", "Dimensions", "Mobs", "Ores and Resources", "Structures"],
+    # ours, where CurseForge has no name for what a pack needs to know
+    "Decoration": [], "Resource generation": [],
+}
+OURS = {"Decoration", "Resource generation"}
+ADDON_OF = {"ae2": "Applied Energistics 2", "bloodmagic": "Blood Magic", "buildcraftcore": "Buildcraft", "crafttweaker": "CraftTweaker",
+            "create": "Create", "farmersdelight": "Farmer's Delight", "forestry": "Forestry", "galacticraft": "Galacticraft",
+            "ic2": "Industrial Craft", "integrateddynamics": "Integrated Dynamics", "kubejs": "KubeJS", "refinedstorage": "Refined Storage",
+            "thaumcraft": "Thaumcraft", "thermal": "Thermal Expansion", "tconstruct": "Tinker's Construct", "twilightforest": "Twilight Forest"}
+
+DEFINITIONS = {
+    "Addons": "Needs another content mod to run and builds on it.",
+    "Adventure and RPG": "Items you find (chests, mob drops) rather than make: loot, bosses, quests to explore for.",
+    "API and Library": "Adds nothing you see; other mods need it.",
+    "Armor, Tools, and Weapons": "Gear you hold or wear: pickaxes, swords, armor, bows.",
+    "Bug Fixes": "Fixes problems in the game or other mods; adds no content.",
+    "Cosmetic": "Changes how the player looks (capes, skins, emotes).",
+    "Food": "Things to eat, and kitchen tools to make them.",
+    "Magic": "Looks and plays like magic. On this page it is a theme, not a function.",
+    "Map and Information": "Shows you information: maps, waypoints, tooltips, overlays.",
+    "Performance": "Makes the game run faster or use less memory; adds no content.",
+    "Redstone": "Blocks that make or use redstone signals for contraptions.",
+    "Storage": "Holds many stacks of many items, or many stacks of one item (chests, drawers, barrels, storage cells, tanks, backpacks). A tool with a slot or two does not count.",
+    "Automation": "Does a job without the player: placers, breakers, auto-crafters, routers, importers and exporters.",
+    "Energy": "Makes, stores or carries power (FE, J, EU, SU, mana as fuel for machines).",
+    "Energy, Fluid, and Item Transport": "Moves things between blocks: pipes, cables, conduits, belts, funnels.",
+    "Farming": "Grows plants or raises animals for resources: seeds, crops, saplings, harvesters.",
+    "Genetics": "Breeding and traits: bees, trees or animals with genes.",
+    "Player Transport": "Moves the player: elevators, teleporters, jetpacks, gliders, vehicles.",
+    "Processing": "Machines (or altars, rituals, cauldrons) that turn items into other items: a recipe type that needs a block.",
+    "Biomes": "Adds or changes biomes.", "Dimensions": "Adds new dimensions to travel to.",
+    "Mobs": "Adds creatures or monsters.", "Ores and Resources": "Ores and raw materials placed in the world.",
+    "Structures": "Buildings and ruins placed in the world.",
+    "Decoration": "Building and decorative blocks only: they look good but make or do nothing. A mod that is mostly this is decorative.",
+    "Resource generation": "Makes raw resources from nothing or from a cheap input over and over: cobble and block generators, ore and mob farms in a block.",
+    "Utility & QoL": "Makes playing easier (inventory, sorting, recipe viewers, key bindings) without new content.",
+    "Server Utility": "For running a server: backups, permissions, chunk loading.",
+}
+
+THEMES = ("Magic", "Steampunk / industrial", "Modern tech", "Sci-fi", "Nature", "Medieval / fantasy", "Vanilla+", "Horror", "Cozy")
+COLORS = {"Technology": "#e0a040", "Automation": "#e0a040", "Energy": "#e0a040", "Processing": "#e0a040", "Farming": "#8fc060",
+          "Genetics": "#8fc060", "Player Transport": "#e0a040", "Magic": "#c58cff", "Armor": "#e06060", "Storage": "#6aa7ff",
+          "Resource": "#4fbf8a", "World": "#4fbf8a", "Biomes": "#4fbf8a", "Dimensions": "#4fbf8a", "Mobs": "#4fbf8a",
+          "Ores": "#4fbf8a", "Structures": "#4fbf8a", "Food": "#f0c060", "Decoration": "#d08fb0", "Redstone": "#e06060",
+          "Adventure": "#e07040", "Addons": "#6aa7ff"}
 
 _TOOL_TAGS = ("minecraft:pickaxes", "minecraft:axes", "minecraft:shovels", "minecraft:hoes", "minecraft:swords", "c:tools", "c:armors",
               "minecraft:head_armor", "minecraft:chest_armor", "minecraft:leg_armor", "minecraft:foot_armor", "c:tools/bow", "c:tools/shield")
 _DECOR_TAGS = ("minecraft:stairs", "minecraft:slabs", "minecraft:walls", "minecraft:fences", "minecraft:fence_gates", "minecraft:doors",
                "minecraft:trapdoors", "minecraft:wool_carpets", "minecraft:banners", "minecraft:candles", "c:glass_panes", "c:glass_blocks")
 _FARM_TAGS = ("c:seeds", "c:crops", "minecraft:saplings", "c:fruits", "c:vegetables")
-_MAGIC = re.compile(r"(mana|spell|rune|ritual|arcane|altar|wand|staff|essence|soul|spirit|sigil|tome|grimoire|enchanter|alchem|vis_|warp|"
-                    r"thaum|occult|chalk|pentacle|focus|sourcestone|source_jar|incense|totem)")
+_MAGIC = re.compile(r"(mana|spell|rune|ritual|arcane|altar|wand|staff|essence|soul|spirit|sigil|tome|grimoire|enchanter|alchem|vis_|"
+                    r"thaum|occult|chalk|pentacle|sourcestone|source_jar|incense|totem)")
 _MAGIC_COMP = re.compile(r"^(ars_nouveau|irons_spellbooks|malum|theurgy|occultism|thaumaturge|botania|appliedbotanicalmachinery):")
-_TRANSPORT = re.compile(r"(pipe|cable|conduit|duct|conveyor|_belt|tube|transfer_node|item_router|chute|funnel)")
-_STORAGE = re.compile(r"(chest|barrel|drawer|backpack|crate|_storage|storage_|_cell$|tank|shulker)")
-_REDSTONE = re.compile(r"(redstone|comparator|repeater|piston|observer|sensor|detector|lever|_gate$|logic|signal|pressure_plate)")
+_TRANSPORT = re.compile(r"(pipe|cable|conduit|duct|conveyor|_belt|tube|transfer_node|chute|funnel)")
+_STORAGE = re.compile(r"(chest|barrel|drawer|backpack|crate|storage_(block|cell|bus)|_storage$|item_cell|fluid_cell|tank$|shulker_box)")
+_AUTOMATION = re.compile(r"(placer|breaker|auto_?craft|crafter|deployer|router|exporter|importer|_interface$|item_collector|vacuum|"
+                         r"miner$|quarry|digital_miner|logistic)")
+_PLAYER_MOVE = re.compile(r"(^|_)(elevator|teleporter|teleport_pad|jetpack|glider|travel_anchor|translocator|warp_plate|hoverboard)($|_)")
+_GENETICS = re.compile(r"(^|_)(gene|genes|genome|dna|apiary|beehive|breeder|gene_sampler|inseminator)($|_)")
+_REDSTONE = re.compile(r"(comparator|repeater|piston|observer|sensor|detector|lever$|logic_gate|signal|daylight|"
+                       r"redstone_(link|torch|lamp|wire|requester|relay|clock|timer|toggle|controller|contact|latch)|redstone$)")
 _ENERGY = re.compile(r"(generator|battery|capacitor|energy_cube|dynamo|solar|turbine|reactor|accumulator|induction|power_cell)")
 _BLOCKGEN = re.compile(r"(cobble.*gen|block_gen|mechanical_generator$|igneous|rock_crusher|stone_generator)")
 UNITS = (("FE", re.compile(r"\b(FE|RF)(/t)?\b")), ("J", re.compile(r"\bJ(/t)?\b|Joules")), ("EU", re.compile(r"\bEU(/t)?\b")),
          ("SU", re.compile(r"Stress (Impact|Capacity)")), ("Mana", re.compile(r"\bMana\b")), ("Source", re.compile(r"\bSource\b")))
 _UNIT_COMP = {"mekanism:energy": "J", "modern_industrialization:energy": "EU", "appliedbotanicalmachinery:mana": "Mana"}
+FILLER = {"Decoration", "Adventure and RPG"}       # many items, little to say about what the mod is for
 
 
 def item_categories(i: dict) -> tuple[list[str], list[str]]:
-    """(categories, power units) for one item.
+    """(categories, power units) for one item. Categories are CurseForge leaves (e.g. "Processing", "Mobs") or top-level names.
 
-    ``i``: {id, tags: set, comps: set of component keys, tool: probe dict or None, food: bool, tips: [lines], machine_types: int
-    (recipe types it is the machine for), ore: bool (placed by world generation), spawn_egg: bool, loot_only: bool, blockgen: bool}"""
+    ``i``: {id, tags: set, comps: set of component keys, tool, food: bool, tips: [lines], machine_types: int (recipe types it is the
+    machine for), ore, spawn_egg, loot_only, blockgen, block: bool, block_entity: bool}"""
     iid, name = i["id"], i["id"].partition(":")[2]
     tags, comps = i.get("tags", set()), i.get("comps", set())
     tips = " ".join(t for t in i.get("tips", []) if not t.startswith(("Total Energy Stored", "EMC")))   # fuel and EMC values, not power use
     out: set[str] = set()
     if i.get("tool") or any(t in tags for t in _TOOL_TAGS) or name.endswith(("_sword", "_helmet", "_chestplate", "_leggings", "_boots", "_bow")):
-        out.add(TOOLS)
+        out.add("Armor, Tools, and Weapons")
     if i.get("food") or "c:foods" in tags:
-        out.add(FOOD)
-    if _MAGIC.search(name) or any(_MAGIC_COMP.match(c) for c in comps):
-        out.add(MAGIC)
+        out.add("Food")
     units = sorted({u for c, u in _UNIT_COMP.items() if c in comps} | {u for u, rx in UNITS if rx.search(tips)})
     if units or _ENERGY.search(name):
-        out.add(ENERGY)
+        out.add("Energy")
     if i.get("machine_types"):
-        out.add(PROCESSING)
-    if _TRANSPORT.search(name):
-        out.add(TRANSPORT)
+        out.add("Processing")
+    if _AUTOMATION.search(name):
+        out.add("Automation")
+    if _TRANSPORT.search(name) and (i.get("block_entity") or not i.get("block")):    # a pipe block that moves nothing is decoration
+        out.add("Energy, Fluid, and Item Transport")
     if any(t in tags for t in _FARM_TAGS) or re.search(r"(seed|sapling|crop|harvester|planter|watering_can|fertili)", name):
-        out.add(FARMING)
-    if "minecraft:container" in comps or _STORAGE.search(name) or "c:chests" in tags or "c:barrels" in tags:
-        out.add(STORAGE)
+        out.add("Farming")
+    if _GENETICS.search(name):
+        out.add("Genetics")
+    if _PLAYER_MOVE.search(name.replace("/", "_")) and "glyph" not in name:
+        out.add("Player Transport")
+    storage_block = i.get("block_entity") and _STORAGE.search(name)
+    if storage_block or "backpack" in name or re.search(r"storage_cell|_cell_\d+k|\d+k_.*cell", name) or "c:chests" in tags or "c:barrels" in tags:
+        out.add("Storage")
     if _REDSTONE.search(name) and "ore" not in name:
-        out.add(REDSTONE)
+        out.add("Redstone")
     if i.get("ore") or any(t.startswith(("c:ores", "c:raw_materials")) for t in tags):
-        out.add(ORES)
+        out.add("Ores and Resources")
     if i.get("spawn_egg") or "c:spawn_eggs" in tags:
-        out.add(MOBS)
-    if any(t in tags for t in _DECOR_TAGS) or name.startswith(("polished_", "chiseled_", "cut_")) or iid.startswith("mcw"):
-        out.add(DECOR)
+        out.add("Mobs")
     if i.get("blockgen") or _BLOCKGEN.search(name):
-        out.add(BLOCKGEN)
-    if i.get("loot_only") and not out & {DECOR, ORES, FOOD}:
-        out.add(ADVENTURE)
-    return [c for c in ORDER if c in out], units
+        out.add("Resource generation")
+    if not out and (any(t in tags for t in _DECOR_TAGS) or name.startswith(("polished_", "chiseled_", "cut_")) or iid.startswith("mcw")
+                    or (i.get("block") and not i.get("block_entity") and not i.get("used_in_other"))):
+        out.add("Decoration")                         # a plain block that does nothing and nothing else needs
+    if i.get("loot_only") and not out & {"Decoration", "Ores and Resources", "Food"}:
+        out.add("Adventure and RPG")
+    return sorted(out), units
+
+
+def magic_look(i: dict) -> bool:
+    """A hint for the Magic theme: its name or data reads like magic."""
+    return bool(_MAGIC.search(i["id"].partition(":")[2]) or any(_MAGIC_COMP.match(c) for c in i.get("comps", set())))
 
 
 def purpose(i: dict) -> str | None:
@@ -83,33 +147,48 @@ def purpose(i: dict) -> str | None:
     return None if n == 0 else ("multi-purpose" if n > 1 else "single-purpose")
 
 
-_DESC = ((PERFORMANCE, re.compile(r"(performance|optimi[sz]|fps|lag|memory usage|faster load)", re.I)),
-         (MAPS, re.compile(r"(minimap|world ?map|waypoint|tooltip|information|hud|shows? (you|the))", re.I)),
-         (FIXES, re.compile(r"\b(fix(es)?|bug)\b", re.I)),
-         (QOL, re.compile(r"(inventory|sorting|search|recipe viewer|jei|keybind|config|menu|quality of life|convenien)", re.I)),
-         (API, re.compile(r"(library|\blib\b|\bapi\b|framework|dependency|core mod|shared code)", re.I)))
+def parent(cat: str) -> str:
+    return next((p for p, kids in TREE.items() if cat in kids), cat)
+
+
+_DESC = (("Performance", re.compile(r"(performance|optimi[sz]|fps|lag|memory usage|faster load)", re.I)),
+         ("Map and Information", re.compile(r"(minimap|world ?map|waypoint|tooltip|information|hud|shows? (you|the))", re.I)),
+         ("Bug Fixes", re.compile(r"\b(fix(es)?|bug)\b", re.I)),
+         ("Utility & QoL", re.compile(r"(inventory|sorting|search|recipe viewer|jei|keybind|config|menu|quality of life|convenien)", re.I)),
+         ("Server Utility", re.compile(r"(backup|permission|chunk ?load|server)", re.I)),
+         ("API and Library", re.compile(r"(library|\blib\b|\bapi\b|framework|dependency|core mod|shared code)", re.I)))
 
 
 def mod_categories(item_cats: list[list[str]], *, items: int, addons: int = 0, description: str = "", name: str = "",
-                   biomes: int = 0, structures: int = 0, entities: int = 0, dimensions: int = 0, addon_of: list[str] | None = None) -> list[dict]:
-    """[{name, count, share, source}] strongest first: from its items, its world generation, or (for mods with no items)
-    its description. ``addon_of``: content mods it requires, which make it an add-on for them."""
+                   biomes: int = 0, structures: int = 0, entities: int = 0, dimensions: int = 0, requires: list[str] | None = None,
+                   magic_items: int = 0) -> dict:
+    """{"adds": [{name, count, share, source}], "decorative_only": bool, "theme_hints": [..]} for one mod."""
     c = Counter(x for cats in item_cats for x in cats)
     out = [{"name": k, "count": n, "share": round(n / max(items, 1), 3), "source": "items"} for k, n in c.items()]
-    for k, n in ((BIOMES, biomes), (STRUCTURES, structures), (MOBS, entities), (DIMENSIONS, dimensions)):
+    for k, n in (("Biomes", biomes), ("Structures", structures), ("Mobs", entities), ("Dimensions", dimensions)):
         if n and k not in c:
             out.append({"name": k, "count": n, "share": None, "source": "world"})
     if items == 0 and not out:
         text = f"{name} {description}"
         found = [k for k, rx in _DESC if rx.search(text)]
-        if addons and API not in found:
-            found.insert(0, API)
-        out += [{"name": k, "count": 0, "share": None, "source": "description" if k != API or not addons else "add-ons need it"} for k in found[:2]]
-    for m in addon_of or []:
-        out.append({"name": f"Add-on: {m}", "count": 0, "share": None, "source": "requires"})
+        if addons and "API and Library" not in found:
+            found.insert(0, "API and Library")
+        out += [{"name": k, "count": 0, "share": None, "source": "add-ons need it" if k == "API and Library" and addons else "description"}
+                for k in found[:2]]
+    addon = sorted({ADDON_OF.get(m, m) for m in requires or []})
+    for a in addon:
+        out.append({"name": "Addons", "of": a, "count": 0, "share": None, "source": "requires " + a})
     major = [o for o in out if o["source"] != "items" or o["count"] >= min(3, items)]   # ignore a stray item or two
-    filler = {DECOR, ADVENTURE}                                     # many items, little to say about what the mod is for
-    return sorted(major, key=lambda o: (o["source"] != "items", o["name"] in filler, -(o["count"] or 0)))
+    major.sort(key=lambda o: (o["source"] != "items", o["name"] in FILLER, -(o["count"] or 0)))
+    function = [o for o in major if o["source"] == "items" and o["name"] not in FILLER]
+    decorative = items >= 5 and c.get("Decoration", 0) >= 0.7 * items and not any(o["count"] >= 0.1 * items for o in function)
+    hints = []
+    if magic_items >= max(3, 0.15 * items):
+        hints.append("Magic")
+    tech = sum(c.get(k, 0) for k in ("Energy", "Processing", "Automation", "Energy, Fluid, and Item Transport"))
+    if tech >= max(3, 0.1 * items):
+        hints.append("Tech")
+    return {"adds": major, "decorative_only": decorative, "theme_hints": hints}
 
 
 def color(cat: str) -> str:

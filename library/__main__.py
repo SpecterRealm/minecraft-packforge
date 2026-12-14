@@ -6,7 +6,22 @@ from pathlib import Path
 
 from registry import load_registry
 
-from .scan import record, scan_jar, scan_pack
+from .scan import config_options, record, scan_jar, scan_pack
+
+
+def configs_from_runs(mod: str, runs: Path) -> list[dict]:
+    """A review mod's config files as a headless run wrote them (the newest run that has them)."""
+    import json
+    for f in sorted(runs.glob("*/configs.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            files = json.loads(f.read_text(encoding="utf-8"))["data"].get("files", {})
+        except (OSError, ValueError, KeyError):
+            continue
+        got = [{"file": name, "options": config_options(text), "from_run": f.parent.name} for name, text in files.items()
+               if isinstance(text, str) and name.split("/")[-1].startswith((mod + "-", mod + ".", mod + "_"))]
+        if got:
+            return got
+    return []
 
 
 def main(argv=None) -> int:
@@ -26,6 +41,7 @@ def main(argv=None) -> int:
             for r in scan_jar(jar):
                 recs.setdefault(r["id"], {**r, "configs": [], "addons": []})
         for r in recs.values():
+            r["configs"] = configs_from_runs(r["id"], ref.workspace_dir / "headless")
             record(root, r, "review")
         print(f"✓ {len(recs)} mods from {a.jars} into {root / 'mods'}")
         return 0
