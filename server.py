@@ -22,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packexport  # noqa: E402
 from quests import Book
 from layering import load_config as _layers_config, raw_items as _raw_items
-from layering.depth import compute_depths as _compute_depths
+from layering.depth import blocker as _blocker, compute_depths as _compute_depths
+from layering.stations import StationMap as _StationMap
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -149,8 +150,9 @@ class PackData:
 
         # Layer 0: raw materials, what the overworld gives by hand or with simple tools (layering/raw.py)
         self.layers_config = _layers_config(self.ref.workspace_dir / "layers.json")
+        self.stations = _StationMap(set(self.items), self.tags.get("item", {}), self.ref.workspace_dir / "stations.json")
         raw = _raw_items(set(self.items), self.tags.get("item", {}), self.sources, self.layers_config)
-        depth = {i: d for i, d in _compute_depths(self.recipes.values(), self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}).items() if i in self.items}
+        depth = {i: d for i, d in _compute_depths(self.recipes.values(), self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}, stations=self.stations).items() if i in self.items}
         top = max(depth.values(), default=0)
         self.layers: list[list[str]] = [sorted(i for i, d in depth.items() if d == n) for n in range(top + 1)]
         item_to_layer: dict[str, int] = depth
@@ -328,6 +330,17 @@ class PackData:
 
         return expand(item_id, 0)
 
+    def _stuck(self, iid: str) -> str:
+        """For an item with no depth: the chain of things it waits on, as names, ending at what cannot be obtained."""
+        if iid in self.item_to_layer:
+            return ""
+        depth = {**self.item_to_layer, **{"fluid:minecraft:water": 0, "fluid:minecraft:lava": 0}}
+        chain = _blocker(iid, self.recipes.values(), self.tags.get("item", {}), depth, self.stations,
+                         {i.split(":")[0] for i in self.items})
+        names = [self.name_of(c) if c in self.items else c for c in chain if c]
+        end = "no recipe or source found" if chain and chain[-1] == "" else "something it needs cannot be made"
+        return " needs ".join(names[:5]) + ": " + end
+
     def get_tier_board(self) -> dict:
         tiers = self.milestones.get("tiers", [])
         lanes = [{"id": l.get("id"), "name": l.get("name", l.get("id")), "pack": l.get("pack")}
@@ -365,6 +378,7 @@ class PackData:
                     "id": iid, "name": self.name_of(iid),
                     "mod": _mod_display(item.get("mod") or iid.split(":")[0]),
                     "layer": self.item_to_layer.get(iid),
+                    "stuck": self._stuck(iid),
                     "tier": tier_id, "kind": kind, "note": note,
                     "lane": lane, "lane_name": lane_name.get(lane, lane),
                 })

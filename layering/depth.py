@@ -114,8 +114,9 @@ def conditions_ok(recipe: dict, item_tags: dict, mods: set) -> bool:
     return True
 
 
-def compute_depths(recipes: Iterable[dict], item_tags: dict, raw: set, max_rounds: int = 60, mods: set | None = None) -> dict[str, int]:
+def compute_depths(recipes: Iterable[dict], item_tags: dict, raw: set, max_rounds: int = 60, mods: set | None = None, stations=None) -> dict[str, int]:
     """{item id: depth} for every item that can be reached from ``raw``; raw items are depth 0.
+    ``stations``: a layering.stations.StationMap; a recipe also needs its machine, so it is no shallower than it.
     ``mods``: installed mod ids, to drop recipes that need a mod that is not there (None: do not check)."""
     depth = {i: 0 for i in raw}
     pending = []                            # (outputs, slots) for recipes not yet usable
@@ -124,6 +125,8 @@ def compute_depths(recipes: Iterable[dict], item_tags: dict, raw: set, max_round
             continue
         outs = outputs(r)
         slots = ingredient_slots(r, item_tags)
+        if stations is not None and r.get("type"):
+            slots = slots + [x for x in stations.slots(r["type"])]
         if outs and slots:
             pending.append((outs, slots))
     for rnd in range(1, max_rounds + 1):
@@ -141,3 +144,29 @@ def compute_depths(recipes: Iterable[dict], item_tags: dict, raw: set, max_round
         depth.update(found)
         pending = [(o, s) for o, s in still if any(x not in depth for x in o)]
     return depth
+
+
+def blocker(item: str, recipes: Iterable[dict], item_tags: dict, depth: dict, stations=None, mods: set | None = None, hops: int = 8) -> list[str]:
+    """Why ``item`` has no depth: follows the closest recipe to the first thing that cannot be obtained.
+    Returns a chain of ids, the last being the dead end ("" when there is no recipe at all)."""
+    by_out: dict[str, list[dict]] = {}
+    for r in recipes:
+        if conditions_ok(r, item_tags, mods if mods is not None else {c.get("modid") for k in ("neoforge:conditions", "forge:conditions") for c in r.get(k, []) or [] if isinstance(c, dict)}):
+            for o in outputs(r):
+                by_out.setdefault(o, []).append(r)
+    chain, seen = [item], {item}
+    cur = item
+    for _ in range(hops):
+        best = None
+        for r in by_out.get(cur, []):
+            slots = ingredient_slots(r, item_tags) + (stations.slots(r["type"]) if stations is not None and r.get("type") else [])
+            miss = [s for s in slots if not any(a in depth for a in s)]
+            if best is None or len(miss) < len(best):
+                best = miss
+        if best is None:
+            return chain + ([""] if len(chain) > 1 or True else [])
+        nxt = next((s[0] for s in best if s and s[0] not in seen), None)
+        if nxt is None:
+            return chain
+        chain.append(nxt); seen.add(nxt); cur = nxt
+    return chain

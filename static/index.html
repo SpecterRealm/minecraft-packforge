@@ -460,12 +460,12 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .board-scroll { flex: 1; overflow: auto; padding: 16px 20px; }
 .board-provisional { padding: 8px 12px; border-radius: 4px; background: var(--warn-soft);
   color: var(--warn); font-size: 12px; margin-bottom: 12px; }
-.board-columns { display: flex; gap: 12px; min-height: 100%; align-items: flex-start; }
+.board-columns { display: flex; gap: 12px; min-height: 100%; align-items: stretch; }
 .board-col { width: 200px; flex: none; display: flex; flex-direction: column; gap: 6px; }
 .board-col-head { padding: 8px 10px; border-radius: 4px; font: 600 13px/18px var(--font-sans); }
-.board-col-items { display: flex; flex-direction: column; gap: 4px; min-height: 60px; padding: 4px;
+.board-col-items { flex: 1; display: flex; flex-direction: column; gap: 4px; min-height: 60px; padding: 4px;
   border: 1px dashed var(--line); border-radius: 4px; }
-.board-col-items.drag-over { background: var(--primary-soft); border-color: var(--primary); }
+.board-col.drag-over .board-col-items, .board-col-items.drag-over { background: var(--primary-soft); border-color: var(--primary); }
 .board-card { padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px;
   background: var(--surface-100); cursor: grab; }
 .board-card:hover { border-color: var(--line-control); background: var(--surface-200); }
@@ -1897,7 +1897,7 @@ const TIP={
   activity:'An activity gives the player something to do in this phase. It is never required to move on.',
   lane:{shared:'Counts in every lane.',combat:'Feeds every sub-pack and never gates progress.'},
   laneAny:'Each lane feeds one sub-pack of the pack; the cards under it are what that route needs in this phase.',
-  depth:d=>d==null?'No recipe path from raw materials in the data (it may come from a machine, a mob or a mod not understood yet).'
+  depth:(d,why)=>d==null?'No path from raw materials found in the data.'+(why?'\n'+why:'')+'\nIt may come from a source not modelled yet (a mob, world generation, a machine not mapped).'
     :d===0?'Depth 0: a raw material, found in the overworld in any biome and gathered by hand or with simple tools. Chest loot does not count.'
     :'Depth '+d+': '+d+' processing step'+(d===1?'':'s')+' from raw materials (craft, smelt, sieve, hammer, machine). A shallow item in a late phase, or a deep one in an early phase, is worth a second look.'
 };
@@ -1909,7 +1909,7 @@ function renderBoard() {
   const laneOrder=['shared',...(_boardData.lanes||[]).map(l=>l.id)];
   _boardData.columns.forEach(col=>{
     const n=(col.id||'').replace(/\D/g,'');
-    const colEl=document.createElement('div'); colEl.className='board-col';
+    const colEl=document.createElement('div'); colEl.className='board-col'; colEl.dataset.tier=col.id;
     const distinct=new Set(col.items.map(i=>i.id)).size;
     const byLane={}; col.items.forEach(i=>(byLane[i.lane]=byLane[i.lane]||[]).push(i));
     const lanes=[...laneOrder.filter(l=>byLane[l]),...Object.keys(byLane).filter(l=>!laneOrder.includes(l))];
@@ -1917,7 +1917,7 @@ function renderBoard() {
       '<div class="board-card'+(item.kind==='activity'?' board-activity':'')+'" draggable="true" data-id="'+esc(item.id)+'" data-tier="'+esc(col.id)+'" title="'+esc(item.id)+
       (item.note?'\n'+esc(item.note):'')+'" onclick="goItem(\''+item.id+'\');goSearch()">'+
         '<div class="board-card-name">'+esc(item.name)+(item.kind==='activity'?' <span class="board-kind" title="'+esc(TIP.activity)+'">activity</span>':'')+'</div>'+
-        '<div class="board-card-meta">'+esc(item.mod)+' · <span title="'+esc(TIP.depth(item.layer))+'">'+(item.layer!=null?'depth '+item.layer:'–')+'</span></div>'+
+        '<div class="board-card-meta">'+esc(item.mod)+' · <span title="'+esc(TIP.depth(item.layer,item.stuck))+'">'+(item.layer!=null?'depth '+item.layer:'–')+'</span></div>'+
       '</div>';
     colEl.innerHTML=
       '<div class="board-col-head" title="'+esc(TIP.phase+(col.detail?'\n\n'+col.detail:''))+'" style="background:var(--tier-'+n+');color:var(--on-tier-'+n+')">'+
@@ -1935,9 +1935,9 @@ function renderBoard() {
     card.addEventListener('dragstart',e=>{_dragItem=card.dataset.id;_dragFromTier=card.dataset.tier;e.dataTransfer.effectAllowed='move';card.style.opacity='.4';});
     card.addEventListener('dragend',()=>{card.style.opacity='';_dragItem=null;});
   });
-  colsEl.querySelectorAll('.board-col-items').forEach(zone=>{
-    zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('drag-over');});
-    zone.addEventListener('dragleave',()=>zone.classList.remove('drag-over'));
+  colsEl.querySelectorAll('.board-col').forEach(zone=>{
+    zone.addEventListener('dragover',e=>{e.preventDefault();e.dataTransfer.dropEffect='move';zone.classList.add('drag-over');});
+    zone.addEventListener('dragleave',e=>{ if(!zone.contains(e.relatedTarget)) zone.classList.remove('drag-over'); });
     zone.addEventListener('drop',async e=>{
       e.preventDefault();zone.classList.remove('drag-over');
       const toTier=zone.dataset.tier;
