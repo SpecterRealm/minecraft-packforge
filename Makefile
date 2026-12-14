@@ -30,6 +30,9 @@ export:
 	@python3 -m registry export --pack "$(PACK)"
 
 # The Pack Forge game mod (mod/): reads what JEI and the game know and writes it to files.
+library-scan:       ## read every jar and config in the pack into the shared mod library (no game needed)
+	@python3 -m library scan --pack "$(PACK)"
+
 mod-build:
 	@python3 mod/modctl.py build
 

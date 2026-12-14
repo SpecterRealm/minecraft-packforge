@@ -834,7 +834,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
         <select id="mods-sort" onchange="loadMods()" title="Order the mods">
           <option value="items">Most items</option><option value="recipes">Most recipes</option><option value="used">Most used by other mods' recipes</option>
           <option value="needed">Most mods depend on it</option><option value="errors">Most log errors</option><option value="name">Name</option></select></div>
-      <div class="board-scroll"><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div></div>
+      <div class="board-scroll"><div id="mods-lib"></div><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div></div>
     </div>
 
     <div class="full-view" id="view-compare">
@@ -2369,6 +2369,7 @@ function modsSearchSoon(){ clearTimeout(_modsTimer); _modsTimer=setTimeout(loadM
 const fmtN=n=>(n||0).toLocaleString();
 async function loadMods(){
   const q=document.getElementById('mods-q').value.trim(), sort=document.getElementById('mods-sort').value;
+  if(!q) loadModLib(); else document.getElementById('mods-lib').innerHTML='';
   const d=await api('/api/modcards?sort='+sort+'&q='+encodeURIComponent(q)), el=document.getElementById('mods-list');
   if(!d.has_data){ el.innerHTML='<div class="board-empty" style="padding:24px">No mod list yet. Run the Pack Forge game mod, then make mod-collect.</div>'; return; }
   document.getElementById('mods-summary').textContent=d.total+' mods'+(d.total>d.mods.length?', first '+d.mods.length+' shown':'')+'. Click a card to see what the pack loses without it.';
@@ -2384,10 +2385,21 @@ async function loadMods(){
       '<div class="mod-lose" id="ml-'+esc(m.id)+'"></div></div>';
   }).join('');
 }
+async function loadModLib(){
+  const d=await api('/api/library'), el=document.getElementById('mods-lib'); if(!el) return;
+  if(!d.mods||!d.mods.length){ el.innerHTML=''; return; }
+  const col={'to review':'#e0a040','rejected':'#e06060','keep for later':'#6aa7ff'};
+  el.innerHTML='<div class="mod-lose-title" style="margin:4px 0 6px">In your library, not in this pack</div><div class="mod-grid">'+d.mods.map(m=>
+    '<div class="mod-card" id="mc-'+esc(m.id)+'" onclick="toggleModCard(\''+esc(m.id)+'\')"><div class="mod-card-head"><b>'+esc(m.name)+'</b> <span class="mod-id">'+esc(m.id)+'</span>'+
+    (m.status?'<span class="cc-best" style="border-color:'+(col[m.status]||'#8a8f98')+';color:'+(col[m.status]||'#8a8f98')+'">'+esc(m.status)+'</span>':'')+'</div>'+
+    '<div class="mod-stats">'+esc(m.summary||'')+'</div>'+(m.loaders?'<div class="mod-note">'+esc(m.loaders)+'</div>':'')+
+    '<div class="mod-lose" id="ml-'+esc(m.id)+'"></div></div>').join('')+'</div><div class="mod-lose-title" style="margin:10px 0 6px">In this pack</div>';
+}
 async function toggleModCard(id){
   const box=document.getElementById('ml-'+id); if(!box) return;
   if(box.dataset.open==='1'){ box.dataset.open='0'; box.innerHTML=''; return; }
   box.dataset.open='1'; box.innerHTML='<span class="loading">Working out what would be lost…</span>';
+  if(box.closest('#mods-lib')){ box.innerHTML=modLibHtml(id,await api('/api/library/'+encodeURIComponent(id)))||'<div class="mod-note">Nothing in the library yet.</div>'; return; }
   const d=await api('/api/modcards/'+encodeURIComponent(id));
   if(box.dataset.open!=='1') return;
   const li=(a)=>a.map(x=>'<li>'+x+'</li>').join('');
@@ -2406,10 +2418,25 @@ function modLibHtml(id,L){
   const links=Object.entries(L.links||{}).map(([k,u])=>'<a href="'+esc(u)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">'+esc(k)+'</a>').join(' · ');
   const nItems=Object.keys(L.items||{}).length;
   return '<div class="mod-lose-title" style="margin-top:10px">Library</div>'+
-    (links?'<div>'+links+'</div>':'')+(L.license?'<div>License: '+esc(L.license)+'</div>':'')+(L.summary?'<div>'+esc(L.summary)+'</div>':'')+
-    (L.notes?'<div class="mod-note" style="white-space:pre-wrap">'+esc(L.notes)+'</div>':'')+(nItems?'<div class="mod-note">Facts on '+nItems+' items (see Compare).</div>':'')+
+    (links?'<div>'+links+'</div>':'')+(L.license?'<div>License: '+esc(L.license)+'</div>':'')+(L.loaders?'<div>Builds: '+esc(L.loaders)+'</div>':'')+(L.summary?'<div>'+esc(L.summary)+'</div>':'')+
+    (L.notes?'<div class="mod-note" style="white-space:pre-wrap">'+esc(L.notes)+'</div>':'')+(nItems?'<div class="mod-note">Facts on '+nItems+' items (see Compare).</div>':'')+modScanHtml(L)+
     '<div><a class="cmp-act" style="margin:0" onclick="event.stopPropagation();modLibEdit(\''+esc(id)+'\')">'+(links||L.summary||L.notes?'Edit':'Add links and notes')+'</a></div>'+
     '<div id="mle-'+esc(id)+'" onclick="event.stopPropagation()"></div>';
+}
+function modScanHtml(L){
+  const V=(L.versions||{})[L.latest]; if(!V) return '';
+  const pill=(t,c,tip)=>'<span class="cc-best" style="border-color:'+c+';color:'+c+'"'+(tip?' title="'+esc(tip)+'"':'')+'>'+esc(t)+'</span>';
+  const req=(V.deps||[]).filter(d=>d.type==='required'), opt=(V.deps||[]).filter(d=>d.type!=='required');
+  const ww=Object.entries(V.works_with||{});
+  const opts=(V.configs||[]).reduce((n,c)=>n+c.options.length,0);
+  let h='<div class="mod-note">Version '+esc(L.latest)+' · seen in '+esc((V.packs||[]).join(', '))+' · read from the jar '+esc(V.scanned||'')+'</div><div>';
+  h+=req.map(d=>pill('needs '+d.id,'#e0a040',d.versions)).join('')+opt.map(d=>pill('optional '+d.id,'#8a8f98',d.versions)).join('');
+  h+=(V.addons||[]).map(a=>pill('add-on: '+a,'#6aa7ff')).join('');
+  h+=ww.map(([m,why])=>pill('works with '+m,'#4fbf8a',why.join('; '))).join('')+'</div>';
+  const types=Object.entries(V.recipe_types||{}).filter(([t])=>!t.startsWith('minecraft:'));
+  if(types.length||Object.keys(V.data_folders||{}).length) h+='<div class="mod-note">Data: '+esc(types.map(([t,n])=>n+' '+t.split(':')[1]).concat(Object.entries(V.data_folders||{}).map(([f,n])=>n+' '+f+' (datapack-editable)')).join(', '))+'</div>';
+  if(opts){ h+='<details onclick="event.stopPropagation()"><summary>'+opts+' config settings</summary>'+(V.configs||[]).map(c=>'<div class="mod-note"><b>'+esc(c.file)+'</b></div>'+c.options.map(o=>'<div class="mod-note" title="'+esc(o.comment||'')+'"><code>'+esc(o.key)+'</code> = '+esc(o.value)+(o.default!==undefined&&o.default!==o.value?' <span style="color:#e0a040">(default '+esc(o.default)+')</span>':'')+(o.range?' · '+esc(o.range):'')+(o.comment?' — '+esc(o.comment.slice(0,120)):'')+'</div>').join('')).join('')+'</details>'; }
+  return h;
 }
 async function modLibEdit(id){
   const L=await api('/api/library/'+encodeURIComponent(id)), box=document.getElementById('mle-'+id);

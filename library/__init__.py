@@ -11,7 +11,8 @@ from datetime import date
 from pathlib import Path
 
 LINKS = ("curseforge", "modrinth", "github", "wiki", "issues")
-MOD_FIELDS = ("name", "license", "summary", "notes")
+MOD_FIELDS = ("name", "license", "summary", "notes", "status", "loaders")
+STATUS = ("in a pack", "to review", "rejected", "keep for later")
 SETUP = ("self-contained", "adjacent blocks", "piped input", "needs a network", "multiblock")
 UPKEEP = ("passive", "fuel", "power", "rotation", "manual")
 ITEM_FIELDS = ("setup", "upkeep", "footprint", "animated", "output", "unit", "system", "note", "level", "speed", "durability", "area", "customizable")

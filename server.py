@@ -671,6 +671,20 @@ class PackData:
         except ValueError as e:
             return {"has_data": False, "error": str(e)}
 
+    def library_list(self) -> dict:
+        """Library mods that are not in this pack (candidates, ones to review, ones kept from other packs)."""
+        here = {i.split(":")[0] for i in self.items}
+        out = []
+        for mod in _lib.known(self.library_dir):
+            if mod in here:
+                continue
+            d = _lib.load(self.library_dir, mod)
+            if any(self.ref.name in v.get("packs", []) for v in d.get("versions", {}).values()):
+                continue                                   # scanned from this pack's jars: it is here, just adds no items
+            out.append({"id": mod, "name": d.get("name", mod), "status": d.get("status", ""), "summary": d.get("summary", ""),
+                        "loaders": d.get("loaders", ""), "license": d.get("license", ""), "links": d.get("links", {})})
+        return {"mods": sorted(out, key=lambda m: (m["status"] != "to review", m["name"].lower()))}
+
     def library_save(self, body: dict) -> str | None:
         try:
             _lib.update(self.library_dir, str(body.get("mod", "")), body.get("fields"), body.get("item"), body.get("facts"))
@@ -2017,6 +2031,9 @@ def make_handler(state: ServerState):
                 self.send_json(pack_data.configs(qs.get("q", [""])[0], qs.get("status", ["all"])[0], int(qs.get("limit", ["300"])[0] or 300)))
                 return
 
+            if path == "/api/library":
+                self.send_json(pack_data.library_list())
+                return
             if path.startswith("/api/library/"):
                 self.send_json(pack_data.library(urllib.parse.unquote(path[len("/api/library/"):])))
                 return
