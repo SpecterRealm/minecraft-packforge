@@ -670,6 +670,12 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .cfg-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cfg-line code{background:#ffffff14;padding:1px 6px;border-radius:4px}
 .cfg-why{font-size:12.5px;opacity:.8;margin-top:3px;line-height:1.45}.cfg-aff{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:5px}
 .cfg-chg{color:#e0a040;font-size:12px}
+.mf-find{width:100%;box-sizing:border-box;margin:2px 0 6px;padding:5px 8px;border-radius:6px;border:1px solid #ffffff30;background:#ffffff0a;color:inherit}
+.up-box{margin:8px 0 12px;padding:10px 12px;border:1px solid #ffffff22;border-radius:10px;display:flex;flex-direction:column;gap:4px}
+.up-row{padding:6px 8px;border-radius:6px}.up-row:nth-child(odd){background:#ffffff08}
+.up-row summary{display:grid;grid-template-columns:70px 160px 120px 1fr;gap:10px;align-items:center;cursor:pointer}
+.up-bar{height:8px;background:#ffffff14;border-radius:4px;overflow:hidden}.up-bar i{display:block;height:100%;background:#4fbf8a}
+.up-list{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0 2px}
 .mf-hdr{cursor:default;font-weight:600}
 .mf-tog{width:20px;text-align:center;font-weight:700;opacity:.8;cursor:pointer;border:1px solid #ffffff30;border-radius:4px;line-height:16px}
 .mf-sortlbl{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
@@ -895,7 +901,9 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
               <option value="name">Name</option><option value="items">Items</option><option value="recipes">Recipes</option>
               <option value="used">Used by other mods' recipes</option><option value="needed">Mods that need it</option>
               <option value="errors">Log errors</option><option value="conflicts">Conflicts found in testing</option></select></label>
-            <button id="mods-dir" class="mf-dir" onclick="modsFlip()" title="Flip the order">A → Z</button></div>
+            <button id="mods-dir" class="mf-dir" onclick="modsFlip()" title="Flip the order">A → Z</button>
+            <button class="mf-dir" onclick="modsUpgrade()" title="Which mods have builds for newer Minecraft versions">Should I upgrade?</button></div>
+          <div id="mods-upgrade"></div>
           <div class="board-scroll"><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div></div>
         </div>
       </div>
@@ -1735,7 +1743,7 @@ function renderInfo(item) {
         ((item.categories.categories||[]).map(c=>'<span class="cat-pill sm" style="--c:'+_catColor(c)+'">'+esc(_catShort(c))+'</span>').join(''))+
         ((item.categories.power||[]).map(u=>'<span class="cat-pill sm" style="--c:#e0a040">⚡'+esc(u)+'</span>').join(''))+
         (item.categories.purpose?'<span class="cat-pill sm" style="--c:#8a8f98">'+esc(item.categories.purpose)+'</span>':'')+'</dd>':'')+
-      ((item.settings||[]).length?'<dt>Settings</dt><dd><div class="mp-lines">'+item.settings.map(o=>'<div title="'+esc(o.comment||'')+'"><b>'+esc(_cfgName(o.key))+'</b> = '+esc(o.value)+
+      ((item.settings||[]).length?'<dt>Settings</dt><dd><div class="mf-note">Config can tune: '+[...new Set(item.settings.map(o=>o.tunes))].filter(t=>t!=='Other').map(_tunePill).join(' ')+'</div><div class="mp-lines">'+item.settings.map(o=>'<div title="'+esc(o.comment||'')+'">'+_tunePill(o.tunes)+' <b>'+esc(_cfgName(o.key))+'</b> = '+esc(o.value)+
         (o.default!==undefined&&o.default!==o.value?' <span class="cfg-chg">changed from '+esc(o.default)+'</span>':'')+'<div class="mf-note">'+esc(o.file)+(o.comment?' · '+esc(o.comment.slice(0,140)):'')+'</div></div>').join('')+'</div></dd>':'')+
       '<dt>Stack size</dt><dd>'+esc(item.stack)+'</dd>'+
     '</dl>';
@@ -2300,7 +2308,7 @@ let _cmpAxes=[];
 function cmpCard(r){
   const ie=esc(r.id), warn=r.notes.find(n=>n.level==='warn'), info=r.notes.find(n=>n.level==='info');
   const out='<span class="cc-out">'+esc(r.headline)+'</span>';
-  const dots=_cmpAxes.map(a=>'<span class="cc-ax g-'+(r.grade[a.key]||'none')+'" title="'+esc(a.tip+(r.missing.includes(a.key)?' (not filled in)':''))+'">'+esc(a.label)+'</span>').join('')+(r.review?'<span class="cc-best" style="border-color:#e0a040;color:#e0a040" title="Not in this pack: from a headless run of a mod under review. Its layer is an estimate.">under review</span>':'')+(r.customizable?'<span class="cc-best" style="border-color:#6aa7ff;color:#6aa7ff">customizable</span>':'')+((r.jobs||[]).length>1?'<span class="cc-best" style="border-color:#c58cff;color:#c58cff" title="Works on '+esc(r.jobs.join(', '))+'">multi-tool: '+esc(r.jobs.join(' + '))+'</span>':'');
+  const dots=_cmpAxes.map(a=>'<span class="cc-ax g-'+(r.grade[a.key]||'none')+'" title="'+esc(a.tip+(r.missing.includes(a.key)?' (not filled in)':''))+'">'+esc(a.label)+'</span>').join('')+((r.tunes||[]).length?'<span class="cc-best" style="border-color:#6aa7ff;color:#6aa7ff" title="Config settings name this item; it can be tuned">tunable: '+esc(r.tunes.join(', ').toLowerCase())+'</span>':'')+(r.review?'<span class="cc-best" style="border-color:#e0a040;color:#e0a040" title="Not in this pack: from a headless run of a mod under review. Its layer is an estimate.">under review</span>':'')+(r.customizable?'<span class="cc-best" style="border-color:#6aa7ff;color:#6aa7ff">customizable</span>':'')+((r.jobs||[]).length>1?'<span class="cc-best" style="border-color:#c58cff;color:#c58cff" title="Works on '+esc(r.jobs.join(', '))+'">multi-tool: '+esc(r.jobs.join(' + '))+'</span>':'');
   return '<div class="cc v-'+r.verdict+'" draggable="true" data-id="'+ie+'" onclick="cmpOpen(\''+ie+'\')">'+
     '<div class="cc-top">'+(r.step!=null?'<span class="cc-step">'+(r.step+1)+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="mod-id">'+esc(r.mod)+(r.layer!=null?' · layer '+r.layer:'')+'</span><span style="flex:1"></span>'+out+'</div>'+
     '<div class="cc-axes">'+dots+(r.best||[]).map(t=>'<span class="cc-best">'+esc(t)+'</span>').join('')+'</div>'+
@@ -2444,7 +2452,18 @@ let _modsAll=null,_modsLib=[],_modsMeta=null;
 const _modsSel={where:new Set(),cat:new Set(),tie:new Set(),theme:new Set(),loader:new Set(),mc:new Set(),power:new Set(),problem:new Set()};
 let _modsAsc=true; const _modsOpen=new Set();
 function modsFlip(){ _modsAsc=!_modsAsc; modsFilter(); }
-function modsOpen(p){ _modsOpen.has(p)?_modsOpen.delete(p):_modsOpen.add(p); modsFilter(); }
+function modsOpen(p){ if(_modsOpen.has(p)) _modsOpen.delete(p); else { _modsOpen.add(p); _mfRevealKey=p; } modsFilter(); }
+// sections remember open/closed; opening one (or a group in it) scrolls the panel so as much of it shows as fits
+const _modsSec={}, _modsFind={}; let _mfRevealKey=null;
+function modsSec(el){ _modsSec[el.dataset.k]=el.open; if(el.open) _mfReveal(el); }
+function _mfReveal(el){
+  const P=document.getElementById('mods-side'); if(!P||!el) return;
+  const pr=P.getBoundingClientRect(), r=el.getBoundingClientRect();
+  let d=0; if(r.height>pr.height-20||r.top<pr.top) d=r.top-pr.top-6; else if(r.bottom>pr.bottom) d=r.bottom-pr.bottom+6;
+  if(d) P.scrollBy({top:d,behavior:'smooth'});
+}
+function modsFind(k,el){ _modsFind[k]=el.value; const pos=el.selectionStart; modsFilter(); const n=document.querySelector('#mods-side input[data-find="'+k+'"]'); if(n){ n.focus(); n.setSelectionRange(pos,pos); } }
+const _mcMajor=v=>v.startsWith('1.')?v.split('.').slice(0,2).join('.'):v.split('.')[0]+'.x';
 const _recommended=m=>m.lib&&(m.recommend||{}).why&&m.recommend.why.length&&!(m.recommend.blocked||[]).length;
 async function loadMods(){
   const sort=document.getElementById('mods-sort').value;
@@ -2461,7 +2480,7 @@ const _catShort=c=>c.replace('Energy, Fluid, and Item Transport','Transport');
 const _themeColor='#c58cff';
 function _modThemes(m){ return (m.themes&&m.themes.length)?m.themes:(m.theme_hints||[]); }
 function _modCats(m){ const out=new Set(); (m.categories||[]).forEach(c=>out.add(c.name)); if(m.decorative_only) out.add('Building blocks only'); return out; }
-function _modTies(m){ const out=new Set(); (m.addon_for||[]).forEach(x=>out.add('for:'+x)); (m.integrates||[]).forEach(x=>out.add('with:'+x)); if((m.addon_for||[]).length>1) out.add('bridge'); return out; }
+function _modTies(m){ const out=new Set(); (m.addon_for||[]).concat(m.needs_libs||[]).forEach(x=>out.add('for:'+x)); (m.integrates||[]).forEach(x=>out.add('with:'+x)); if((m.addon_for||[]).length>1) out.add('bridge'); return out; }
 const _az=(a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'});
 function modsToggle(group,val,on){ on?_modsSel[group].add(val):_modsSel[group].delete(val); modsFilter(); }
 function modsClear(){ Object.keys(_modsSel).forEach(k=>_modsSel[k].clear()); modsFilter(); }
@@ -2474,7 +2493,7 @@ function _modsMatch(m,skip){
   if(skip!=='tie'&&S.tie.size){ const t=_modTies(m); if(![...S.tie].some(x=>t.has(x))) return false; }
   if(skip!=='theme'&&S.theme.size){ const th=_modThemes(m); if(![...S.theme].some(t=>th.includes(t)||(_modsMeta.themes[t]||[]).some(k=>th.includes(k)))) return false; }
   if(skip!=='loader'&&S.loader.size&&![...S.loader].some(l=>(m.loader||m.loaders||'').includes(l))) return false;
-  if(skip!=='mc'&&S.mc.size&&![...S.mc].some(v=>(m.mc_ok||[]).includes(v))) return false;
+  if(skip!=='mc'&&S.mc.size&&![...S.mc].some(v=>v.startsWith('major:')?(m.mc_ok||[]).some(x=>_mcMajor(x)===v.slice(6)):(m.mc_ok||[]).includes(v))) return false;
   if(skip!=='power'&&S.power.size&&![...S.power].some(u=>(m.power||{})[u])) return false;
   return true;
 }
@@ -2484,20 +2503,23 @@ function modsFilter(){
   const count=(group,test)=>all.filter(m=>_modsMatch(m,group)&&test(m)).length;
   const box=(group,val,label,n,tip,indent)=>'<label class="mf-row'+(indent?' sub':'')+'"'+(tip?' title="'+esc(tip)+'"':'')+'><input type="checkbox"'+(S[group].has(val)?' checked':'')+
     ' onchange="modsToggle(\''+group+'\',this.dataset.v,this.checked)" data-v="'+esc(val)+'"><span>'+esc(label)+'</span><b>'+n+'</b></label>';
-  const sec=(title,body,open)=>'<details class="mf-sec"'+(open?' open':'')+'><summary>'+esc(title)+'</summary>'+body+'</details>';
+  const sec=(title,body,open,key)=>{ key=key||title; const o=key in _modsSec?_modsSec[key]:open;
+    return '<details class="mf-sec" data-k="'+esc(key)+'"'+(o?' open':'')+' ontoggle="modsSec(this)"><summary>'+esc(title)+'</summary>'+body+'</details>'; };
+  const find=(k,ph)=>'<input class="mf-find" data-find="'+k+'" placeholder="'+esc(ph)+'" value="'+esc(_modsFind[k]||'')+'" oninput="modsFind(\''+k+'\',this)">';
+  const hit=(k,label)=>!(_modsFind[k]||'').trim()||label.toLowerCase().includes(_modsFind[k].trim().toLowerCase());
   const active=Object.values(S).reduce((n,v)=>n+v.size,0);
   let h='<div class="mf-head"><b>Filters</b>'+(active?' <span class="mf-n">'+active+'</span>':'')+'<a onclick="modsClear()">Clear all</a></div>';
   const pk=(document.getElementById('pack-select')||{}).value||'this pack';
   h+=sec('Mod pack: '+pk,box('where','pack','In '+pk,count('where',m=>m.where==='pack'))+box('where','lib','Not in '+pk+' (library)',count('where',m=>m.where==='lib'))+
     box('where','rec','Recommended for '+pk,count('where',_recommended),'Library mods that build on or work with mods in this pack, or add something it has little of, and can load here')+
-    '<div class="mf-note">Nothing ticked shows every mod. Change the pack at the top right.</div>',true);
+    '<div class="mf-note">Nothing ticked shows every mod. Change the pack at the top right.</div>',true,'pack');
   // a group with kinds: the parent row has a +/− and its kinds sit under it, A–Z
   const group=(gkey,p,label,n,tip,kids)=>{
     if(!n&&!_modsSel[gkey].has(p)&&!kids.some(k=>_modsSel[gkey].has(k.v))) return '';
     const ok=gkey+(p===null?label:p);
-    const shown=kids.filter(k=>k.n||_modsSel[gkey].has(k.v)), open=_modsOpen.has(ok)||kids.some(k=>_modsSel[gkey].has(k.v));
+    const shown=kids.filter(k=>k.n||_modsSel[gkey].has(k.v)), open=_modsOpen.has(ok)||!!(_modsFind[gkey==='tie'?'addon':gkey]||'').trim()||kids.some(k=>_modsSel[gkey].has(k.v));
     const tog=shown.length?'<a class="mf-tog" onclick="event.preventDefault();modsOpen(\''+ok.replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\')" title="Show or hide what is under it">'+(open?'−':'+')+'</a>':'';
-    return '<div class="mf-group">'+(p===null?'<div class="mf-row mf-hdr"><span>'+esc(label)+'</span><b>'+n+'</b>'+tog+'</div>':box(gkey,p,label,n,tip).replace('</label>',tog+'</label>'))+
+    return '<div class="mf-group" data-k="'+esc(ok)+'">'+(p===null?'<div class="mf-row mf-hdr"><span>'+esc(label)+'</span><b>'+n+'</b>'+tog+'</div>':box(gkey,p,label,n,tip).replace('</label>',tog+'</label>'))+
       (open&&shown.length?'<div class="mf-kids">'+shown.map(k=>box(gkey,k.v,k.label,k.n,k.tip,true)).join('')+'</div>':'')+'</div>';
   };
   const catRows=(names)=>names.slice().sort(_az).map(p=>{
@@ -2507,13 +2529,14 @@ function modsFilter(){
   const content=Object.keys(M.tree).filter(p=>p!=='Addons'&&!M.support.includes(p)).concat(['Building blocks only']);
   h+=sec('Categories (what it adds)',catRows(content)+'<div class="mf-note">* ours: CurseForge has no name for it. Hover a name for what earns it.</div>',true);
   const anchorsOf=k=>[...new Set(all.flatMap(m=>m[k]||[]))].sort(_az);
-  const addon=anchorsOf('addon_for').map(a=>({v:'for:'+a,label:a,n:count('tie',m=>(m.addon_for||[]).includes(a))}));
-  const integ=anchorsOf('integrates').map(a=>({v:'with:'+a,label:a,n:count('tie',m=>(m.integrates||[]).includes(a))}));
-  h+=sec('Add-ons and integrations',
-    group('tie',null,'Add-on for (needs it to run)',count('tie',m=>(m.addon_for||[]).length),'',addon)+
-    '<div class="mf-group">'+box('tie','bridge','Needs two or more mods (a bridge)',count('tie',m=>(m.addon_for||[]).length>1),'Only works when all the mods it joins are in the pack, like an AE2 + JEI plugin')+'</div>'+
-    group('tie',null,'Integrates with (does more when it is there)',count('tie',m=>(m.integrates||[]).length),'',integ)+
-    '<div class="mf-note">From each mod\'s own jar: what it requires, what it lists as optional, and content it carries for other mods. Libraries are left out.</div>',true);
+  const tieKids=(k,pre,fk)=>anchorsOf(k).filter(a=>hit(fk,a)).map(a=>({v:pre+a,label:a,n:count('tie',m=>(m[k]||[]).includes(a))}));
+  h+=sec('Add-ons (need another mod to run)',find('addon','Find a mod…')+
+    group('tie',null,'Content mods they build on',count('tie',m=>(m.addon_for||[]).length),'',tieKids('addon_for','for:','addon'))+
+    group('tie',null,'Libraries they need',count('tie',m=>(m.needs_libs||[]).length),'',tieKids('needs_libs','for:','addon'))+
+    '<div class="mf-note">From what each jar requires (Minecraft and the mod loader left out). Tick one to see every add-on that needs it.</div>',true,'addons');
+  h+=sec('Integrations (do more together)',find('integ','Find a mod…')+
+    tieKids('integrates','with:','integ').map(k=>'<div class="mf-group">'+box('tie',k.v,k.label,k.n)+'</div>').join('')+
+    '<div class="mf-note">Mods that run fine alone but add things when this one is there: optional dependencies, and content they carry for it.</div>',false,'integ');
   h+=sec('Game support (no new content)',catRows(M.support.slice())+'<div class="mf-note">Keeps the game running or makes it easier to play.</div>',false);
   const themeRows=Object.keys(M.themes).sort(_az).map(p=>{
     const kids=M.themes[p].slice().sort(_az).map(k=>({v:k,label:k,n:count('theme',m=>_modThemes(m).includes(k))}));
@@ -2522,12 +2545,19 @@ function modsFilter(){
   h+=sec('Theme (how it feels)',themeRows+'<div class="mf-note">Set a mod\'s theme on its page. Until then, Magic and Tech are guesses from its items.</div>',true);
   const loaders=['Fabric','Forge','NeoForge','Quilt'];
   h+=sec('Mod loader',loaders.map(l=>box('loader',l,l,count('loader',m=>(m.loader||m.loaders||'').includes(l)))).join(''),true);
-  h+=sec('Game version',M.versions.map(v=>{const n=count('mc',m=>(m.mc_ok||[]).includes(v)); return n||S.mc.has(v)?box('mc',v,v,n):'';}).join(''),false);
+  const majors=[...new Set(M.versions.map(_mcMajor))];
+  h+=sec('Game version',find('mc','Type a version, like 1.21')+majors.map(mj=>{
+      const kids=M.versions.filter(v=>_mcMajor(v)===mj&&hit('mc',v)).map(v=>({v,label:v,n:count('mc',m=>(m.mc_ok||[]).includes(v))}));
+      if(!kids.length&&!hit('mc',mj)) return '';
+      return group('mc','major:'+mj,mj+(mj.endsWith('.x')?'':'.x'),count('mc',m=>(m.mc_ok||[]).some(x=>_mcMajor(x)===mj)),'Any '+mj+' release',kids);
+    }).join(''),false,'mc');
   const units=[...new Set(all.flatMap(m=>Object.keys(m.power||{})))].sort(_az);
-  h+=sec('Power system',units.map(u=>box('power',u,u,count('power',m=>(m.power||{})[u]))).join(''),false);
+  h+=sec('Power system',units.map(u=>box('power',u,u,count('power',m=>(m.power||{})[u]))).join(''),false,'power');
   h+=sec('Problems',box('problem','errors','Log errors in its test run',count('problem',m=>m.errors))+box('problem','conflicts','Conflicts with another mod',count('problem',m=>(m.conflicts||[]).length),'Found by testing two mods together')+
     box('problem','blocked',"Can't load in this pack",count('problem',m=>((m.recommend||{}).blocked||[]).length)),false);
-  document.getElementById('mods-side').innerHTML=h;
+  const side=document.getElementById('mods-side'), top=side.scrollTop;
+  side.innerHTML=h; side.scrollTop=top;
+  if(_mfRevealKey){ const el=side.querySelector('[data-k="'+CSS.escape(_mfRevealKey)+'"]'); _mfRevealKey=null; requestAnimationFrame(()=>_mfReveal(el)); }
   const sort=document.getElementById('mods-sort').value, dir=_modsAsc?1:-1;
   const val={name:m=>(m.name||m.id).toLowerCase(),items:m=>m.items||0,recipes:m=>m.recipes||0,used:m=>m.recipes_use_it||0,needed:m=>(m.needed_by||[]).length,
     errors:m=>m.errors||0,conflicts:m=>(m.conflicts||[]).length}[sort]||(m=>m.name);
@@ -2545,7 +2575,7 @@ function modTile(m){
   const fn=(m.categories||[]).filter(c=>!['Decoration','Adventure and RPG'].includes(c.name)||m.decorative_only).slice(0,3);
   const pills=(m.decorative_only?'<span class="cat-pill sm" style="--c:#d08fb0" title="'+esc(_modsMeta.definitions['Building blocks only'])+'">building blocks</span>':'')+
     fn.filter(c=>!(m.decorative_only&&c.name==='Decoration')).map(c=>_catPill(c.name,0,c.name+(c.count?': '+c.count+' items':'')+' ('+c.source+')')).join('')+
-    (m.addon_for||[]).map(a=>'<span class="cat-pill sm" style="--c:#6aa7ff" title="Needs '+esc(a)+' to run">add-on: '+esc(a)+'</span>').join('')+
+    ((m.addon_for||[]).length?'<span class="cat-pill sm" style="--c:#6aa7ff" title="Needs these to run">add-on: '+esc(m.addon_for.join(' + '))+'</span>':'')+
     _modThemes(m).map(t=>'<span class="cat-pill sm theme'+((m.themes||[]).length?'':' guess')+'" style="--c:'+_themeColor+'" title="Theme'+((m.themes||[]).length?'':' (a guess from its items)')+'">'+esc(t)+'</span>').join('')+
     Object.keys(m.power||{}).map(u=>'<span class="cat-pill sm" style="--c:#e0a040" title="'+m.power[u]+' items use '+esc(u)+'">⚡'+esc(u)+'</span>').join('')+
     (m.status&&m.status!=='in a pack'?'<span class="cat-pill sm" style="--c:#e0a040">'+esc(m.status)+'</span>':'')+
@@ -2596,8 +2626,9 @@ async function openModPage(id){
   if((d.machines||[]).length) it+='<div class="mp-sec"><b>Machines and the jobs they do</b>'+d.machines.map(m=>'<div class="mp-mach"><span>'+esc(m.type)+' <span class="mf-note">'+m.recipes+' recipes</span></span><span class="mp-items">'+m.machines.map(item).join('')+'</span></div>').join('')+'</div>';
   // Works with
   const ww=Object.entries(W.jar||{}), row=(label,body)=>body?'<div class="mp-wrow"><span>'+label+'</span><div>'+body+'</div></div>':'';
-  let wk='<div class="mp-sec"><b>Add-ons and integrations</b><div class="mp-lines2">'+
-    row('Add-on for <span class="mf-note">(needs it to run)</span>',(T.addon_for||[]).map(a=>'<span class="cat-pill sm" style="--c:#6aa7ff">'+esc(a)+'</span>').join(' ')+((T.addon_for||[]).length>1?' <span class="mf-note">a bridge: it needs all of these</span>':''))+
+  let wk='<div class="mp-sec"><b>Add-on of, and integrations</b><div class="mp-lines2">'+
+    row('Add-on for <span class="mf-note">(needs it to run)</span>',(T.addon_for||[]).map(a=>'<span class="cat-pill sm" style="--c:#6aa7ff">'+esc(a)+'</span>').join(' '))+
+    row('Libraries it needs',(T.needs_libs||[]).map(a=>'<span class="cat-pill sm" style="--c:#8a8f98">'+esc(a)+'</span>').join(' '))+
     row('Integrates with <span class="mf-note">(does more when it is there)</span>',(T.integrates||[]).map(a=>'<span class="cat-pill sm" style="--c:#4fbf8a">'+esc(a)+'</span>').join(' '))+
     row('Needs',W.needs.map(x=>chip(x.id)).join(' '))+row('Optional',W.optional.map(x=>chip(x.id)).join(' '))+
     row('Add-ons built on it',W.addons.map(x=>chip(x)).join(' '))+
@@ -2622,6 +2653,20 @@ async function openModPage(id){
     tabs.map(t=>'<div class="mp-pane" data-t="'+t[0]+'"'+(t[0]===cur?'':' hidden')+'>'+t[2]+'</div>').join('');
   if(d.in_pack&&d.items){ const r=await api('/api/modcards/'+encodeURIComponent(id)); const b=document.getElementById('mp-lose'); if(b&&r.has_data!==false) b.innerHTML='<b>If you removed it</b><div class="mp-lines"><div>'+r.cascade.length+' mods would have to go too</div><div>'+fmtN(r.recipes_own)+' of its recipes and '+fmtN(r.recipes_broken)+' recipes of other mods stop working</div><div>'+fmtN(r.stranded)+' items from other mods would have no way left to be made</div><div>'+fmtN(r.quests)+' quests name its items</div></div>'; }
 }
+async function modsUpgrade(){
+  const el=document.getElementById('mods-upgrade');
+  if(el.innerHTML){ el.innerHTML=''; return; }
+  const d=await api('/api/upgrade');
+  if(!d.has_data){ el.innerHTML='<div class="up-box">No upgrade check yet. Run <code>make upgrade-check</code> (asks Modrinth which of your jars have newer builds; metadata only).</div>'; return; }
+  const pill=(m,c)=>'<a class="cat-pill sm" style="--c:'+c+'" onclick="location.hash=\'mod/'+esc(m.id)+'\'" title="'+m.items+' items'+(m.quests?', named in '+m.quests+' quest items':'')+(m.needed_by?', '+m.needed_by+' mods need it':'')+'">'+esc(m.name)+(m.items?' · '+m.items:'')+'</a>';
+  el.innerHTML='<div class="up-box"><div><b>Should I upgrade from Minecraft '+esc(d.current)+'?</b> <span class="mf-note">checked '+esc(d.checked)+' against Modrinth. '+d.unknown.length+' of '+d.mods+' mods are not on Modrinth (CurseForge only?), so they are not counted either way. Click a version for what you would lose.</span></div>'+
+    d.rows.map(r=>{ const all=r.lost.length+r.also.length;
+      return '<details class="up-row"><summary><b>'+esc(r.mc)+'</b><span class="up-bar"><i style="width:'+Math.round(100*r.have/Math.max(1,d.mods-d.unknown.length))+'%"></i></span>'+
+        '<span>'+r.have+' mods ready</span><span class="'+(all?'cfg-chg':'')+'">'+(all?all+' lost':'nothing lost')+(r.items_lost?' · '+fmtN(r.items_lost)+' items':'')+(r.quests_lost?' · '+r.quests_lost+' quest items':'')+'</span></summary>'+
+        (r.lost.length?'<div class="up-list"><span class="mf-note">No build yet:</span> '+r.lost.map(m=>pill(m,'#e06060')).join(' ')+'</div>':'')+
+        (r.also.length?'<div class="up-list"><span class="mf-note">Go too, because they need those:</span> '+r.also.map(m=>pill(m,'#e0a040')).join(' ')+'</div>':'')+'</details>'; }).join('')+
+    '<div class="mf-note">What each version adds to Minecraft itself is not here yet.</div></div>';
+}
 function mpTab(t){ window._mpTab=t; document.querySelectorAll('.mp-tab').forEach(a=>a.classList.toggle('on',a.dataset.t===t)); document.querySelectorAll('.mp-pane').forEach(p=>p.hidden=p.dataset.t!==t); }
 function _linkLabel(k,u){
   const known={curseforge:'CurseForge',modrinth:'Modrinth',github:'GitHub',wiki:'Wiki',issues:'Issues',home:'Home page'};
@@ -2630,6 +2675,8 @@ function _linkLabel(k,u){
   const h=(u.match(/^https?:\/\/(?:www\.)?([^\/]+)/)||[])[1]||u;
   return ({'youtube.com':'YouTube','youtu.be':'YouTube','github.com':'GitHub','curseforge.com':'CurseForge','modrinth.com':'Modrinth','discord.gg':'Discord','discord.com':'Discord','patreon.com':'Patreon','reddit.com':'Reddit'})[h]||h;
 }
+const _TUNE_C={'Speed':'#6aa7ff','Power use':'#e0a040','Storage':'#4fbf8a','Output':'#c58cff','Reach':'#8fc060','Cost':'#f0c060','On/off':'#8a8f98'};
+const _tunePill=t=>t&&t!=='Other'?'<span class="cat-pill sm" style="--c:'+(_TUNE_C[t]||'#8a8f98')+'">'+esc(t)+'</span>':'';
 const _cfgName=k=>{ const last=k.split('.').pop(); return last.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').replace(/^./,c=>c.toUpperCase()); };
 function cfgOpen(n){
   const c=window._mpCfg[n]; if(!c) return;
@@ -2640,7 +2687,7 @@ function cfgOpen(n){
   document.getElementById('cfg-view').innerHTML='<div class="cfg-title"><b>'+esc(c.file)+'</b>'+(c.from_run?' <span class="mf-note">from headless run “'+esc(c.from_run)+'”</span>':'')+'</div>'+
     Object.entries(groups).map(([g,os])=>'<div class="cfg-group"><div class="cfg-gname">'+esc(g.replace(/_/g,' '))+'</div>'+os.map(o=>{
       const chg=o.default!==undefined&&o.default!==o.value;
-      return '<div class="cfg-opt"><div class="cfg-line"><b>'+esc(_cfgName(o.key))+'</b><code>'+esc(o.value)+'</code>'+(chg?'<span class="cfg-chg">changed from '+esc(o.default)+'</span>':'')+(o.range?'<span class="mf-note">'+esc(o.range)+'</span>':'')+'</div>'+
+      return '<div class="cfg-opt"><div class="cfg-line">'+_tunePill(o.tunes)+'<b>'+esc(_cfgName(o.key))+'</b><code>'+esc(o.value)+'</code>'+(chg?'<span class="cfg-chg">changed from '+esc(o.default)+'</span>':'')+(o.range?'<span class="mf-note">'+esc(o.range)+'</span>':'')+'</div>'+
         (o.comment?'<div class="cfg-why">'+esc(o.comment)+'</div>':'')+((o.affects||[]).length?'<div class="cfg-aff" title="Items named in the setting"><span class="mf-note">Changes:</span> '+o.affects.map(chip).join('')+'</div>':'')+'</div>'; }).join('')+'</div>').join('');
 }
 async function modTheme(id,t){

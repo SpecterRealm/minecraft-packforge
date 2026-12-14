@@ -203,3 +203,23 @@ def mod_categories(item_cats: list[list[str]], *, items: int, addons: int = 0, d
 
 def color(cat: str) -> str:
     return next((v for k, v in COLORS.items() if cat.startswith(k)), "#8a8f98")
+
+
+# What a config setting changes, from its key and description. First match wins; true/false values are switches.
+TUNES = (("Speed", re.compile(r"(speed|tick|rate|delay|interval|cooldown|duration|time)", re.I)),
+         ("Power use", re.compile(r"(energy|\bfe\b|_fe|power|\brf\b|consum|usage|stress|fuel)", re.I)),
+         ("Storage", re.compile(r"(capacity|storage|buffer|stored|tank|slots?\b)", re.I)),
+         ("Output", re.compile(r"(output|count|amount|yield|multiplier|chance|drops?\b|per_?(op|cycle|tick))", re.I)),
+         ("Reach", re.compile(r"(range|radius|area|distance|reach)", re.I)),
+         ("Cost", re.compile(r"(cost|price|xp|experience)", re.I)))
+
+
+def tunes(key: str, value: str = "", comment: str = "") -> str:
+    """Speed, Power use, Storage, Output, Reach, Cost, On/off or Other for one config setting."""
+    if str(value).strip().lower() in ("true", "false"):
+        return "On/off"
+    for text in (comment or "", key.split(".")[-1]):                 # the mod's own description says it best
+        for name, rx in TUNES:
+            if rx.search(text):
+                return name
+    return "Other"

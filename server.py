@@ -759,9 +759,10 @@ class PackData:
         rec = d["craft"].get(iid)
         cost = [f"{c['count']}× {self.name_of(c['what']) if c['what'] in self.items else c['what']}" for c in _gens.crafting_cost(rec)] if rec else []
         if review:                                         # a mod under review: not in the pack, layer estimated from its recipe
-            return {"id": iid, "name": review["name"], "mod": _mod_display(mod), "layer": review["layer"], "emc": None, "cost": review["cost"],
+            return {"id": iid, "name": review["name"], "mod": _mod_display(mod), "layer": review["layer"], "emc": None, "cost": review["cost"], "tunes": self._tunes(iid),
                     "review": True, **m}
         return {"id": iid, "name": self.name_of(iid), "mod": _mod_display(mod), "layer": self.item_to_layer.get(iid), "emc": d["emc"].get(iid),
+                "tunes": self._tunes(iid),
                 "cost": cost, **m}
 
     _VANILLA_SPEED = {"wooden": 2, "stone": 4, "iron": 6, "diamond": 8, "netherite": 9, "golden": 12}
@@ -1075,11 +1076,14 @@ class PackData:
         (optional dependencies, and content it carries for other mods in its data)."""
         lib = _lib.load(self.library_dir, mod)
         ver = (lib.get("versions") or {}).get(lib.get("latest"), {})
-        need = sorted({d["id"] for d in ver.get("deps", []) if d.get("type") == "required" and d["id"] != mod and not self._is_library(d["id"])})
+        req = {d["id"] for d in ver.get("deps", []) if d.get("type") == "required" and d["id"] != mod and d["id"] not in _cat.PLATFORM}
+        need = sorted(m for m in req if not self._is_library(m))
+        libs = sorted(m for m in req if self._is_library(m))
         opt = {d["id"] for d in ver.get("deps", []) if d.get("type") != "required" and not self._is_library(d["id"])}
         opt |= {m for m in ver.get("works_with", {}) if not self._is_library(m)}
         opt -= set(need) | {mod}
-        return {"addon_for": [self._name(m) for m in need], "integrates": sorted(self._name(m) for m in opt)}
+        return {"addon_for": [self._name(m) for m in need], "needs_libs": sorted(self._name(m) for m in libs),
+                "integrates": sorted(self._name(m) for m in opt)}
 
     def config_affects(self, mod: str, configs: list, item_ids: list) -> list:
         """configs with each setting's ``affects``: the mod's items whose id is named in the setting's key
@@ -1092,9 +1096,12 @@ class PackData:
                 key = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", o.get("key", "")).lower().replace(".", "_").replace("-", "_")
                 hit = [p for p in paths if f"_{p}_" in f"_{key}_"]      # whole words: wooden_cobble_gen in wooden_cobble_gen_speed
                 hit = [p for p in hit if not any(p != q and p in q for q in hit)]
-                opts.append({**o, "affects": [paths[p] for p in sorted(hit)[:8]]})
+                opts.append({**o, "affects": [paths[p] for p in sorted(hit)[:8]], "tunes": _cat.tunes(o.get("key", ""), o.get("value", ""), o.get("comment", ""))})
             out.append({**c, "options": opts})
         return out
+
+    def _tunes(self, iid: str) -> list:
+        return sorted({o["tunes"] for o in self.item_settings(iid)} - {"Other"})
 
     def item_settings(self, iid: str) -> list:
         """Config settings that name this item (see config_affects)."""
@@ -1103,15 +1110,45 @@ class PackData:
             mine: dict[str, list] = {}
             for i, it in self.items.items():
                 mine.setdefault(it.get("mod", i.split(":")[0]), []).append(i)
+            for mod, rv in self.review_data().items():
+                mine.setdefault(mod, []).extend(x["id"] for x in rv["items"])
             for mod, ids in mine.items():
                 lib = _lib.load(self.library_dir, mod)
                 cfg = ((lib.get("versions") or {}).get(lib.get("latest"), {}) or {}).get("configs") or []
                 for c in self.config_affects(mod, cfg, ids):
                     for o in c["options"]:
                         for a in o["affects"]:
-                            idx.setdefault(a, []).append({"file": c["file"], **{k: o.get(k) for k in ("key", "value", "default", "range", "comment")}})
+                            idx.setdefault(a, []).append({"file": c["file"], **{k: o.get(k) for k in ("key", "value", "default", "range", "comment", "tunes")}})
             self._cfg_index = idx
         return self._cfg_index.get(iid, [])
+
+    def upgrade_report(self) -> dict:
+        """Should this pack move to a newer Minecraft? Per newer release: which mods have a build there (Modrinth, by jar
+        hash), which do not (and the mods that need them, which go too), and which Modrinth does not know. Lost mods come
+        with what they carry (items, quests, mods that need them) so you can see what each version costs."""
+        f = self.library_dir / "upgrade" / f"{self.ref.name}.json"
+        try:
+            d = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"has_data": False}
+        mods, _, users = self._mod_graph()
+        ids = {m["id"] for m in mods}
+        jar_of = {m: j for j, v in d["jars"].items() for m in v["mods"] if m in ids}
+        items_by = Counter(it.get("mod", i.split(":")[0]) for i, it in self.items.items())
+        quests = Counter(i.split(":")[0] for i in self._quest_items())
+        unknown = sorted(m for m in ids if m in jar_of and not d["jars"][jar_of[m]]["project"])
+        rows = []
+        for mc, got in d["targets"].items():
+            lost = {m for m in ids if m in jar_of and d["jars"][jar_of[m]]["project"] and jar_of[m] not in got}
+            gone = set().union(*[_mc.cascade(m, users) for m in lost]) if lost else set()
+            also = gone - lost
+            info = lambda m: {"id": m, "name": self._name(m), "items": items_by.get(m, 0), "quests": quests.get(m, 0),
+                              "needed_by": len(users.get(m, ()))}
+            rows.append({"mc": mc, "have": sum(1 for m in ids if m in jar_of and jar_of[m] in got and m not in gone),
+                         "lost": sorted((info(m) for m in lost), key=lambda x: -x["items"]),
+                         "also": sorted((info(m) for m in also), key=lambda x: -x["items"]),
+                         "items_lost": sum(items_by.get(m, 0) for m in gone), "quests_lost": sum(quests.get(m, 0) for m in gone)})
+        return {"has_data": True, "checked": d["checked"], "current": d["current"], "mods": len(ids), "unknown": unknown, "rows": rows}
 
     def _pack_mod_ids(self) -> set:
         return {m["id"] for m in self._mod_graph()[0]}
@@ -2433,6 +2470,9 @@ def make_handler(state: ServerState):
                 self.send_json({"tree": _cat.TREE, "ours": sorted(_cat.OURS), "definitions": _cat.DEFINITIONS, "themes": _cat.THEME_TREE,
                                 "support": _cat.SUPPORT,
                                 "versions": MC_VERSIONS})
+                return
+            if path == "/api/upgrade":
+                self.send_json(pack_data.upgrade_report())
                 return
             if path == "/api/library":
                 self.send_json(pack_data.library_list())

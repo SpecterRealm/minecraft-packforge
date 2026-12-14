@@ -42,5 +42,13 @@ class T(unittest.TestCase):
         self.assertEqual(lib["adds"][0]["name"], "API and Library")
 
 
+class Tunes(unittest.TestCase):
+    def test_tunes(self):
+        from categories import tunes
+        self.assertEqual(tunes("w.wooden_cobble_gen_speed", "100", "Speed of the Wooden Cobblestone Generator (ticks per cobblestone)"), "Speed")
+        self.assertEqual(tunes("w.wooden_cobble_gen_output", "8", "The storage capacity of the Wooden Cobblestone Generator"), "Storage")
+        self.assertEqual(tunes("general.enableThing", "true"), "On/off")
+        self.assertEqual(tunes("x.maxRange", "16"), "Reach")
+
 if __name__ == "__main__":
     unittest.main()

@@ -83,9 +83,38 @@ def review_mod(a, ref, root: Path) -> int:
     return 0
 
 
+def upgrade_check(ref, root: Path) -> int:
+    """Ask Modrinth which of the pack's jars have builds for newer Minecraft versions (metadata only), saved for Pack Forge."""
+    import json
+
+    from headless import jars as jarmod
+
+    from . import modrinth
+    mods_dir = ref.mc_dir / "mods"
+    by_jar: dict[str, list[str]] = {}
+    for mid, info in jarmod.index(mods_dir).items():
+        by_jar.setdefault(Path(info["jar"]).name, []).append(mid)
+    try:
+        current = json.loads((ref.workspace_dir / "capture" / "mod" / "items.json").read_text(encoding="utf-8")).get("minecraft", "")
+    except (OSError, ValueError):
+        current = ""
+    if not current:
+        raise SystemExit("✗ no capture: Minecraft version unknown")
+    print(f"Asking Modrinth about {len(by_jar)} jars (Minecraft {current}, metadata only)…")
+    res = modrinth.check(mods_dir, by_jar, current)
+    out = root / "upgrade" / f"{ref.name}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(res, indent=1), encoding="utf-8")
+    known = sum(1 for j in res["jars"].values() if j["project"])
+    print(f"✓ {known} of {len(by_jar)} jars are on Modrinth")
+    for mc, got in res["targets"].items():
+        print(f"  {mc}: {len(got)} have a build")
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python3 -m library")
-    ap.add_argument("cmd", choices=["scan", "review"])
+    ap.add_argument("cmd", choices=["scan", "review", "upgrade"])
     ap.add_argument("--jar", help="review: a jar on disk")
     ap.add_argument("--url", help="review: a direct download link to the jar (you choose it; it is saved in library/jars)")
     ap.add_argument("--accept-eula", action="store_true", help="review: you accept the Minecraft EULA for the headless runs")
@@ -99,6 +128,8 @@ def main(argv=None) -> int:
     root = ref.workspace_dir.parent / "library"
     if a.cmd == "review":
         return review_mod(a, ref, root)
+    if a.cmd == "upgrade":
+        return upgrade_check(ref, root)
     if a.jars:
         recs = {}
         for jar in sorted(Path(a.jars).glob("*.jar")):
