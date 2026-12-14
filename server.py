@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packexport  # noqa: E402
 from quests import Book
 from layering import load_config as _layers_config, raw_items as _raw_items
-from layering.depth import blocker as _blocker, compute_depths as _compute_depths
+from layering.depth import blocker as _blocker, compute_depths as _compute_depths, recipe_index as _recipe_index
 from layering.stations import StationMap as _StationMap
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
@@ -334,12 +334,16 @@ class PackData:
         """For an item with no depth: the chain of things it waits on, as names, ending at what cannot be obtained."""
         if iid in self.item_to_layer:
             return ""
-        depth = {**self.item_to_layer, **{"fluid:minecraft:water": 0, "fluid:minecraft:lava": 0}}
-        chain = _blocker(iid, self.recipes.values(), self.tags.get("item", {}), depth, self.stations,
-                         {i.split(":")[0] for i in self.items})
-        names = [self.name_of(c) if c in self.items else c for c in chain if c]
-        end = "no recipe or source found" if chain and chain[-1] == "" else "something it needs cannot be made"
-        return " needs ".join(names[:5]) + ": " + end
+        cache = self.__dict__.setdefault("_stuck_cache", {})
+        if iid not in cache:
+            if "_by_out" not in self.__dict__:
+                self._by_out = _recipe_index(self.recipes.values(), self.tags.get("item", {}), {i.split(":")[0] for i in self.items})
+            depth = {**self.item_to_layer, "fluid:minecraft:water": 0, "fluid:minecraft:lava": 0}
+            chain = _blocker(iid, self._by_out, self.tags.get("item", {}), depth, self.stations)
+            names = [self.name_of(c) if c in self.items else c for c in chain if c]
+            end = "no recipe or source found" if chain and chain[-1] == "" else "something it needs cannot be made"
+            cache[iid] = " needs ".join(names[:5]) + ": " + end
+        return cache[iid]
 
     def get_tier_board(self) -> dict:
         tiers = self.milestones.get("tiers", [])

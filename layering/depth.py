@@ -146,14 +146,19 @@ def compute_depths(recipes: Iterable[dict], item_tags: dict, raw: set, max_round
     return depth
 
 
-def blocker(item: str, recipes: Iterable[dict], item_tags: dict, depth: dict, stations=None, mods: set | None = None, hops: int = 8) -> list[str]:
-    """Why ``item`` has no depth: follows the closest recipe to the first thing that cannot be obtained.
-    Returns a chain of ids, the last being the dead end ("" when there is no recipe at all)."""
+def recipe_index(recipes: Iterable[dict], item_tags: dict, mods: set | None = None) -> dict[str, list[dict]]:
+    """{output id: the recipes that can load and make it}, for blocker()."""
     by_out: dict[str, list[dict]] = {}
     for r in recipes:
         if conditions_ok(r, item_tags, mods if mods is not None else {c.get("modid") for k in ("neoforge:conditions", "forge:conditions") for c in r.get(k, []) or [] if isinstance(c, dict)}):
             for o in outputs(r):
                 by_out.setdefault(o, []).append(r)
+    return by_out
+
+
+def blocker(item: str, by_out: dict[str, list[dict]], item_tags: dict, depth: dict, stations=None, hops: int = 8) -> list[str]:
+    """Why ``item`` has no depth: follows the closest recipe to the first thing that cannot be obtained.
+    Returns a chain of ids; a last entry of "" means a thing on the chain has no recipe at all."""
     chain, seen = [item], {item}
     cur = item
     for _ in range(hops):
@@ -164,7 +169,7 @@ def blocker(item: str, recipes: Iterable[dict], item_tags: dict, depth: dict, st
             if best is None or len(miss) < len(best):
                 best = miss
         if best is None:
-            return chain + ([""] if len(chain) > 1 or True else [])
+            return chain + [""]
         nxt = next((s[0] for s in best if s and s[0] not in seen), None)
         if nxt is None:
             return chain

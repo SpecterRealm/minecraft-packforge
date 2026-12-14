@@ -1901,6 +1901,25 @@ const TIP={
     :d===0?'Depth 0: a raw material, found in the overworld in any biome and gathered by hand or with simple tools. Chest loot does not count.'
     :'Depth '+d+': '+d+' processing step'+(d===1?'':'s')+' from raw materials (craft, smelt, sieve, hammer, machine). A shallow item in a late phase, or a deep one in an early phase, is worth a second look.'
 };
+let _moveQueue=Promise.resolve();
+// Move a card at once in the page, then save it; saves run one after another so quick moves keep their order.
+function moveCard(item,toTier){
+  const status=document.getElementById('board-status');
+  let moved=[];
+  _boardData.columns.forEach(c=>{ const keep=[]; c.items.forEach(i=>(i.id===item?moved:keep).push(i)); c.items=keep; });
+  const target=_boardData.columns.find(c=>c.id===toTier);
+  if(!moved.length||!target) return;
+  moved.forEach(i=>{ i.tier=toTier; target.items.push(i); });
+  _boardData.edited=true; renderBoard();
+  const name=moved[0].name; let pending=(moveCard.pending=(moveCard.pending||0)+1);
+  status.textContent='Saving…';
+  _moveQueue=_moveQueue.then(async()=>{
+    const result=await post('/api/tiers/move',{item,tier:toTier}).catch(e=>({ok:false,error:String(e)}));
+    moveCard.pending--;
+    if(!result.ok){ status.textContent='Could not save '+name+': '+result.error; _boardData=await api('/api/tiers'); renderBoard(); }
+    else if(!moveCard.pending) status.textContent='Saved ('+name+' to phase '+(+toTier.replace(/\D/g,'')+1)+', in Pack Forge only)';
+  });
+}
 function renderBoard() {
   if(!_boardData) return;
   const colsEl=document.getElementById('board-columns');
@@ -1942,13 +1961,7 @@ function renderBoard() {
       e.preventDefault();zone.classList.remove('drag-over');
       const toTier=zone.dataset.tier;
       if(!_dragItem||!toTier||toTier===_dragFromTier) return;
-      const status=document.getElementById('board-status');
-      status.textContent='Saving…';
-      const result=await post('/api/tiers/move',{item:_dragItem,tier:toTier});
-      if(result.ok){
-        status.textContent='Moved '+_dragItem.split(':').pop()+' to phase '+toTier.replace(/\D/g,'')+' (saved in Pack Forge only)';
-        _boardData=await api('/api/tiers'); renderBoard();
-      } else { status.textContent='Error: '+result.error; }
+      moveCard(_dragItem,toTier);
     });
   });
 }
