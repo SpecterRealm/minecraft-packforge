@@ -57,6 +57,9 @@ Tickets hold the bigger work; this list is for decisions and checks.
 
 ## Open design questions
 
+- [ ] **What each version adds, in Pack Forge**: run Mojang's data generator on each release's server jar and diff the
+      registries (new items, blocks, mobs, biomes, enchantments per release). Needs the server jars downloaded. (PF-32)
+
 - [ ] **Where tweaks live**: start from the item, save as the pack's own override, and keep defaults in the library?
       Write overrides into the pack repo, or keep them in Pack Forge until export? (PF-29)
 - [ ] **Pack wizard**: which questions come first? (PF-31)
