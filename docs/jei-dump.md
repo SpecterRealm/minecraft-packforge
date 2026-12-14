@@ -63,3 +63,19 @@ Method names above are from the JEI plugin docs and need checking against the 19
 
 Prove the dump on the real instance before wiring anything: build the jar, run it once, and look at `jei.json` for
 `silentgear:*` and `theurgy:*` categories.
+
+## Status
+
+Built: `mod/` is the Pack Forge game mod (NeoForge 1.21.1, id `packforge`, client side). `make mod-build` builds the jar
+(Gradle fetches Java 21 itself). It has an exporter framework (`export/Exporters`) and one exporter, `jei`.
+
+```
+make mod-build
+make mod-install PACK=liminal EXIT=1   # jar + config/packforge.properties into the dev instance
+# start the instance, open a throwaway single-player world; the dump runs once JEI is ready and the game quits
+make mod-collect PACK=liminal          # copies the instance's packforge/*.json to workspace/liminal/capture/mod/
+make mod-remove PACK=liminal
+```
+
+In game: `/packforge list`, `/packforge dump jei`. Not yet run against the real pack; the JEI calls compile against 19.76.1.484
+but their behaviour (and whether Silent Gear's runtime recipes show up) is unverified.
