@@ -96,6 +96,26 @@ public final class Exporters {
         return sb.toString();
     }
 
+    /** Writes {@code <out>/<id>.json} for data a watcher collected over time (not an exporter). */
+    public static String write(String id, JsonElement data) {
+        try {
+            JsonObject doc = new JsonObject();
+            doc.addProperty("schema", 1);
+            doc.addProperty("exporter", id);
+            doc.addProperty("written", Instant.now().toString());
+            doc.addProperty("minecraft", net.minecraft.SharedConstants.getCurrentVersion().getName());
+            doc.add("data", data);
+            Path out = outDir().resolve(id + ".json");
+            Files.createDirectories(out.getParent());
+            Files.writeString(out, GSON.toJson(doc), StandardCharsets.UTF_8);
+            PackForge.LOG.info("[PACKFORGE] wrote {}", out);
+            return "wrote " + out;
+        } catch (Throwable t) {
+            PackForge.LOG.error("[PACKFORGE] {} failed", id, t);
+            return id + " failed: " + t;
+        }
+    }
+
     /** Marks the capture finished for tools: {@code <out>/done.json} with what was written and what failed. */
     public static void writeDone(String side, java.util.Collection<String> done, java.util.Collection<String> failed) {
         try {

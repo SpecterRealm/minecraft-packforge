@@ -27,6 +27,7 @@ public final class ClientAuto {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) { ticksInWorld = 0; return; }
         ticksInWorld++;
+        LoginWatcher.tick(mc);
         int delay = Integer.parseInt(dev.packforge.Config.get("delay", "100"));
         List<String> wanted = Exporters.wanted();
         if (ticksInWorld < delay) {
@@ -51,7 +52,9 @@ public final class ClientAuto {
             Chat.bar("Pack Forge: captured " + AUTO_DONE.size() + "/" + wanted.size());
             return;                                  // one per tick; the next tick shows the new count
         }
-        if (AUTO_DONE.containsAll(wanted)) {
+        if (AUTO_DONE.containsAll(wanted) && !LoginWatcher.finished()) {
+            if (ticksInWorld % 20 == 0) Chat.bar("Pack Forge: data captured, watching what you are given at login …");
+        } else if (AUTO_DONE.containsAll(wanted)) {
             autoFinished = true;
             PackForge.LOG.info("[PACKFORGE] done");
             Exporters.writeDone("client", AUTO_DONE, FAILED);

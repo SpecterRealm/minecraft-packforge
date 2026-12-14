@@ -30,6 +30,7 @@ import keybindings as _keys
 import generators as _gens
 import loot as _loot
 from headless import impact as _impact
+import configs as _configs
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -440,6 +441,17 @@ class PackData:
                          "outs": [self.name_of(o) for o in e["outs"]]})
         rows.sort(key=lambda r: (-r["count"], r["type"]))
         return {"total": len(rows), "counts": counts, "rows": rows[:limit]}
+
+    def configs(self, q: str = "", status: str = "all", limit: int = 300) -> dict:
+        """Every setting in the pack's TOML configs (from the game mod's configs.json)."""
+        if "_cfg_rows" not in self.__dict__:
+            self._cfg_rows = _configs.load(self.ref.workspace_dir / "capture" / "mod" / "configs.json", {i.split(":")[0] for i in self.items})
+        rows = self._cfg_rows
+        counts = {"changed": sum(1 for r in rows if r["changed"]), "ranged": sum(1 for r in rows if r["range"]), "all": len(rows)}
+        ql = q.lower().strip()
+        out = [r for r in rows if (status == "all" or (status == "changed" and r["changed"]) or (status == "ranged" and r["range"]))
+               and (not ql or ql in (r["mod"] + " " + r["file"] + " " + r["key"] + " " + r["comment"]).lower())]
+        return {"has_data": bool(rows), "counts": counts, "total": len(out), "rows": out[:limit]}
 
     def impact(self) -> dict:
         """What each headless run captured and added (python3 -m headless series ...)."""
@@ -1559,6 +1571,10 @@ def make_handler(state: ServerState):
 
             if path == "/api/machines":
                 self.send_json(pack_data.machines(qs.get("q", [""])[0], qs.get("status", ["none"])[0], int(qs.get("limit", ["200"])[0] or 200)))
+                return
+
+            if path == "/api/configs":
+                self.send_json(pack_data.configs(qs.get("q", [""])[0], qs.get("status", ["all"])[0], int(qs.get("limit", ["300"])[0] or 300)))
                 return
 
             if path == "/api/impact":

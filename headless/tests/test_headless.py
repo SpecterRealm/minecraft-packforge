@@ -129,3 +129,37 @@ class RunnerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OverrideTests(unittest.TestCase):
+    def test_set_toml_replaces_in_section_or_adds(self):
+        from headless import overrides as o
+        text = "tickRate = 20\n[common]\n\tstress = 8\n[other]\n\tstress = 1\n"
+        new, found = o.set_toml(text, "common.stress", "16")
+        self.assertTrue(found)
+        self.assertEqual(new, "tickRate = 20\n[common]\n\tstress = 16\n[other]\n\tstress = 1\n")        # the other section is untouched
+        new, found = o.set_toml(text, "tickRate", "40")
+        self.assertEqual(new.split("\n")[0], "tickRate = 40")
+        new, found = o.set_toml(text, "newone.flag", "true")
+        self.assertFalse(found)
+        self.assertIn("[newone]\nflag = true", new)
+        self.assertEqual(o.set_toml("a = 1\n", "mode", "fast")[0].split("\n")[-2], 'mode = "fast"')
+
+    def test_apply_json_and_toml_and_bad_spec(self):
+        from headless import overrides as o
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            (t / "config").mkdir()
+            (t / "config" / "x.json").write_text('{"a": {"b": 1}}')
+            (t / "config" / "y.toml").write_text("k = 1\n")
+            out = o.apply(t, ["config/x.json:a.b=5", "config/y.toml:k=2", "config/z.toml:s.new=3"])
+            self.assertEqual(json.loads((t / "config" / "x.json").read_text()), {"a": {"b": 5}})
+            self.assertEqual((t / "config" / "y.toml").read_text(), "k = 2\n")
+            self.assertIn("added", out[2])
+            with self.assertRaises(ValueError):
+                o.parse_spec("nonsense")
+
+    def test_versus_counts_added_and_removed(self):
+        run = {"recipes": {"a", "b"}, "items": {"x"}}
+        control = {"recipes": {"b", "c"}, "items": {"x"}}
+        self.assertEqual(impact.versus(run, control), {"recipes": {"added": 1, "removed": 1}})

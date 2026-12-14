@@ -3,6 +3,8 @@
   python3 -m headless setup   [--pack liminal] [--neoforge 21.1.268] [--java PATH]   install one NeoForge server (downloads it)
   python3 -m headless mods    --pack liminal                                         the mods in the pack's mods folder
   python3 -m headless run     --pack liminal --name X --mods a,b [--with-config] --accept-eula
+  python3 -m headless run     ... --set "config/x-common.toml:section.key=40" [--control NAME]   change a setting for this run
+  python3 -m headless sweep   --pack liminal --mods a --sweep "config/x-common.toml:section.key=1|2|4" --with-config --accept-eula
   python3 -m headless series  --pack liminal --mods a,b,c --mode each|cumulative|pairs|all --accept-eula
   python3 -m headless summary --pack liminal                                         what each run captured and added
 
@@ -23,7 +25,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from headless import impact, jars, runner  # noqa: E402
+from headless import impact, jars, overrides, runner  # noqa: E402
 from registry.config import load_registry  # noqa: E402
 
 BASE = ROOT / "workspace" / "headless" / "server"
@@ -81,7 +83,7 @@ def plan(mode: str, ids: list[str]) -> list[tuple[str, list[str], list[str] | No
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["setup", "mods", "run", "series", "summary"])
+    ap.add_argument("cmd", choices=["setup", "mods", "run", "series", "summary", "sweep"])
     ap.add_argument("--pack", default="liminal")
     ap.add_argument("--name")
     ap.add_argument("--mods", default="")
@@ -90,6 +92,9 @@ def main(argv=None) -> int:
     ap.add_argument("--java")
     ap.add_argument("--with-config", action="store_true", help="copy the pack's config, defaultconfigs and kubejs into each run")
     ap.add_argument("--accept-eula", action="store_true", help="you accept the Minecraft EULA (https://aka.ms/MinecraftEULA) for these server runs")
+    ap.add_argument("--set", action="append", default=[], dest="sets", metavar="PATH:KEY=VALUE")
+    ap.add_argument("--control", help="name of the run without the change, to compare against")
+    ap.add_argument("--sweep", metavar="PATH:KEY=V1|V2|V3", help="one run per value, plus a control without the change")
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument("--force", action="store_true", help="redo runs that already have a result")
     a = ap.parse_args(argv)
@@ -123,6 +128,23 @@ def main(argv=None) -> int:
     cfg = ref.mc_dir if a.with_config else None
     runs = [("baseline", [], None)] if a.cmd == "series" else []
     runs += plan(a.mode, ids) if a.cmd == "series" else [(a.name or "run", ids, None)]
+    extra: dict[str, dict] = {}
+    if a.cmd == "sweep":
+        if not a.sweep:
+            raise SystemExit("✗ sweep needs --sweep PATH:KEY=V1|V2|V3")
+        path, _, rest = a.sweep.partition(":")
+        key, eq, values = rest.partition("=")
+        if not path or not key or not eq:
+            raise SystemExit("✗ sweep needs --sweep PATH:KEY=V1|V2|V3, e.g. config/x-common.toml:common.tickRate=10|20|40")
+        label = "+".join(ids) or "base"
+        control = f"{label}-control"
+        runs = [(control, ids, None)]
+        for v in values.split("|"):
+            n = f"{label}-{key.split('.')[-1]}-{v}"
+            runs.append((n, ids, None))
+            extra[n] = {"sets": [f"{path}:{key}={v}"], "control": control}
+    elif a.sets:
+        extra[runs[-1][0]] = {"sets": a.sets, "control": a.control}
     if a.cmd == "series" and a.mode == "all" and not ids:
         runs = [("baseline", [], None), ("all", sorted(m for m in idx if m != "packforge"), None)]
     for name, mods, parts in runs:
@@ -132,7 +154,8 @@ def main(argv=None) -> int:
             continue
         print(f"▶ {name}: {', '.join(mods) or 'no other mods'}", flush=True)
         meta = runner.one_run(name, mods, idx, base=BASE, runs_dir=RUNS, out_dir=out, packforge_jar=packforge_jar(), java=java,
-                              config_from=cfg, accept_eula=a.accept_eula, timeout=a.timeout, parts=parts)
+                              config_from=cfg, accept_eula=a.accept_eula, timeout=a.timeout, parts=parts,
+                              sets=extra.get(name, {}).get("sets"), control=extra.get(name, {}).get("control"))
         print(("  ✓ " + str(meta.get("seconds")) + "s, " + str(len(meta["mods"])) + " mods") if meta.get("ok") else "  ✗ " + meta.get("problem", "failed"))
     print(f"Done. See: python3 -m headless summary --pack {a.pack}")
     return 0

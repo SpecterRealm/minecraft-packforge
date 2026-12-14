@@ -23,3 +23,27 @@ needs a client: JEI (categories, catalysts, runtime recipes), key bindings, tool
 
 Runs are resumable: finished ones are skipped unless you pass `--force` to `python3 -m headless`.
 Each run keeps its folder in `workspace/headless/runs/<name>/` (with `server.log`); results go to `workspace/<pack>/headless/<name>/`.
+
+## Trying a setting (config experiments)
+
+Change a config value for one run and see what it does to the data, compared with a control run that has the original value:
+
+    make headless-run MODS=cobblegengalore NAME=control CONFIG=1 EULA=1
+    python3 -m headless run --pack liminal --name tick10 --mods cobblegengalore --with-config --accept-eula \
+        --set "config/cobblegengalore-common.toml:tickRate=10" --control control
+    python3 -m headless sweep --pack liminal --mods createcobblestone --with-config --accept-eula \
+        --sweep "config/createcobblestone-common.toml:common.generatorStress=4|8|16"
+
+The Mod Impact page lists each run with the setting changed and what moved (ids added or removed) versus its control. This sees what
+shows up in the data (recipes, loot, tags, registries, spawns). Behaviour that only exists while the game runs (how fast a machine
+works, what a generator outputs) is not in the data: for those use `/packforge probe` in a loaded world, or read the setting's comment
+on the Configs page.
+
+## What can change what
+
+| To change | Lever |
+|---|---|
+| A number a mod exposes (speeds, capacities, energy use, tick rates) | the mod's config file: see the Configs page |
+| Recipes, tags, loot tables, advancements, worldgen, biome spawns | a datapack (kubejs/data/... works) or a KubeJS script; Pack Forge writes recipes as a script and loot overrides as data files |
+| Items given at login, welcome messages | KubeJS (`PlayerEvents.loggedIn`) or the mod that gives them; `login.json` shows what actually arrives |
+| Behaviour with no setting and no data (how a machine works) | a mod change, or KubeJS events if the addon mod exposes them |

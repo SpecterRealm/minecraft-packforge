@@ -595,6 +595,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <a id="nav-qlist" onclick="goView('qlist')">Quest List</a>
       <a id="nav-mach" onclick="goView('mach')" title="The machine or station each kind of recipe is made in">Machines</a>
       <a id="nav-map" onclick="goView('map')" title="Items nobody has said how to make yet, most useful to fix first">Mapping</a>
+      <a id="nav-cfg" onclick="goView('cfg')" title="Every setting in the pack's config files: what can be tuned without a script">Configs</a>
       <a id="nav-impact" onclick="goView('impact')" title="What each mod adds on its own and together, from headless server runs">Mod Impact</a>
       <a id="nav-loot" onclick="goView('loot')" title="Where items drop: mobs, blocks, chests and the rest">Loot</a>
       <a id="nav-gens" onclick="goView('gens')" title="Block generator output per tier, and what each tier costs">Generators</a>
@@ -734,6 +735,12 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <div class="board-toolbar"><b>Machines</b><span id="mach-summary">Each kind of recipe and the machine it is made in. Say which machine, and items made there get a depth that includes it.</span></div>
       <div class="map-controls"><span id="mach-chips"></span><input id="mach-q" type="search" placeholder="Search recipe type" oninput="machSearchSoon()"></div>
       <div class="board-scroll"><div id="mach-list"><div class="loading">Loading…</div></div></div>
+    </div>
+
+    <div class="full-view" id="view-cfg">
+      <div class="board-toolbar"><b>Configs</b><span id="cfg-summary">Every setting in the pack's TOML config files.</span></div>
+      <div class="map-controls"><span id="cfg-chips"></span><input id="cfg-q" type="search" placeholder="Search mod, file, setting or comment" oninput="cfgSearchSoon()"></div>
+      <div class="board-scroll"><div id="cfg-list"><div class="loading">Loading…</div></div></div>
     </div>
 
     <div class="full-view" id="view-impact">
@@ -1000,6 +1007,7 @@ function goView(name) {
   if(name==='gens') loadGens();
   if(name==='loot') loadLoot();
   if(name==='impact') loadImpact();
+  if(name==='cfg') loadCfg();
   if(name==='check'&&!_checkLoaded) loadCheck();
   if(name==='export') loadExport();
   if(name==='quests') { loadQuests(); if(_qChapter) setTimeout(qFit,0); }
@@ -2003,6 +2011,20 @@ async function machSave(i,mode){
   _boardLoaded=false; _machOpen=null; loadMach();
 }
 
+// ── Configs: every tunable setting ────────────────────────────────────────────
+let _cfgStatus='all',_cfgTimer=null;
+const CFG_CHIPS=[['all','All','Every setting found in config and defaultconfigs.'],['changed','Changed from default','The value differs from the default the config file states.'],['ranged','With a range','Settings that state their allowed range or values.']];
+function cfgSearchSoon(){ clearTimeout(_cfgTimer); _cfgTimer=setTimeout(loadCfg,250); }
+function cfgFilter(st){ _cfgStatus=st; loadCfg(); }
+async function loadCfg(){
+  const d=await api('/api/configs?status='+_cfgStatus+'&q='+encodeURIComponent(document.getElementById('cfg-q').value.trim())), el=document.getElementById('cfg-list');
+  document.getElementById('cfg-chips').innerHTML=CFG_CHIPS.map(([id,l,t])=>'<span class="map-chip'+(id===_cfgStatus?' on':'')+'" title="'+esc(t)+'" onclick="cfgFilter(\''+id+'\')">'+l+' '+(d.counts?d.counts[id]:'')+'</span>').join('');
+  if(!d.has_data){ el.innerHTML='<div class="board-empty" style="padding:24px">No capture yet. Run the Pack Forge game mod (make mod-install, join a world), then make mod-collect.</div>'; return; }
+  document.getElementById('cfg-summary').textContent=d.total+' settings'+(d.total>d.rows.length?', first '+d.rows.length+' shown. Narrow the search.':'.');
+  el.innerHTML='<table class="check-table"><thead><tr><th>Mod</th><th>Setting</th><th>Value</th><th>Default</th><th>Range</th><th>What it does</th></tr></thead><tbody>'+
+    d.rows.map(r=>'<tr><td title="'+esc(r.file)+'">'+esc(r.mod)+'</td><td title="'+esc(r.section)+'"><b>'+esc(r.key)+'</b></td><td'+(r.changed?' style="color:var(--accent,#c80);font-weight:600"':'')+'>'+esc(String(r.value))+'</td><td>'+esc(r.default||'')+'</td><td>'+esc(r.range||'')+'</td><td style="font-size:12px">'+esc(r.comment)+'</td></tr>').join('')+'</tbody></table>';
+}
+
 // ── Mod impact: what each headless run added ──────────────────────────────────
 async function loadImpact(){
   const d=await api('/api/impact'), el=document.getElementById('impact-list');
@@ -2010,8 +2032,8 @@ async function loadImpact(){
   const cats=['items','blocks','fluids','entities','biomes','recipes','loot_tables','advancements','tags'];
   document.getElementById('impact-summary').textContent=d.runs.length+' runs. Numbers are what each run adds over the baseline (just the Pack Forge mod).';
   const rows=d.runs.slice().sort((a,b)=>(b.added.recipes||0)-(a.added.recipes||0));
-  el.innerHTML='<table class="check-table"><thead><tr><th>Run</th>'+cats.map(c=>'<th class="map-num">'+c.replace('_',' ')+'</th>').join('')+'<th>Result</th></tr></thead><tbody>'+
-    rows.map(r=>'<tr><td title="'+esc(r.mods.join(', '))+'"><b>'+esc(r.name)+'</b></td>'+cats.map(c=>'<td class="map-num">'+(r.added[c]?'+'+r.added[c].toLocaleString():'')+'</td>').join('')+'<td>'+(r.ok===false?'<span style="color:var(--danger,#e55)">'+esc(r.problem||'failed')+'</span>':'ok')+'</td></tr>').join('')+'</tbody></table>'+
+  el.innerHTML='<table class="check-table"><thead><tr><th>Run</th>'+cats.map(c=>'<th class="map-num">'+c.replace('_',' ')+'</th>').join('')+'<th>Setting changed</th><th>Compared with the run without it</th><th>Result</th></tr></thead><tbody>'+
+    rows.map(r=>'<tr><td title="'+esc(r.mods.join(', '))+'"><b>'+esc(r.name)+'</b></td>'+cats.map(c=>'<td class="map-num">'+(r.added[c]?'+'+r.added[c].toLocaleString():'')+'</td>').join('')+'<td style="font-size:12px">'+esc((r.set||[]).join('; '))+'</td><td style="font-size:12px">'+esc(Object.entries(r.versus||{}).map(([c,v])=>c.replace('_',' ')+' +'+v.added+' −'+v.removed).join(', ')||(r.control?'no data difference':''))+'</td><td>'+(r.ok===false?'<span style="color:var(--danger,#e55)">'+esc(r.problem||'failed')+'</span>':'ok')+'</td></tr>').join('')+'</tbody></table>'+
     (d.interactions.length?'<div style="padding:12px 4px;font:600 12px var(--font-sans)">Only when loaded together (neither mod brings it alone)</div><table class="check-table"><thead><tr><th>Pair</th><th>What appears</th><th>Examples</th></tr></thead><tbody>'+
       d.interactions.map(i=>'<tr><td><b>'+esc(i.parts.join(' + '))+'</b></td><td>'+esc(Object.entries(i.only_together).map(([c,n])=>n+' '+c.replace('_',' ')).join(', ')||'nothing')+'</td><td style="font-size:12px">'+esc(Object.values(i.examples).flat().slice(0,4).join(', '))+'</td></tr>').join('')+'</tbody></table>':'');
 }

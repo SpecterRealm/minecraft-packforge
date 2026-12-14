@@ -37,6 +37,16 @@ def only_together(both: dict, a: dict, b: dict, base: dict) -> dict[str, set]:
     return {c: both[c] - a.get(c, set()) - b.get(c, set()) - base.get(c, set()) for c in both}
 
 
+def versus(run: dict[str, set], control: dict[str, set]) -> dict[str, dict]:
+    """What a config change did: ids that appeared and ids that vanished compared with the run that did not have it."""
+    out = {}
+    for c in run:
+        add, gone = len(run[c] - control.get(c, set())), len(control.get(c, set()) - run[c])
+        if add or gone:
+            out[c] = {"added": add, "removed": gone}
+    return out
+
+
 def summarize(runs_dir: Path) -> dict:
     """Reads every run under runs_dir (each a folder with run.json and the capture files). The run named baseline is the reference."""
     runs = {}
@@ -52,7 +62,9 @@ def summarize(runs_dir: Path) -> dict:
         add = added(r["keys"], base)
         rows.append({"name": name, "mods": r["meta"].get("requested", r["meta"].get("mods", [])), "ok": r["meta"].get("ok"),
                      "problem": r["meta"].get("problem", ""), "total": {c: len(v) for c, v in r["keys"].items()},
-                     "added": {c: len(v) for c, v in add.items()}})
+                     "added": {c: len(v) for c, v in add.items()},
+                     "set": r["meta"].get("set", []), "control": r["meta"].get("control"),
+                     "versus": versus(r["keys"], runs[r["meta"]["control"]]["keys"]) if r["meta"].get("control") in runs else {}})
     inter = []
     for name, r in runs.items():
         parts = r["meta"].get("parts")

@@ -26,6 +26,9 @@ public final class Config {
         exit=false
         # delay: ticks to wait after joining a world before capturing (20 ticks = 1 second).
         delay=100
+        # login: also watch what a player is given when they join (items, chat) for login.seconds, into login.json
+        login=true
+        login.seconds=30
         # out: where files go. Empty means <game folder>/packforge
         out=
         # jei.data: also dump recipes that come from data files (large; Pack Forge already has them)

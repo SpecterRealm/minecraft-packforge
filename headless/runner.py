@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from . import jars as jarmod
+from . import overrides as overridemod
 
 ROOT = Path(__file__).resolve().parent.parent
 INSTALLER_URL = "https://maven.neoforged.net/releases/net/neoforged/neoforge/{v}/neoforge-{v}-installer.jar"
@@ -122,15 +123,17 @@ def collect(run_dir: Path, dest: Path, meta: dict) -> None:
 
 def one_run(name: str, mod_ids: list[str], idx: dict, *, base: Path, runs_dir: Path, out_dir: Path, packforge_jar: Path,
             java: str, config_from: Path | None, accept_eula: bool, timeout: int = 900, command: list[str] | None = None,
-            parts: list[str] | None = None) -> dict:
+            parts: list[str] | None = None, sets: list[str] | None = None, control: str | None = None) -> dict:
     jar_paths, included, missing = jarmod.closure(mod_ids, idx)
-    meta = {"name": name, "requested": mod_ids, "mods": included, "missing": missing, "parts": parts}
+    meta = {"name": name, "requested": mod_ids, "mods": included, "missing": missing, "parts": parts, "set": sets or [], "control": control}
     if missing:
         meta.update(ok=False, problem="needs mods that are not in the folder: " + ", ".join(missing))
         collect_failed(out_dir / name, meta)
         return meta
     run_dir = runs_dir / name
     prepare(run_dir, base, jar_paths, packforge_jar, config_from, accept_eula)
+    if sets:
+        meta["applied"] = overridemod.apply(run_dir, sets)
     res = run_server(run_dir, command or server_command(base, java), timeout)
     meta.update(res)
     if not accept_eula and not res["ok"]:
