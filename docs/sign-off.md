@@ -20,7 +20,10 @@ Tickets hold the bigger work; this list is for decisions and checks.
 
 - [ ] **Minecraft page**: Ways to play (Vanilla, NeoForge, Forge, Fabric, Quilt) with a "why use it" line each; versions
       grouped by release line with loader badges; click a version for its page, or compare two. Right wording and order?
-- [ ] **Loader badges**: faded = no builds, dashed = test (beta) builds only. Clear enough?
+- [ ] **Loader badges** (key on the page): solid = builds, dashed = test (beta) builds only, half-filled = some releases
+      in the line but not all, faded = no builds. Clear enough until real loader icons?
+- [ ] **Release-line cards**: each line (26.x, 1.21.x …) shows its loaders rolled up, the most library mods on any
+      release in it, your packs on it, and a short "why look" line worked out from that data. Right things to show?
 
 ## Check that a rule gives the right answer
 
