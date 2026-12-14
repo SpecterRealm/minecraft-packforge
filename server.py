@@ -201,7 +201,7 @@ class PackData:
                                       jei_file=self.ref.workspace_dir / "capture" / "mod" / "jei.json")
         raw = _raw_items(set(self.items), self.tags.get("item", {}), self.sources, self.layers_config) | {_mapping.WORLD}
         self.hand_sources = _mapping.load_sources(self.ref.workspace_dir / "sources.json")
-        for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses", "_cats", "_review", "_conflicts"):
+        for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses", "_cats", "_review", "_conflicts", "_cfg_index"):
             self.__dict__.pop(k, None)
         harvest, self.harvest_gated = [], set()
         if self.layers_config.get("harvest_needs_tools", True):
@@ -334,6 +334,7 @@ class PackData:
         summary = self._item_summary(item_id)
         summary["tags"] = self.item_to_tags.get(item_id, [])[:30]
         summary["categories"] = self.categories()["items"].get(item_id, {})
+        summary["settings"] = self.item_settings(item_id)
 
         made_by = []
         for recipe_id in self.recipes_by_result.get(item_id, [])[:100]:
@@ -729,7 +730,7 @@ class PackData:
             out.append({"id": mod, "name": d.get("name", mod), "status": d.get("status", ""), "summary": d.get("summary", ""),
                         "loaders": d.get("loaders", ""), "license": d.get("license", ""), "links": d.get("links", {}),
                         **{k: v for k, v in self._lib_brief(mod).items() if k in ("logo", "mc", "mc_ok", "loader", "themes")},
-                        "recommend": self.recommend(mod, d),
+                        "recommend": self.recommend(mod, d), **self.ties(mod),
                         "categories": (self.review_data().get(mod) or {}).get("categories", {}).get("adds", []),
                         "items": len((self.review_data().get(mod) or {}).get("items", []))})
         return {"mods": sorted(out, key=lambda m: (m["status"] != "to review", m["name"].lower()))}
@@ -945,7 +946,7 @@ class PackData:
                          "warnings": (run.get("log") or {}).get("warnings"), "startup_s": (run.get("log") or {}).get("startup_s"),
                          "tested": bool(run), "categories": (mc := cats["mods"].get(mid) or {}).get("adds", []),
                          "decorative_only": mc.get("decorative_only", False), "theme_hints": mc.get("theme_hints", []),
-                         "power": cats["power"].get(mid, {}), "conflicts": self.conflicts().get(mid, []),
+                         "power": cats["power"].get(mid, {}), "conflicts": self.conflicts().get(mid, []), **self.ties(mid),
                          **self._lib_brief(mid)})
         key = {"items": lambda r: -r["items"], "recipes": lambda r: -r["recipes"], "needed": lambda r: -len(r["needed_by"]),
                "used": lambda r: -r["recipes_use_it"], "errors": lambda r: -(r["errors"] or 0), "name": lambda r: r["name"].lower()}.get(sort, lambda r: -r["items"])
@@ -1011,10 +1012,23 @@ class PackData:
                                "optional": [d for d in ver.get("deps", []) if d.get("type") != "required"],
                                "addons": sorted(users.get(mod, ())), "requires": sorted(req.get(mod, ())),
                                "their_recipes_use_it": uses_mine.most_common(15), "it_uses": mine_uses.most_common(15)},
-                "configs": ver.get("configs", []), "data": {"recipe_types": ver.get("recipe_types", {}), "data_folders": ver.get("data_folders", {})},
+                "configs": self.config_affects(mod, ver.get("configs", []), mine or [x["id"] for x in (rv or {}).get("items", [])]),
+                "item_names": {i: self.name_of(i) for i in mine} or {x["id"]: x["name"] for x in (rv or {}).get("items", [])},
+                "ties": self.ties(mod), "kinds": self._kinds(mine, (rv or {}).get("items")), "data": {"recipe_types": ver.get("recipe_types", {}), "data_folders": ver.get("data_folders", {})},
                 "review": {"run": rv["run"], "links": rv["links"], "items": len(rv["items"]), "recommend": self.recommend(mod, lib)} if rv else None,
                 "in_pack": bool(mine) or any(self.ref.name in v.get("packs", []) for v in (lib.get("versions") or {}).values()),
-                "themes_all": _cat.THEMES}
+                "themes_all": _cat.THEME_TREE}
+
+    def _kinds(self, ids: list, review: list | None = None) -> dict:
+        """What a mod's items are, for the "building blocks only" call: machines, gear, food, storage, plain blocks."""
+        cats = self.categories()["items"]
+        c = Counter()
+        for k in [set(cats.get(i, {}).get("categories", [])) for i in ids] + [set(x["categories"]) for x in review or []]:
+            c["plain"] += not (k - {"Decoration"})
+            for name, test in (("machines", {"Processing", "Automation", "Energy", "Energy, Fluid, and Item Transport", "Resource generation"}),
+                               ("gear", {"Armor, Tools, and Weapons"}), ("food", {"Food"}), ("storage", {"Storage"})):
+                c[name] += bool(k & test)
+        return dict(c)
 
     def _lib_brief(self, mod: str) -> dict:
         """Loader, Minecraft version and logo from the library's jar scan."""
@@ -1039,6 +1053,65 @@ class PackData:
             if m in _cat.ADDON_OF or (m in content and len(real) >= 2):
                 out[m] = _cat.ADDON_OF.get(m) or _lib.load(self.library_dir, m).get("name") or _mod_display(m)
         return out
+
+    def _is_library(self, mod: str) -> bool:
+        """A mod that adds nothing to play with: platform, library or API."""
+        if mod in _cat.ADDON_OF or mod in _cat.VIEWERS:
+            return False
+        if mod in _cat.PLATFORM or re.search(r"(api|core)$|^lib|lib$|library$|^(architectury|cloth_config|curios|geckolib|kotlinfor\w*)$", mod):
+            return True
+        if mod in self._pack_mod_ids():                   # in the pack: few items of its own means it is there for other mods
+            return sum(1 for i, it in self.items.items() if it.get("mod", i.split(":")[0]) == mod) < 10
+        return False
+
+    def _name(self, mod: str) -> str:
+        if "_names_by_mod" not in self.__dict__:
+            self._names_by_mod = {m["id"]: m.get("name") or _mod_display(m["id"]) for m in self._mod_graph()[0]}
+        return self._names_by_mod.get(mod) or _lib.load(self.library_dir, mod).get("name") or _mod_display(mod)
+
+    def ties(self, mod: str) -> dict:
+        """How a mod hangs on others. Add-on for: mods it cannot run without (libraries left out); when it needs two or more,
+        it is a bridge between them (an AE2 + JEI plugin). Integrates with: mods it does more with when they are there
+        (optional dependencies, and content it carries for other mods in its data)."""
+        lib = _lib.load(self.library_dir, mod)
+        ver = (lib.get("versions") or {}).get(lib.get("latest"), {})
+        need = sorted({d["id"] for d in ver.get("deps", []) if d.get("type") == "required" and d["id"] != mod and not self._is_library(d["id"])})
+        opt = {d["id"] for d in ver.get("deps", []) if d.get("type") != "required" and not self._is_library(d["id"])}
+        opt |= {m for m in ver.get("works_with", {}) if not self._is_library(m)}
+        opt -= set(need) | {mod}
+        return {"addon_for": [self._name(m) for m in need], "integrates": sorted(self._name(m) for m in opt)}
+
+    def config_affects(self, mod: str, configs: list, item_ids: list) -> list:
+        """configs with each setting's ``affects``: the mod's items whose id is named in the setting's key
+        (wooden_cobble_gen_speed changes wooden_cobble_gen). Items named inside a longer match are dropped."""
+        paths = {i.split(":", 1)[1]: i for i in item_ids if ":" in i and len(i.split(":", 1)[1]) >= 4}
+        out = []
+        for c in configs:
+            opts = []
+            for o in c.get("options", []):
+                key = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", o.get("key", "")).lower().replace(".", "_").replace("-", "_")
+                hit = [p for p in paths if f"_{p}_" in f"_{key}_"]      # whole words: wooden_cobble_gen in wooden_cobble_gen_speed
+                hit = [p for p in hit if not any(p != q and p in q for q in hit)]
+                opts.append({**o, "affects": [paths[p] for p in sorted(hit)[:8]]})
+            out.append({**c, "options": opts})
+        return out
+
+    def item_settings(self, iid: str) -> list:
+        """Config settings that name this item (see config_affects)."""
+        if "_cfg_index" not in self.__dict__:
+            idx: dict[str, list] = {}
+            mine: dict[str, list] = {}
+            for i, it in self.items.items():
+                mine.setdefault(it.get("mod", i.split(":")[0]), []).append(i)
+            for mod, ids in mine.items():
+                lib = _lib.load(self.library_dir, mod)
+                cfg = ((lib.get("versions") or {}).get(lib.get("latest"), {}) or {}).get("configs") or []
+                for c in self.config_affects(mod, cfg, ids):
+                    for o in c["options"]:
+                        for a in o["affects"]:
+                            idx.setdefault(a, []).append({"file": c["file"], **{k: o.get(k) for k in ("key", "value", "default", "range", "comment")}})
+            self._cfg_index = idx
+        return self._cfg_index.get(iid, [])
 
     def _pack_mod_ids(self) -> set:
         return {m["id"] for m in self._mod_graph()[0]}
@@ -1155,11 +1228,10 @@ class PackData:
             mid = m["id"]
             lib = _lib.load(self.library_dir, mid)
             ver = (lib.get("versions") or {}).get(lib.get("latest"), {})
-            req = [anchors[d["id"]] for d in ver.get("deps", []) if d.get("type") == "required" and d["id"] in anchors and d["id"] != mid]
             out[mid] = _cat.mod_categories(by_mod.get(mid, []), items=len(by_mod.get(mid, [])), addons=len(users.get(mid, ())),
                                            description=ver.get("description", "") or lib.get("summary", ""), name=m.get("name", ""),
                                            biomes=bios.get(mid, 0), structures=structs.get(mid, 0), entities=ents.get(mid, 0),
-                                           dimensions=dims.get(mid, 0), requires=req, magic_items=magic.get(mid, 0))
+                                           dimensions=dims.get(mid, 0), magic_items=magic.get(mid, 0))
         self._cats = {"items": items, "mods": out, "power": {m: dict(c) for m, c in units.items()}, "anchors": anchors}
         return self._cats
 
@@ -2358,7 +2430,8 @@ def make_handler(state: ServerState):
                 self.send_json(pack_data.mod_page(urllib.parse.unquote(path[len("/api/modpage/"):])))
                 return
             if path == "/api/modmeta":
-                self.send_json({"tree": _cat.TREE, "ours": sorted(_cat.OURS), "definitions": _cat.DEFINITIONS, "themes": _cat.THEMES,
+                self.send_json({"tree": _cat.TREE, "ours": sorted(_cat.OURS), "definitions": _cat.DEFINITIONS, "themes": _cat.THEME_TREE,
+                                "support": _cat.SUPPORT,
                                 "versions": MC_VERSIONS})
                 return
             if path == "/api/library":

@@ -47,7 +47,7 @@ def update(root: Path, mod: str, fields: dict | None = None, item: str | None = 
     for k, v in (fields or {}).items():
         if k == "links" and isinstance(v, dict):
             for lk, lv in v.items():
-                if lk in LINKS:
+                if lk in LINKS or lk in d["links"] or str(lv or "").startswith(("http://", "https://")):     # any labelled web link
                     if _clean(lv):
                         d["links"][lk] = _clean(lv)
                     else:

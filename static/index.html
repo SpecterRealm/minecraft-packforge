@@ -655,6 +655,22 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .mf-group:nth-child(even)>.mf-row{background:#ffffff08}
 .mf-kids{margin:2px 0 6px 10px;border-left:2px solid #ffffff22;padding-left:4px}
 .mf-kids .mf-row:nth-child(even){background:#ffffff08}
+.mp-tabs{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid #ffffff22;margin:14px 0 6px}
+.mp-tab{padding:8px 14px;border-radius:8px 8px 0 0;cursor:pointer;opacity:.75}.mp-tab.on{background:#ffffff14;opacity:1;font-weight:600;border-bottom:2px solid #6aa7ff}
+.mp-themes>div{padding:6px 8px;border-radius:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.mp-themes>div:nth-child(odd){background:#ffffff08}
+.mp-kinds{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.mp-wrow{display:grid;grid-template-columns:230px 1fr;gap:10px;padding:8px 10px;border-radius:6px;align-items:start}.mp-wrow:nth-child(odd){background:#ffffff08}
+.mp-wrow>div{display:flex;flex-wrap:wrap;gap:5px}
+.cfg-files{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.cfg-file{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid #ffffff22;border-radius:10px;cursor:pointer;min-width:200px}
+.cfg-file:hover{background:#ffffff0c}.cfg-file.on{border-color:#6aa7ff;background:#6aa7ff18}
+.cfg-title{margin:12px 0 6px}.cfg-group{margin:10px 0;border-left:3px solid #6aa7ff55;padding-left:8px}
+.cfg-gname{font-weight:600;text-transform:capitalize;margin:4px 0 6px;opacity:.85}
+.cfg-opt{padding:8px 10px;border-radius:6px}.cfg-opt:nth-child(even){background:#ffffff0a}
+.cfg-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.cfg-line code{background:#ffffff14;padding:1px 6px;border-radius:4px}
+.cfg-why{font-size:12.5px;opacity:.8;margin-top:3px;line-height:1.45}.cfg-aff{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:5px}
+.cfg-chg{color:#e0a040;font-size:12px}
+.mf-hdr{cursor:default;font-weight:600}
 .mf-tog{width:20px;text-align:center;font-weight:700;opacity:.8;cursor:pointer;border:1px solid #ffffff30;border-radius:4px;line-height:16px}
 .mf-sortlbl{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
 .mf-dir{white-space:nowrap}
@@ -1719,6 +1735,8 @@ function renderInfo(item) {
         ((item.categories.categories||[]).map(c=>'<span class="cat-pill sm" style="--c:'+_catColor(c)+'">'+esc(_catShort(c))+'</span>').join(''))+
         ((item.categories.power||[]).map(u=>'<span class="cat-pill sm" style="--c:#e0a040">⚡'+esc(u)+'</span>').join(''))+
         (item.categories.purpose?'<span class="cat-pill sm" style="--c:#8a8f98">'+esc(item.categories.purpose)+'</span>':'')+'</dd>':'')+
+      ((item.settings||[]).length?'<dt>Settings</dt><dd><div class="mp-lines">'+item.settings.map(o=>'<div title="'+esc(o.comment||'')+'"><b>'+esc(_cfgName(o.key))+'</b> = '+esc(o.value)+
+        (o.default!==undefined&&o.default!==o.value?' <span class="cfg-chg">changed from '+esc(o.default)+'</span>':'')+'<div class="mf-note">'+esc(o.file)+(o.comment?' · '+esc(o.comment.slice(0,140)):'')+'</div></div>').join('')+'</div></dd>':'')+
       '<dt>Stack size</dt><dd>'+esc(item.stack)+'</dd>'+
     '</dl>';
 
@@ -2423,7 +2441,7 @@ let _modsTimer=null;
 function modsSearchSoon(){ clearTimeout(_modsTimer); _modsTimer=setTimeout(loadMods,250); }
 const fmtN=n=>(n||0).toLocaleString();
 let _modsAll=null,_modsLib=[],_modsMeta=null;
-const _modsSel={where:new Set(['pack']),cat:new Set(),theme:new Set(),loader:new Set(),mc:new Set(),power:new Set(),problem:new Set()};
+const _modsSel={where:new Set(),cat:new Set(),tie:new Set(),theme:new Set(),loader:new Set(),mc:new Set(),power:new Set(),problem:new Set()};
 let _modsAsc=true; const _modsOpen=new Set();
 function modsFlip(){ _modsAsc=!_modsAsc; modsFilter(); }
 function modsOpen(p){ _modsOpen.has(p)?_modsOpen.delete(p):_modsOpen.add(p); modsFilter(); }
@@ -2442,16 +2460,19 @@ const _catColor=c=>{const k=[['Technology','#e0a040'],['Automation','#e0a040'],[
 const _catShort=c=>c.replace('Energy, Fluid, and Item Transport','Transport');
 const _themeColor='#c58cff';
 function _modThemes(m){ return (m.themes&&m.themes.length)?m.themes:(m.theme_hints||[]); }
-function _modCats(m){ const out=new Set(); (m.categories||[]).forEach(c=>{ out.add(c.name); if(c.of) out.add('Addons: '+c.of); }); if(m.decorative_only) out.add('Decorative only'); return out; }
+function _modCats(m){ const out=new Set(); (m.categories||[]).forEach(c=>out.add(c.name)); if(m.decorative_only) out.add('Building blocks only'); return out; }
+function _modTies(m){ const out=new Set(); (m.addon_for||[]).forEach(x=>out.add('for:'+x)); (m.integrates||[]).forEach(x=>out.add('with:'+x)); if((m.addon_for||[]).length>1) out.add('bridge'); return out; }
+const _az=(a,b)=>a.localeCompare(b,undefined,{sensitivity:'base'});
 function modsToggle(group,val,on){ on?_modsSel[group].add(val):_modsSel[group].delete(val); modsFilter(); }
-function modsClear(){ Object.keys(_modsSel).forEach(k=>_modsSel[k].clear()); _modsSel.where.add('pack'); modsFilter(); }
+function modsClear(){ Object.keys(_modsSel).forEach(k=>_modsSel[k].clear()); modsFilter(); }
 function _modsMatch(m,skip){
   const q=document.getElementById('mods-q').value.trim().toLowerCase(), S=_modsSel;
   if(q&&!(m.id+' '+m.name).toLowerCase().includes(q)) return false;
   if(skip!=='where'&&S.where.size&&!(S.where.has(m.where)||(S.where.has('rec')&&_recommended(m)))) return false;
   if(skip!=='problem'&&S.problem.size&&!((S.problem.has('errors')&&m.errors)||(S.problem.has('conflicts')&&(m.conflicts||[]).length)||(S.problem.has('blocked')&&((m.recommend||{}).blocked||[]).length))) return false;
   if(skip!=='cat'&&S.cat.size){ const c=_modCats(m); if(![...S.cat].some(x=>c.has(x)||(_modsMeta.tree[x]||[]).some(k=>c.has(k)))) return false; }
-  if(skip!=='theme'&&S.theme.size&&![...S.theme].some(t=>_modThemes(m).includes(t)||(t==='Technology'&&_modThemes(m).includes('Tech')))) return false;
+  if(skip!=='tie'&&S.tie.size){ const t=_modTies(m); if(![...S.tie].some(x=>t.has(x))) return false; }
+  if(skip!=='theme'&&S.theme.size){ const th=_modThemes(m); if(![...S.theme].some(t=>th.includes(t)||(_modsMeta.themes[t]||[]).some(k=>th.includes(k)))) return false; }
   if(skip!=='loader'&&S.loader.size&&![...S.loader].some(l=>(m.loader||m.loaders||'').includes(l))) return false;
   if(skip!=='mc'&&S.mc.size&&![...S.mc].some(v=>(m.mc_ok||[]).includes(v))) return false;
   if(skip!=='power'&&S.power.size&&![...S.power].some(u=>(m.power||{})[u])) return false;
@@ -2464,32 +2485,45 @@ function modsFilter(){
   const box=(group,val,label,n,tip,indent)=>'<label class="mf-row'+(indent?' sub':'')+'"'+(tip?' title="'+esc(tip)+'"':'')+'><input type="checkbox"'+(S[group].has(val)?' checked':'')+
     ' onchange="modsToggle(\''+group+'\',this.dataset.v,this.checked)" data-v="'+esc(val)+'"><span>'+esc(label)+'</span><b>'+n+'</b></label>';
   const sec=(title,body,open)=>'<details class="mf-sec"'+(open?' open':'')+'><summary>'+esc(title)+'</summary>'+body+'</details>';
-  const active=Object.entries(S).reduce((n,[k,v])=>n+(k==='where'?0:v.size),0);
+  const active=Object.values(S).reduce((n,v)=>n+v.size,0);
   let h='<div class="mf-head"><b>Filters</b>'+(active?' <span class="mf-n">'+active+'</span>':'')+'<a onclick="modsClear()">Clear all</a></div>';
-  h+=sec('Show',box('where','pack','In this pack',count('where',m=>m.where==='pack'))+box('where','lib','In the library only',count('where',m=>m.where==='lib'))+
-    box('where','rec','Recommended for this pack',count('where',_recommended),'Library mods that build on or work with mods in this pack, or add something it has little of, and can load here'),true);
-  // add-ons: the big mods others are built on, found from what mods require
-  const anchors=[...new Set(all.flatMap(m=>(m.categories||[]).filter(c=>c.of).map(c=>c.of)))].sort();
-  const tree={...M.tree,Addons:anchors};
-  let cats='';
-  for(const [p,kids] of Object.entries(tree)){
-    const key=k=>p==='Addons'?'Addons: '+k:k;
-    const has=m=>{const c=_modCats(m); return c.has(p)||kids.some(k=>c.has(key(k)));};
-    const n=count('cat',has); if(!n&&!S.cat.has(p)) continue;
-    const open=_modsOpen.has(p)||kids.some(k=>S.cat.has(key(k)));
-    const tog=kids.length?'<a class="mf-tog" onclick="event.preventDefault();modsOpen(\''+esc(p).replace(/'/g,"\\'")+'\')" title="Show or hide the kinds">'+(open?'−':'+')+'</a>':'';
-    cats+='<div class="mf-group">'+box('cat',p,p+(M.ours.includes(p)?' *':''),n,M.definitions[p]||'').replace('</label>',tog+'</label>');
-    if(open&&kids.length){ cats+='<div class="mf-kids">'+kids.map(k=>{ const v=key(k), kn=count('cat',m=>_modCats(m).has(v)); return kn||S.cat.has(v)?box('cat',v,k,kn,M.definitions[k]||'',true):''; }).join('')+'</div>'; }
-    cats+='</div>';
-  }
-  const dn=count('cat',m=>m.decorative_only); if(dn) cats+='<div class="mf-group">'+box('cat','Decorative only','Decorative only',dn,'Mostly building and decorative blocks; adds no machines, gear or storage to speak of.')+'</div>';
-  h+=sec('Categories',cats+'<div class="mf-note">* ours: CurseForge has no name for it. Hover a name for what earns it. Add-ons are listed under every mod that two or more mods are built on.</div>',true);
-  h+=sec('Theme (how it feels)',[...M.themes,'Tech'].map(t=>{const n=count('theme',m=>_modThemes(m).includes(t)); return n||S.theme.has(t)?box('theme',t,t,n):'';}).join('')+
-    '<div class="mf-note">Set a mod\'s theme on its page. Until then, Magic and Tech are guesses from its items.</div>',true);
-  const loaders=['NeoForge','Forge','Fabric','Quilt'];
+  const pk=(document.getElementById('pack-select')||{}).value||'this pack';
+  h+=sec('Mod pack: '+pk,box('where','pack','In '+pk,count('where',m=>m.where==='pack'))+box('where','lib','Not in '+pk+' (library)',count('where',m=>m.where==='lib'))+
+    box('where','rec','Recommended for '+pk,count('where',_recommended),'Library mods that build on or work with mods in this pack, or add something it has little of, and can load here')+
+    '<div class="mf-note">Nothing ticked shows every mod. Change the pack at the top right.</div>',true);
+  // a group with kinds: the parent row has a +/− and its kinds sit under it, A–Z
+  const group=(gkey,p,label,n,tip,kids)=>{
+    if(!n&&!_modsSel[gkey].has(p)&&!kids.some(k=>_modsSel[gkey].has(k.v))) return '';
+    const ok=gkey+(p===null?label:p);
+    const shown=kids.filter(k=>k.n||_modsSel[gkey].has(k.v)), open=_modsOpen.has(ok)||kids.some(k=>_modsSel[gkey].has(k.v));
+    const tog=shown.length?'<a class="mf-tog" onclick="event.preventDefault();modsOpen(\''+ok.replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\')" title="Show or hide what is under it">'+(open?'−':'+')+'</a>':'';
+    return '<div class="mf-group">'+(p===null?'<div class="mf-row mf-hdr"><span>'+esc(label)+'</span><b>'+n+'</b>'+tog+'</div>':box(gkey,p,label,n,tip).replace('</label>',tog+'</label>'))+
+      (open&&shown.length?'<div class="mf-kids">'+shown.map(k=>box(gkey,k.v,k.label,k.n,k.tip,true)).join('')+'</div>':'')+'</div>';
+  };
+  const catRows=(names)=>names.slice().sort(_az).map(p=>{
+    const kids=(M.tree[p]||[]).slice().sort(_az).map(k=>({v:k,label:k,n:count('cat',m=>_modCats(m).has(k)),tip:M.definitions[k]||''}));
+    return group('cat',p,p+(M.ours.includes(p)?' *':''),count('cat',m=>{const c=_modCats(m); return c.has(p)||kids.some(k=>c.has(k.v));}),M.definitions[p]||'',kids);
+  }).join('');
+  const content=Object.keys(M.tree).filter(p=>p!=='Addons'&&!M.support.includes(p)).concat(['Building blocks only']);
+  h+=sec('Categories (what it adds)',catRows(content)+'<div class="mf-note">* ours: CurseForge has no name for it. Hover a name for what earns it.</div>',true);
+  const anchorsOf=k=>[...new Set(all.flatMap(m=>m[k]||[]))].sort(_az);
+  const addon=anchorsOf('addon_for').map(a=>({v:'for:'+a,label:a,n:count('tie',m=>(m.addon_for||[]).includes(a))}));
+  const integ=anchorsOf('integrates').map(a=>({v:'with:'+a,label:a,n:count('tie',m=>(m.integrates||[]).includes(a))}));
+  h+=sec('Add-ons and integrations',
+    group('tie',null,'Add-on for (needs it to run)',count('tie',m=>(m.addon_for||[]).length),'',addon)+
+    '<div class="mf-group">'+box('tie','bridge','Needs two or more mods (a bridge)',count('tie',m=>(m.addon_for||[]).length>1),'Only works when all the mods it joins are in the pack, like an AE2 + JEI plugin')+'</div>'+
+    group('tie',null,'Integrates with (does more when it is there)',count('tie',m=>(m.integrates||[]).length),'',integ)+
+    '<div class="mf-note">From each mod\'s own jar: what it requires, what it lists as optional, and content it carries for other mods. Libraries are left out.</div>',true);
+  h+=sec('Game support (no new content)',catRows(M.support.slice())+'<div class="mf-note">Keeps the game running or makes it easier to play.</div>',false);
+  const themeRows=Object.keys(M.themes).sort(_az).map(p=>{
+    const kids=M.themes[p].slice().sort(_az).map(k=>({v:k,label:k,n:count('theme',m=>_modThemes(m).includes(k))}));
+    return group('theme',p,p,count('theme',m=>{const th=_modThemes(m); return th.includes(p)||kids.some(k=>th.includes(k.v));}),'',kids);
+  }).join('');
+  h+=sec('Theme (how it feels)',themeRows+'<div class="mf-note">Set a mod\'s theme on its page. Until then, Magic and Tech are guesses from its items.</div>',true);
+  const loaders=['Fabric','Forge','NeoForge','Quilt'];
   h+=sec('Mod loader',loaders.map(l=>box('loader',l,l,count('loader',m=>(m.loader||m.loaders||'').includes(l)))).join(''),true);
   h+=sec('Game version',M.versions.map(v=>{const n=count('mc',m=>(m.mc_ok||[]).includes(v)); return n||S.mc.has(v)?box('mc',v,v,n):'';}).join(''),false);
-  const units=[...new Set(all.flatMap(m=>Object.keys(m.power||{})))].sort();
+  const units=[...new Set(all.flatMap(m=>Object.keys(m.power||{})))].sort(_az);
   h+=sec('Power system',units.map(u=>box('power',u,u,count('power',m=>(m.power||{})[u]))).join(''),false);
   h+=sec('Problems',box('problem','errors','Log errors in its test run',count('problem',m=>m.errors))+box('problem','conflicts','Conflicts with another mod',count('problem',m=>(m.conflicts||[]).length),'Found by testing two mods together')+
     box('problem','blocked',"Can't load in this pack",count('problem',m=>((m.recommend||{}).blocked||[]).length)),false);
@@ -2509,8 +2543,9 @@ function _modLogo(m,cls){
 function _catPill(c,n,tip){ return '<span class="cat-pill sm" style="--c:'+_catColor(c)+'"'+(tip?' title="'+esc(tip)+'"':'')+'>'+esc(_catShort(c))+(n?' '+n:'')+'</span>'; }
 function modTile(m){
   const fn=(m.categories||[]).filter(c=>!['Decoration','Adventure and RPG'].includes(c.name)||m.decorative_only).slice(0,3);
-  const pills=(m.decorative_only?'<span class="cat-pill sm" style="--c:#d08fb0">decorative</span>':'')+
-    fn.filter(c=>!(m.decorative_only&&c.name==='Decoration')).map(c=>_catPill(c.of?'Addons: '+c.of:c.name,0,c.name+(c.count?': '+c.count+' items':'')+' ('+c.source+')')).join('')+
+  const pills=(m.decorative_only?'<span class="cat-pill sm" style="--c:#d08fb0" title="'+esc(_modsMeta.definitions['Building blocks only'])+'">building blocks</span>':'')+
+    fn.filter(c=>!(m.decorative_only&&c.name==='Decoration')).map(c=>_catPill(c.name,0,c.name+(c.count?': '+c.count+' items':'')+' ('+c.source+')')).join('')+
+    (m.addon_for||[]).map(a=>'<span class="cat-pill sm" style="--c:#6aa7ff" title="Needs '+esc(a)+' to run">add-on: '+esc(a)+'</span>').join('')+
     _modThemes(m).map(t=>'<span class="cat-pill sm theme'+((m.themes||[]).length?'':' guess')+'" style="--c:'+_themeColor+'" title="Theme'+((m.themes||[]).length?'':' (a guess from its items)')+'">'+esc(t)+'</span>').join('')+
     Object.keys(m.power||{}).map(u=>'<span class="cat-pill sm" style="--c:#e0a040" title="'+m.power[u]+' items use '+esc(u)+'">⚡'+esc(u)+'</span>').join('')+
     (m.status&&m.status!=='in a pack'?'<span class="cat-pill sm" style="--c:#e0a040">'+esc(m.status)+'</span>':'')+
@@ -2531,39 +2566,82 @@ async function openModPage(id){
   const d=await api('/api/modpage/'+encodeURIComponent(id));
   const links=Object.entries(d.links||{}).map(([k,u])=>'<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(k)+'</a>').join(' · ');
   const themes=(d.themes||[]);
-  const themeBtns=(d.themes_all||[]).map(t=>'<span class="cat-pill'+(themes.includes(t)?' on':'')+'" style="--c:'+_themeColor+'" onclick="modTheme(\''+esc(d.id)+'\',\''+esc(t).replace(/'/g,"\\'")+'\')">'+esc(t)+'</span>').join('');
+  if(window._mpId!==id){ window._mpId=id; window._mpTab='ov'; }
   const item=(x)=>'<a class="mp-item" '+(d.review?'':'onclick="goItem(\''+esc(x.id)+'\')" ')+'title="'+esc(x.id)+(x.used_in?' · used in '+x.used_in+' recipes':'')+((x.cost||[]).length?'\nRecipe: '+esc(x.cost.join(', ')):'')+'">'+(d.review?'':_craftImg(x.id,24))+'<span>'+esc(x.name)+'</span>'+(x.layer!=null&&d.review?'<i>layer ~'+x.layer+'</i>':'')+(x.purpose==='multi-purpose'?'<i>multi</i>':'')+'</a>';
   const W=d.works_with||{}, chip=(m,n)=>'<a class="mod-chip" onclick="location.hash=\'mod/'+esc(m)+'\'">'+esc(m)+(n?' <b>'+n+'</b>':'')+'</a>';
-  let h='<div class="mp-head">'+_modLogo(d,'mp-logo')+'<div><h2>'+esc(d.name)+'</h2><div class="mod-id">'+esc(d.id)+' '+esc(d.version||'')+' · '+esc(d.loader||'?')+' · Minecraft '+esc(d.mc||'?')+(d.license?' · '+esc(d.license):'')+'</div>'+
-    (links?'<div>'+links+'</div>':'')+(d.summary?'<div class="mp-sum">'+esc(d.summary)+'</div>':'')+'</div><a class="mp-back" onclick="goView(\'mods\')">← All mods</a></div>';
-  h+='<div class="mp-pills">'+(d.decorative_only?'<span class="cat-pill" style="--c:#d08fb0" title="Mostly building and decorative blocks">Decorative only</span>':'')+
-    (d.categories||[]).map(c=>_catPill(c.of?'Addons: '+c.of:c.name,c.count,(_modsMeta&&_modsMeta.definitions[c.name])||'')).join('')+
+  const head='<div class="mp-head">'+_modLogo(d,'mp-logo')+'<div><h2>'+esc(d.name)+'</h2><div class="mod-id">'+esc(d.id)+' '+esc(d.version||'')+' · '+esc(d.loader||'?')+' · Minecraft '+esc(d.mc||'?')+(d.license?' · '+esc(d.license):'')+'</div>'+
+    (d.summary?'<div class="mp-sum">'+esc(d.summary)+'</div>':'')+'</div><a class="mp-back" onclick="goView(\'mods\')">← All mods</a></div>';
+  const T=d.ties||{}, K=d.kinds||{};
+  const tiePills=(T.addon_for||[]).map(a=>'<span class="cat-pill sm" style="--c:#6aa7ff" title="It needs '+esc(a)+' to run">add-on for '+esc(a)+'</span>').join('');
+  // Overview
+  let ov='<div class="mp-pills">'+(d.decorative_only?'<span class="cat-pill" style="--c:#d08fb0" title="'+esc((_modsMeta&&_modsMeta.definitions['Building blocks only'])||'')+'">Building blocks only</span>':'')+
+    (d.categories||[]).map(c=>_catPill(c.name,c.count,(_modsMeta&&_modsMeta.definitions[c.name])||'')).join('')+tiePills+
     Object.entries(d.power||{}).map(([u,n])=>'<span class="cat-pill sm" style="--c:#e0a040">⚡'+esc(u)+' '+n+'</span>').join('')+'</div>';
-  h+='<div class="mp-sec"><b>Theme</b> <span class="mf-note">how it feels; click to set'+(!themes.length&&(d.theme_hints||[]).length?' (its items look like: '+esc(d.theme_hints.join(', '))+')':'')+'</span><div class="mp-pills">'+themeBtns+'</div></div>';
+  const nk=(K.plain||0)+(K.machines||0)+(K.gear||0)+(K.food||0)+(K.storage||0);
+  if(nk) ov+='<div class="mp-sec"><b>What its items are</b><div class="mp-kinds">'+[['plain','plain blocks and decoration','#d08fb0'],['machines','machines, pipes that move things, generators','#e0a040'],['gear','tools, armor, weapons','#e06060'],['storage','storage','#6aa7ff'],['food','food','#f0c060']]
+      .map(([k,l,c])=>'<span class="cat-pill" style="--c:'+c+'">'+(K[k]||0)+' '+l+'</span>').join('')+'</div>'+
+      (d.decorative_only?'<div class="mf-note">Called building blocks only because nearly all of its items are plain blocks and none do a job. Check the Items tab if in doubt.</div>':'')+'</div>';
+  const themeRow=(t,sub)=>'<span class="cat-pill'+(themes.includes(t)?' on':'')+(sub?' sm':'')+'" style="--c:'+_themeColor+'" onclick="modTheme(\''+esc(d.id)+'\',\''+esc(t).replace(/'/g,"\\'")+'\')">'+esc(t)+'</span>';
+  ov+='<div class="mp-sec"><b>Theme</b> <span class="mf-note">how it feels; click to set'+(!themes.length&&(d.theme_hints||[]).length?' (its items look like: '+esc(d.theme_hints.join(', '))+')':'')+'</span><div class="mp-themes">'+
+    Object.keys(d.themes_all||{}).sort(_az).map(p=>'<div>'+themeRow(p)+((d.themes_all[p]||[]).length?' <span class="mf-note">→</span> '+d.themes_all[p].slice().sort(_az).map(k=>themeRow(k,true)).join(' '):'')+'</div>').join('')+'</div></div>';
   if(d.review){ const R=d.review, rec=R.recommend||{};
-    h+='<div class="mp-sec mp-review"><b>Under review</b> <span class="mf-note">not in this pack; from headless run “'+esc(R.run)+'”, '+R.items+' items. Layers are estimates from its recipes and this pack\'s layers.</span>'+
+    ov+='<div class="mp-sec mp-review"><b>Under review</b> <span class="mf-note">not in this pack; from headless run “'+esc(R.run)+'”, '+R.items+' items. Layers are estimates from its recipes and this pack\'s layers.</span>'+
       (rec.why&&rec.why.length?'<div>'+rec.why.map(w=>'<span class="cat-pill sm" style="--c:#4fbf8a">'+esc(w)+'</span>').join(' ')+'</div>':'')+
-      (rec.blocked&&rec.blocked.length?'<div>'+rec.blocked.map(w=>'<span class="cat-pill sm" style="--c:#e06060">'+esc(w)+'</span>').join(' ')+'</div>':'')+
-      (R.links.length?'<div>Its recipes use items from: '+R.links.map(([m,n])=>chip(m,n)).join(' ')+'</div>':'')+'</div>';
-    h+='<div class="mp-sec"><b>What it adds</b>'+(d.adds||[]).map(a=>'<div class="mp-cat"><div>'+_catPill(a.category,a.count,a.definition)+' <span class="mf-note">'+esc(a.definition)+'</span></div><div class="mp-items">'+a.top.map(item).join('')+'</div></div>').join('')+'</div>'; }
-  if(d.items) h+='<div class="mp-sec"><b>What it adds</b> <span class="mf-note">'+fmtN(d.items)+' items, '+fmtN(d.recipes)+' recipes; most-used items first</span>'+
-    (d.adds||[]).map(a=>'<div class="mp-cat"><div>'+_catPill(a.category,a.count,a.definition)+' <span class="mf-note">'+esc(a.definition)+'</span></div><div class="mp-items">'+a.top.map(item).join('')+(a.count>a.top.length?'<span class="mf-note">+'+(a.count-a.top.length)+' more</span>':'')+'</div></div>').join('')+'</div>';
-  if((d.machines||[]).length) h+='<div class="mp-sec"><b>Machines and the jobs they do</b>'+d.machines.map(m=>'<div class="mp-mach"><span>'+esc(m.type)+' <span class="mf-note">'+m.recipes+' recipes</span></span><span class="mp-items">'+m.machines.map(item).join('')+'</span></div>').join('')+'</div>';
-  const ww=Object.entries(W.jar||{});
-  h+='<div class="mp-sec"><b>Works with</b>'+
-    (W.needs.length?'<div>Needs: '+W.needs.map(x=>chip(x.id)).join(' ')+'</div>':'')+
-    (W.optional.length?'<div>Optional: '+W.optional.map(x=>chip(x.id)).join(' ')+'</div>':'')+
-    (W.addons.length?'<div>Add-ons for it: '+W.addons.map(x=>chip(x)).join(' ')+'</div>':'')+
-    (ww.length?'<div>Carries content for: '+ww.map(([m,why])=>'<span title="'+esc(why.join('; '))+'">'+chip(m)+'</span>').join(' ')+'</div>':'')+
-    (W.their_recipes_use_it.length?'<div>Mods whose recipes use its items: '+W.their_recipes_use_it.map(([m,n])=>chip(m,n)).join(' ')+'</div>':'')+
-    (W.it_uses.length?'<div>Its recipes use items from: '+W.it_uses.map(([m,n])=>chip(m,n)).join(' ')+'</div>':'')+'</div>';
+      (rec.blocked&&rec.blocked.length?'<div>'+rec.blocked.map(w=>'<span class="cat-pill sm" style="--c:#e06060">'+esc(w)+'</span>').join(' ')+'</div>':'')+'</div>'; }
+  if(d.notes) ov+='<div class="mp-sec"><b>Notes</b><div class="mp-lines">'+d.notes.split(/\n+/).filter(Boolean).map(l=>'<div>'+esc(l)+'</div>').join('')+'</div></div>';
+  // Items
+  let it='';
+  if((d.adds||[]).length) it+='<div class="mp-sec"><b>What it adds</b> <span class="mf-note">'+(d.review?(d.review.items+' items from its test run'):fmtN(d.items)+' items, '+fmtN(d.recipes)+' recipes; most-used items first')+'</span>'+
+    d.adds.map(a=>'<div class="mp-cat"><div>'+_catPill(a.category,a.count,a.definition)+' <span class="mf-note">'+esc(a.definition)+'</span></div><div class="mp-items">'+a.top.map(item).join('')+(a.count>a.top.length?'<span class="mf-note">+'+(a.count-a.top.length)+' more</span>':'')+'</div></div>').join('')+'</div>';
+  if((d.machines||[]).length) it+='<div class="mp-sec"><b>Machines and the jobs they do</b>'+d.machines.map(m=>'<div class="mp-mach"><span>'+esc(m.type)+' <span class="mf-note">'+m.recipes+' recipes</span></span><span class="mp-items">'+m.machines.map(item).join('')+'</span></div>').join('')+'</div>';
+  // Works with
+  const ww=Object.entries(W.jar||{}), row=(label,body)=>body?'<div class="mp-wrow"><span>'+label+'</span><div>'+body+'</div></div>':'';
+  let wk='<div class="mp-sec"><b>Add-ons and integrations</b><div class="mp-lines2">'+
+    row('Add-on for <span class="mf-note">(needs it to run)</span>',(T.addon_for||[]).map(a=>'<span class="cat-pill sm" style="--c:#6aa7ff">'+esc(a)+'</span>').join(' ')+((T.addon_for||[]).length>1?' <span class="mf-note">a bridge: it needs all of these</span>':''))+
+    row('Integrates with <span class="mf-note">(does more when it is there)</span>',(T.integrates||[]).map(a=>'<span class="cat-pill sm" style="--c:#4fbf8a">'+esc(a)+'</span>').join(' '))+
+    row('Needs',W.needs.map(x=>chip(x.id)).join(' '))+row('Optional',W.optional.map(x=>chip(x.id)).join(' '))+
+    row('Add-ons built on it',W.addons.map(x=>chip(x)).join(' '))+
+    row('Carries content for',ww.map(([m,why])=>'<span title="'+esc(why.join('; '))+'">'+chip(m)+'</span>').join(' '))+
+    row('Mods whose recipes use its items',W.their_recipes_use_it.map(([m,n])=>chip(m,n)).join(' '))+
+    row('Its recipes use items from',(d.review?d.review.links:W.it_uses).map(([m,n])=>chip(m,n)).join(' '))+'</div></div>';
+  if(d.in_pack&&d.items) wk+='<div class="mp-sec" id="mp-lose"><span class="loading">Working out what the pack loses without it…</span></div>';
+  // Settings
   const opts=(d.configs||[]).reduce((n,c)=>n+c.options.length,0);
-  if(opts) h+='<div class="mp-sec"><details><summary><b>'+opts+' config settings</b></summary>'+d.configs.map(c=>'<div class="mod-note"><b>'+esc(c.file)+'</b></div>'+c.options.map(o=>'<div class="mod-note" title="'+esc(o.comment||'')+'"><code>'+esc(o.key)+'</code> = '+esc(o.value)+(o.default!==undefined&&o.default!==o.value?' <span style="color:#e0a040">(default '+esc(o.default)+')</span>':'')+(o.range?' · '+esc(o.range):'')+(o.comment?' — '+esc(o.comment.slice(0,140)):'')+'</div>').join('')).join('')+'</details></div>';
-  if(d.notes) h+='<div class="mp-sec"><b>Notes</b><div class="mp-lines">'+d.notes.split(/\n+/).filter(Boolean).map(l=>'<div>'+esc(l)+'</div>').join('')+'</div></div>';
-  h+='<div class="mp-sec"><a class="cmp-act" style="margin:0" onclick="modLibEdit(\''+esc(d.id)+'\')">Edit links and notes</a><div id="mle-'+esc(d.id)+'"></div><div id="ml-'+esc(d.id)+'" data-open="0"></div></div>';
-  if(d.in_pack&&d.items) h+='<div class="mp-sec" id="mp-lose"><span class="loading">Working out what the pack loses without it…</span></div>';
-  el.innerHTML=h;
-  if(d.in_pack&&d.items){ const r=await api('/api/modcards/'+encodeURIComponent(id)); const b=document.getElementById('mp-lose'); if(b&&r.has_data!==false) b.innerHTML='<b>If you removed it</b><ul><li>'+r.cascade.length+' mods would have to go too</li><li>'+fmtN(r.recipes_own)+' of its recipes and '+fmtN(r.recipes_broken)+' recipes of other mods stop working</li><li>'+fmtN(r.stranded)+' items from other mods would have no way left to be made</li><li>'+fmtN(r.quests)+' quests name its items</li></ul>'; }
+  const st=opts?'<div class="mp-sec"><b>Config files</b> <span class="mf-note">click a file to see its settings and the items each one changes</span><div class="cfg-files">'+
+    d.configs.map((c,n)=>{ const ch=c.options.filter(o=>o.default!==undefined&&o.default!==o.value).length, af=new Set(c.options.flatMap(o=>o.affects||[])).size;
+      return '<div class="cfg-file" onclick="cfgOpen('+n+')"><b>'+esc(c.file.split('/').pop())+'</b><span class="mf-note">'+esc(c.file)+'</span><span>'+c.options.length+' settings'+(ch?' · <span class="cfg-chg">'+ch+' changed</span>':'')+(af?' · changes '+af+' items':'')+'</span></div>'; }).join('')+
+    '</div><div id="cfg-view"></div></div>':'<div class="mp-sec mf-note">No config files found for it yet. A headless run with --with-config, or the pack scan, fills these in.</div>';
+  // Links
+  const lk=Object.entries(d.links||{});
+  const lt='<div class="mp-sec"><b>Where to find it</b><div class="mp-lines">'+(lk.length?lk.map(([k,u])=>'<div><b>'+esc(_linkLabel(k,u))+'</b> <a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(u)+'</a></div>').join(''):'<div class="mf-note">No links yet.</div>')+'</div>'+
+    '<a class="cmp-act" style="margin:8px 0 0" onclick="modLibEdit(\''+esc(d.id)+'\')">Edit links, summary and notes</a><div id="mle-'+esc(d.id)+'"></div><div id="ml-'+esc(d.id)+'" data-open="0"></div></div>';
+  const tabs=[['ov','Overview',ov],['items','Items'+(d.items||(d.review||{}).items?' '+fmtN(d.items||d.review.items):''),it||'<div class="mp-sec mf-note">No items.</div>'],['with','Works with',wk],['cfg','Settings'+(opts?' '+opts:''),st],['links','Links'+(lk.length?' '+lk.length:''),lt]];
+  window._mpCfg=d.configs||[]; window._mpNames=d.item_names||{}; window._mpReview=!!d.review;
+  const cur=(window._mpTab&&tabs.some(t=>t[0]===window._mpTab))?window._mpTab:'ov';
+  el.innerHTML=head+'<div class="mp-tabs">'+tabs.map(t=>'<a class="mp-tab'+(t[0]===cur?' on':'')+'" onclick="mpTab(\''+t[0]+'\')" data-t="'+t[0]+'">'+t[1]+'</a>').join('')+'</div>'+
+    tabs.map(t=>'<div class="mp-pane" data-t="'+t[0]+'"'+(t[0]===cur?'':' hidden')+'>'+t[2]+'</div>').join('');
+  if(d.in_pack&&d.items){ const r=await api('/api/modcards/'+encodeURIComponent(id)); const b=document.getElementById('mp-lose'); if(b&&r.has_data!==false) b.innerHTML='<b>If you removed it</b><div class="mp-lines"><div>'+r.cascade.length+' mods would have to go too</div><div>'+fmtN(r.recipes_own)+' of its recipes and '+fmtN(r.recipes_broken)+' recipes of other mods stop working</div><div>'+fmtN(r.stranded)+' items from other mods would have no way left to be made</div><div>'+fmtN(r.quests)+' quests name its items</div></div>'; }
+}
+function mpTab(t){ window._mpTab=t; document.querySelectorAll('.mp-tab').forEach(a=>a.classList.toggle('on',a.dataset.t===t)); document.querySelectorAll('.mp-pane').forEach(p=>p.hidden=p.dataset.t!==t); }
+function _linkLabel(k,u){
+  const known={curseforge:'CurseForge',modrinth:'Modrinth',github:'GitHub',wiki:'Wiki',issues:'Issues',home:'Home page'};
+  if(known[k]) return known[k];
+  if(!/^https?:/.test(k)&&k) return k;
+  const h=(u.match(/^https?:\/\/(?:www\.)?([^\/]+)/)||[])[1]||u;
+  return ({'youtube.com':'YouTube','youtu.be':'YouTube','github.com':'GitHub','curseforge.com':'CurseForge','modrinth.com':'Modrinth','discord.gg':'Discord','discord.com':'Discord','patreon.com':'Patreon','reddit.com':'Reddit'})[h]||h;
+}
+const _cfgName=k=>{ const last=k.split('.').pop(); return last.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/[_-]+/g,' ').replace(/^./,c=>c.toUpperCase()); };
+function cfgOpen(n){
+  const c=window._mpCfg[n]; if(!c) return;
+  document.querySelectorAll('.cfg-file').forEach((f,i)=>f.classList.toggle('on',i===n));
+  const groups={};
+  c.options.forEach(o=>{ const p=o.key.split('.'); const g=p.length>1?p.slice(0,-1).join(' › '):'General'; (groups[g]=groups[g]||[]).push(o); });
+  const chip=i=>'<a class="mp-item" '+(window._mpReview?'':'onclick="goItem(\''+esc(i)+'\')"')+' title="'+esc(i)+'">'+(window._mpReview?'':_craftImg(i,20))+'<span>'+esc(window._mpNames[i]||i.split(':')[1])+'</span></a>';
+  document.getElementById('cfg-view').innerHTML='<div class="cfg-title"><b>'+esc(c.file)+'</b>'+(c.from_run?' <span class="mf-note">from headless run “'+esc(c.from_run)+'”</span>':'')+'</div>'+
+    Object.entries(groups).map(([g,os])=>'<div class="cfg-group"><div class="cfg-gname">'+esc(g.replace(/_/g,' '))+'</div>'+os.map(o=>{
+      const chg=o.default!==undefined&&o.default!==o.value;
+      return '<div class="cfg-opt"><div class="cfg-line"><b>'+esc(_cfgName(o.key))+'</b><code>'+esc(o.value)+'</code>'+(chg?'<span class="cfg-chg">changed from '+esc(o.default)+'</span>':'')+(o.range?'<span class="mf-note">'+esc(o.range)+'</span>':'')+'</div>'+
+        (o.comment?'<div class="cfg-why">'+esc(o.comment)+'</div>':'')+((o.affects||[]).length?'<div class="cfg-aff" title="Items named in the setting"><span class="mf-note">Changes:</span> '+o.affects.map(chip).join('')+'</div>':'')+'</div>'; }).join('')+'</div>').join('');
 }
 async function modTheme(id,t){
   const d=await api('/api/library/'+encodeURIComponent(id)); const cur=new Set(d.themes||[]); cur.has(t)?cur.delete(t):cur.add(t);
@@ -2616,13 +2694,19 @@ function modScanHtml(L){
 async function modLibEdit(id){
   const L=await api('/api/library/'+encodeURIComponent(id)), box=document.getElementById('mle-'+id);
   const f=(k,v,ph)=>'<div><input class="cmp-in" style="width:95%" data-k="'+k+'" value="'+esc(v||'')+'" placeholder="'+esc(ph)+'"></div>';
-  box.innerHTML=['curseforge','modrinth','github','wiki','issues'].map(k=>f('links.'+k,(L.links||{})[k],k+' link')).join('')+f('license',L.license,'license')+f('summary',L.summary,'one-line summary')+
+  const main=['curseforge','modrinth','github','wiki','issues'], more=Object.entries(L.links||{}).filter(([k])=>!main.includes(k));
+  box.innerHTML=main.map(k=>f('links.'+k,(L.links||{})[k],k+' link')).join('')+
+    '<div><textarea class="cmp-in" style="width:95%;height:60px" data-more="'+esc(JSON.stringify(more.map(([k])=>k)))+'" placeholder="more links, one per line: a link, or a label then the link (YouTube, Discord, a pack that uses it …)">'+esc(more.map(([k,u])=>(/^https?:/.test(k)?'':k+' ')+u).join('\n'))+'</textarea></div>'+
+    f('license',L.license,'license')+f('summary',L.summary,'one-line summary')+
     '<div><textarea class="cmp-in" style="width:95%;height:70px" data-k="notes" placeholder="notes: what it is good for, how it compares, why it is in your packs">'+esc(L.notes||'')+'</textarea></div>'+
     '<button onclick="modLibSave(\''+esc(id)+'\')">Save to library</button>';
 }
 async function modLibSave(id){
   const fields={links:{}};
   document.querySelectorAll('#mle-'+CSS.escape(id)+' [data-k]').forEach(i=>{ const k=i.dataset.k; if(k.startsWith('links.')) fields.links[k.slice(6)]=i.value; else fields[k]=i.value; });
+  const ta=document.querySelector('#mle-'+CSS.escape(id)+' [data-more]');
+  if(ta){ JSON.parse(ta.dataset.more||'[]').forEach(k=>fields.links[k]=''); ta.value.split('\n').map(l=>l.trim()).filter(Boolean).forEach(l=>{
+    const m=l.match(/^(.*?)\s*(https?:\/\/\S+)$/); if(!m) return; const u=m[2], k=(m[1]||_linkLabel('',u)).trim(); fields.links[k in fields.links&&fields.links[k]?k+' '+u.length:k]=u; }); }
   await fetch('/api/library/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mod:id,fields})});
   if(document.getElementById('view-mod').classList.contains('active')){ openModPage(id); return; }
   const box=document.getElementById('ml-'+id); box.dataset.open='0'; toggleModCard(id);

@@ -30,7 +30,9 @@ ADDON_OF = {"ae2": "Applied Energistics 2", "bloodmagic": "Blood Magic", "buildc
             "thaumcraft": "Thaumcraft", "thermal": "Thermal Expansion", "tconstruct": "Tinker's Construct", "twilightforest": "Twilight Forest"}
 
 DEFINITIONS = {
-    "Addons": "Needs another content mod to run and builds on it.",
+    "Addons": "Needs another mod to run and builds on it.",
+    "Building blocks only": "Every item is a plain block or decoration: no machines (blocks that hold or work on things), no tools, armor, "
+                            "food or storage. A pipe or cable that only changes how something looks counts here; one that moves items does not.",
     "Adventure and RPG": "Items you find (chests, mob drops) rather than make: loot, bosses, quests to explore for.",
     "API and Library": "Adds nothing you see; other mods need it.",
     "Armor, Tools, and Weapons": "Gear you hold or wear: pickaxes, swords, armor, bows.",
@@ -58,7 +60,15 @@ DEFINITIONS = {
     "Server Utility": "For running a server: backups, permissions, chunk loading.",
 }
 
-THEMES = ("Magic", "Steampunk / industrial", "Modern tech", "Sci-fi", "Nature", "Medieval / fantasy", "Vanilla+", "Horror", "Cozy")
+# How a mod feels. A parent with kinds (Tech) also matches any of its kinds.
+THEME_TREE = {"Adventure / RPG": [], "Cozy": [], "Horror": [], "Magic": [], "Medieval / fantasy": [], "Nature": [], "Questing": [],
+              "Tech": ["Modern tech", "Sci-fi", "Steampunk / industrial"], "Vanilla+": []}
+THEMES = tuple(t for p, kids in THEME_TREE.items() for t in (p, *kids))
+# Mods that keep the game running or make it easier to play, rather than adding things to do. Shown apart from content.
+SUPPORT = ("API and Library", "Bug Fixes", "Map and Information", "Performance", "Server Utility", "Utility & QoL")
+# Not content, but a mod built for one of them needs it to be there (an AE2 + JEI plugin is an add-on for both).
+VIEWERS = {"jei", "emi", "roughlyenoughitems", "jade", "theoneprobe", "kubejs", "crafttweaker"}
+PLATFORM = {"minecraft", "neoforge", "forge", "fabricloader", "fabric", "java", "quilt_loader"}
 COLORS = {"Technology": "#e0a040", "Automation": "#e0a040", "Energy": "#e0a040", "Processing": "#e0a040", "Farming": "#8fc060",
           "Genetics": "#8fc060", "Player Transport": "#e0a040", "Magic": "#c58cff", "Armor": "#e06060", "Storage": "#6aa7ff",
           "Resource": "#4fbf8a", "World": "#4fbf8a", "Biomes": "#4fbf8a", "Dimensions": "#4fbf8a", "Mobs": "#4fbf8a",
