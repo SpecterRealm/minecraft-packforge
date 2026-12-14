@@ -57,13 +57,11 @@ def install(pack: str, auto: str, exit_after: bool) -> int:
     shutil.copyfile(j, mc / "mods" / j.name)
     cfg = mc / "config" / "packforge.properties"
     cfg.parent.mkdir(parents=True, exist_ok=True)
-    cfg.write_text(f"auto={auto}\nexit={'true' if exit_after else 'false'}\n", encoding="utf-8")
+    cfg.write_text(f"auto={auto}\nexit={'true' if exit_after else 'false'}\ndelay=100\nout=\njei.data=false\n", encoding="utf-8")
     (mc / "packforge").mkdir(exist_ok=True)
-    for f in (mc / "packforge").glob("*.json"):
-        f.unlink()
     print(f"✓ installed {j.name} into {mc / 'mods'}\n"
           f"Next: start the instance, create a throwaway single-player world and wait until you are in it"
-          f"{' (the game quits by itself when the dump is done)' if exit_after else '; quit when /packforge dump finished'}.\n"
+          f"{' (the game quits by itself when the capture is done)' if exit_after else '; the game stays open and says \"Capture done\" in chat'}.\n"
           f"Then: make mod-collect PACK={pack}")
     return 0
 
@@ -81,6 +79,10 @@ def collect(pack: str) -> int:
     for f in files:
         shutil.copyfile(f, dest / f.name)
         print(f"✓ {dest / f.name}")
+    snaps = mc / "packforge" / "snapshots"
+    if snaps.is_dir():
+        shutil.copytree(snaps, dest / "snapshots", dirs_exist_ok=True)
+        print(f"✓ {dest / 'snapshots'}")
     return 0
 
 

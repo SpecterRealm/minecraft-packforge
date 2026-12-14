@@ -26,6 +26,7 @@ from layering.depth import blocker as _blocker, compute_depths as _compute_depth
 from layering.stations import StationMap as _StationMap, write_pack_table as _write_stations
 from layering import mapping as _mapping
 from layering.jei import runtime_recipes as _runtime_recipes
+import keybindings as _keys
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -429,6 +430,46 @@ class PackData:
                          "outs": [self.name_of(o) for o in e["outs"]]})
         rows.sort(key=lambda r: (-r["count"], r["type"]))
         return {"total": len(rows), "counts": counts, "rows": rows[:limit]}
+
+    def _key_owner_file(self):
+        return self.ref.workspace_dir / "keybinding_owners.json"
+
+    def keybindings(self, q: str = "", status: str = "conflict", limit: int = 500) -> dict:
+        """Key bindings from the game mod's dump with the mod each belongs to and which ones fight over a key."""
+        keys = _keys.load(self.ref.workspace_dir / "capture" / "mod" / "keybindings.json")
+        try:
+            overrides = json.loads(self._key_owner_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            overrides = {}
+        mod_ids = {i.split(":")[0] for i in self.items}
+        v = _keys.view(keys, mod_ids, overrides)
+        rows = v["rows"]
+        counts = {"conflict": sum(1 for r in rows if r["conflict"]), "unowned": sum(1 for r in rows if not r["owner"]),
+                  "unbound": sum(1 for r in rows if r.get("unbound")), "all": len(rows)}
+        def keep(r):
+            if status == "conflict" and not r["conflict"]: return False
+            if status == "unowned" and r["owner"]: return False
+            if status == "unbound" and not r.get("unbound"): return False
+            hay = " ".join(str(r.get(f, "")) for f in ("name", "id", "key", "owner", "categoryName", "category")).lower()
+            return not q or q.lower() in hay
+        rows = [r for r in rows if keep(r)]
+        rows.sort(key=lambda r: (r["key"] if status == "conflict" else r["owner"] or "~", r["name"]))
+        return {"counts": counts, "total": len(rows), "rows": rows[:limit], "has_data": bool(keys),
+                "mods": sorted(mod_ids | {"minecraft"})}
+
+    def set_key_owner(self, category: str, mod: str) -> str | None:
+        if not category:
+            return "no category given"
+        try:
+            table = json.loads(self._key_owner_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            table = {}
+        if mod:
+            table[category] = mod
+        else:
+            table.pop(category, None)
+        self._key_owner_file().write_text(json.dumps(table, indent=2, sort_keys=True), encoding="utf-8")
+        return None
 
     def set_station(self, rtype: str, stations: list | None) -> str | None:
         """Set the machine(s) a recipe type needs. ``stations``: a list of alternatives, each an id/glob/#tag or several
@@ -1402,6 +1443,10 @@ def make_handler(state: ServerState):
                 self.send_json(pack_data.machines(qs.get("q", [""])[0], qs.get("status", ["none"])[0], int(qs.get("limit", ["200"])[0] or 200)))
                 return
 
+            if path == "/api/keybindings":
+                self.send_json(pack_data.keybindings(qs.get("q", [""])[0], qs.get("status", ["conflict"])[0]))
+                return
+
             if path == "/api/mapping":
                 self.send_json(pack_data.mapping(qs.get("q", [""])[0], qs.get("status", ["roots"])[0],
                                                  int(qs.get("limit", ["200"])[0] or 200), int(qs.get("offset", ["0"])[0] or 0)))
@@ -1481,6 +1526,11 @@ def make_handler(state: ServerState):
                 pack_data.item_to_tier[item_id] = tier_id
                 pack_data.save_milestones()
                 self.send_json({"ok": True, "item": item_id, "tier": tier_id})
+                return
+
+            if path == "/api/keybindings/owner":
+                err = pack_data.set_key_owner(str(body.get("category", "")), str(body.get("mod", "")).strip())
+                self.send_json({"ok": err is None, **({"error": err} if err else {})})
                 return
 
             if path == "/api/machines/set":

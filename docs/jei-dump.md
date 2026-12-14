@@ -79,3 +79,28 @@ make mod-remove PACK=liminal
 
 In game: `/packforge list`, `/packforge dump jei`. Not yet run against the real pack; the JEI calls compile against 19.76.1.484
 but their behaviour (and whether Silent Gear's runtime recipes show up) is unverified.
+
+## The game mod as a stay-in-the-pack recorder
+
+Leave `packforge-*.jar` in the pack while you develop. Once per game session, about five seconds after you join a world, it captures
+everything and says `Capture done` in chat. The game keeps running. Files land in `<game folder>/packforge/`; copy them into
+Pack Forge with `make mod-collect PACK=<pack>` (Pack Forge repo). Settings are in `config/packforge.properties`
+(`auto=all`, `exit=false`, `delay`, `out`, `jei.data`); the mod writes the file with defaults the first time.
+
+| Exporter | File | What |
+|---|---|---|
+| jei | jei.json | recipe categories, catalysts (machines), recipes mods build in code |
+| keybindings | keybindings.json | every binding: key, modifier, context, category |
+| fuel | fuel.json | burn time per fuel and smelts per item |
+| fluids | fluids.json | density, temperature, viscosity, light, bucket |
+| items | items.json | stack size, durability, rarity, default data components (food, tool, energy, ...) |
+| blocks | blocks.json | hardness, blast resistance, light, has a block entity |
+| emc | emc.json | ProjectE EMC value per item (only if ProjectE is installed) |
+
+Commands (type in game): `/packforge all`, `/packforge dump <exporter>`, `/packforge probe` (look at a machine: its stored
+energy, fluid tanks, inventory and saved data go to probes.json), `/packforge note <text>` (a line with your position and held
+item, to notes.json), `/packforge snapshot quests|config|kubejs|defaultconfigs|datapacks` (copies that folder to
+`packforge/snapshots/<time>-<what>/`, so you can pull the quest book as it is right now). Remove the jar before release.
+
+Not done yet: generator and cobblestone-generator throughput (needs a timed probe in a loaded world), reading fuel/EMC/fluids
+into the depth calculation, and the Pack Forge pages for them.

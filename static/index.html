@@ -595,6 +595,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <a id="nav-qlist" onclick="goView('qlist')">Quest List</a>
       <a id="nav-mach" onclick="goView('mach')" title="The machine or station each kind of recipe is made in">Machines</a>
       <a id="nav-map" onclick="goView('map')" title="Items nobody has said how to make yet, most useful to fix first">Mapping</a>
+      <a id="nav-keys" onclick="goView('keys')" title="Every key binding in the pack, who owns it, and which ones fight over a key">Key Bindings</a>
       <a id="nav-check" onclick="goView('check')">Tier Check</a>
       <a id="nav-export" onclick="goView('export')">Export<span class="nav-dot" id="export-dot" style="display:none"></span></a>
     </nav>
@@ -730,6 +731,12 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <div class="board-toolbar"><b>Machines</b><span id="mach-summary">Each kind of recipe and the machine it is made in. Say which machine, and items made there get a depth that includes it.</span></div>
       <div class="map-controls"><span id="mach-chips"></span><input id="mach-q" type="search" placeholder="Search recipe type" oninput="machSearchSoon()"></div>
       <div class="board-scroll"><div id="mach-list"><div class="loading">Loading…</div></div></div>
+    </div>
+
+    <div class="full-view" id="view-keys">
+      <div class="board-toolbar"><b>Key Bindings</b><span id="keys-summary">Captured by the Pack Forge game mod.</span></div>
+      <div class="map-controls"><span id="keys-chips"></span><input id="keys-q" type="search" placeholder="Search action, key or mod" oninput="keysSearchSoon()"></div>
+      <div class="board-scroll"><div id="keys-list"><div class="loading">Loading…</div></div></div>
     </div>
 
     <div class="full-view" id="view-map">
@@ -970,6 +977,7 @@ function goView(name) {
   if(name==='tiers'&&!_boardLoaded) loadBoard();
   if(name==='map') loadMap();
   if(name==='mach') loadMach();
+  if(name==='keys') loadKeys();
   if(name==='check'&&!_checkLoaded) loadCheck();
   if(name==='export') loadExport();
   if(name==='quests') { loadQuests(); if(_qChapter) setTimeout(qFit,0); }
@@ -1971,6 +1979,46 @@ async function machSave(i,mode){
   const res=await post('/api/machines/set',{type:r.type,stations});
   if(!res.ok){ msg.textContent=res.error; return; }
   _boardLoaded=false; _machOpen=null; loadMach();
+}
+
+// ── Key bindings: who owns each key and which ones fight ──────────────────────
+let _keysStatus='conflict',_keysTimer=null,_keysOpen=null,_keysData=null;
+const KEYS_CHIPS=[['conflict','Conflicts','Two or more actions on the same key (and modifier) in contexts that can be active together.'],['unowned','No mod yet','Bindings whose mod could not be worked out. Click one to say which mod it belongs to.'],
+  ['unbound','Unbound','Actions with no key set.'],['all','All','Every key binding in the pack.']];
+function keysSearchSoon(){ clearTimeout(_keysTimer); _keysTimer=setTimeout(loadKeys,250); }
+function keysFilter(st){ _keysStatus=st; _keysOpen=null; loadKeys(); }
+async function loadKeys(){
+  _keysData=await api('/api/keybindings?status='+_keysStatus+'&q='+encodeURIComponent(document.getElementById('keys-q').value.trim()));
+  const c=_keysData.counts;
+  document.getElementById('keys-chips').innerHTML=KEYS_CHIPS.map(([id,l,t])=>'<span class="map-chip'+(id===_keysStatus?' on':'')+'" title="'+esc(t)+'" onclick="keysFilter(\''+id+'\')">'+l+' '+c[id]+'</span>').join('');
+  document.getElementById('keys-summary').textContent=_keysData.has_data?_keysData.total+' shown'+(_keysStatus==='conflict'?', grouped by key.':'.'):'No capture yet. Run the Pack Forge game mod in the pack (make mod-install, join a world), then make mod-collect.';
+  renderKeys();
+}
+function keyLabel(k){ return String(k||'').replace('key.keyboard.','').replace('key.mouse.','mouse ').replace(/\./g,' '); }
+function renderKeys(){
+  const rows=_keysData.rows, el=document.getElementById('keys-list');
+  if(!rows.length){ el.innerHTML='<div class="board-empty" style="padding:24px">'+(_keysData.has_data?'Nothing here.':'')+'</div>'; return; }
+  let last=null;
+  el.innerHTML='<table class="check-table"><thead><tr><th>Key</th><th>Action</th><th>Mod</th><th>When</th><th>Category</th></tr></thead><tbody>'+
+    rows.map((r,i)=>{
+      const mod=r.modifier&&r.modifier!=='NONE'?r.modifier.toLowerCase()+' + ':'';
+      const head=(_keysStatus==='conflict'&&r.key!==last)?'<tr><td colspan="5" style="padding-top:12px;font-weight:600">'+esc(mod+keyLabel(r.key))+'</td></tr>':''; last=r.key;
+      return head+'<tr class="map-row" onclick="keysEdit('+i+')"><td>'+esc(r.unbound?'—':mod+keyLabel(r.key))+'</td><td title="'+esc(r.id)+'"><b>'+esc(r.name)+'</b></td>'+
+        '<td'+(r.owner?'':' style="color:var(--ink-subtle)"')+'>'+esc(r.owner||'?')+'</td><td>'+esc(r.ctx)+'</td><td title="'+esc(r.category)+'">'+esc(r.categoryName||r.category)+'</td></tr>'+(_keysOpen===i?keysEditor(r,i):'');
+    }).join('')+'</tbody></table>';
+}
+function keysEditor(r,i){
+  return '<tr class="map-edit"><td colspan="5"><div style="font:400 12px var(--font-sans);color:var(--ink-subtle)">'+esc(r.id)+' · category '+esc(r.category)+'</div>'+
+    '<label>Which mod owns every binding in this category? Leave empty to go back to the automatic answer.</label>'+
+    '<input id="keys-owner" list="keys-mods" value="'+esc(r.owner)+'"><datalist id="keys-mods">'+_keysData.mods.map(m=>'<option value="'+esc(m)+'">').join('')+'</datalist> '+
+    '<button class="btn-sm" onclick="keysSave('+i+')">Save</button> <span id="keys-msg" style="font-size:12px"></span></td></tr>';
+}
+function keysEdit(i){ _keysOpen=(_keysOpen===i?null:i); renderKeys(); }
+async function keysSave(i){
+  const r=_keysData.rows[i], msg=document.getElementById('keys-msg'); msg.textContent='Saving…';
+  const res=await post('/api/keybindings/owner',{category:r.category,mod:document.getElementById('keys-owner').value.trim()});
+  if(!res.ok){ msg.textContent=res.error; return; }
+  _keysOpen=null; loadKeys();
 }
 
 // ── Mapping: items with no known way to be made ───────────────────────────────

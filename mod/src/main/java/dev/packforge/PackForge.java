@@ -28,19 +28,25 @@ public class PackForge {
 
     public PackForge() {
         NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, e -> Exporters.tick());
-        NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, e -> e.getDispatcher().register(
-            Commands.literal("packforge")
-                .then(Commands.literal("list").executes(c -> {
-                    c.getSource().sendSuccess(() -> Component.literal("Pack Forge exporters: " + String.join(", ", Exporters.ids())), false);
-                    return Command.SINGLE_SUCCESS;
-                }))
+        NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, e -> {
+            java.util.function.Function<java.util.function.Supplier<String>, Command<net.minecraft.commands.CommandSourceStack>> run = f -> c -> {
+                String msg = f.get();
+                c.getSource().sendSuccess(() -> Component.literal("§6[Pack Forge]§r " + msg), false);
+                return Command.SINGLE_SUCCESS;
+            };
+            e.getDispatcher().register(Commands.literal("packforge")
+                .then(Commands.literal("list").executes(run.apply(() -> "exporters: " + String.join(", ", Exporters.ids())
+                    + ". Also: all, probe, note <text>, snapshot <quests|config|kubejs|defaultconfigs|datapacks>")))
                 .then(Commands.literal("dump").then(Commands.argument("exporter", StringArgumentType.word())
                     .suggests((ctx, b) -> { Exporters.ids().forEach(b::suggest); return b.buildFuture(); })
-                    .executes(c -> {
-                        String id = StringArgumentType.getString(c, "exporter");
-                        String result = Exporters.run(id);
-                        c.getSource().sendSuccess(() -> Component.literal("Pack Forge: " + result), false);
-                        return Command.SINGLE_SUCCESS;
-                    })))));
+                    .executes(c -> run.apply(() -> Exporters.run(StringArgumentType.getString(c, "exporter"))).run(c))))
+                .then(Commands.literal("all").executes(run.apply(Exporters::runAll)))
+                .then(Commands.literal("probe").executes(run.apply(Recorder::probe)))
+                .then(Commands.literal("note").then(Commands.argument("text", StringArgumentType.greedyString())
+                    .executes(c -> run.apply(() -> Recorder.note(StringArgumentType.getString(c, "text"))).run(c))))
+                .then(Commands.literal("snapshot").then(Commands.argument("what", StringArgumentType.word())
+                    .suggests((ctx, b) -> { for (String w : new String[]{"quests", "config", "kubejs", "defaultconfigs", "datapacks"}) b.suggest(w); return b.buildFuture(); })
+                    .executes(c -> run.apply(() -> Recorder.snapshot(StringArgumentType.getString(c, "what"))).run(c)))));
+        });
     }
 }

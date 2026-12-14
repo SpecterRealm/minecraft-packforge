@@ -1,5 +1,5 @@
 PACK           ?= liminal
-AUTO           ?= jei,keybindings
+AUTO           ?= all
 
 .PHONY: serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove
 

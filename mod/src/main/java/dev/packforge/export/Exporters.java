@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /** The exporters Pack Forge knows, how they are run, and where their files go. */
 public final class Exporters {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
+    private static final Gson COMPACT = new GsonBuilder().disableHtmlEscaping().create();
     private static final Map<String, Exporter> ALL = new LinkedHashMap<>();
     private static final Set<String> AUTO_DONE = ConcurrentHashMap.newKeySet();
 
@@ -30,6 +31,11 @@ public final class Exporters {
             register(new dev.packforge.jei.JeiExporter());
         }
         register(new KeybindingsExporter());
+        register(new FuelExporter());
+        register(new FluidsExporter());
+        register(new ItemsExporter());
+        register(new BlocksExporter());
+        register(new EmcExporter());
         // later: registries, config effects, item images, remote APIs...
     }
 
@@ -58,7 +64,7 @@ public final class Exporters {
             doc.add("data", e.export());
             Path out = outDir().resolve(id + ".json");
             Files.createDirectories(out.getParent());
-            Files.writeString(out, GSON.toJson(doc), StandardCharsets.UTF_8);
+            Files.writeString(out, (e instanceof Compact ? COMPACT : GSON).toJson(doc), StandardCharsets.UTF_8);
             PackForge.LOG.info("[PACKFORGE] wrote {}", out);
             return "wrote " + out;
         } catch (Throwable t) {
@@ -87,18 +93,33 @@ public final class Exporters {
     }
 
     private static void runAuto() {
-        String auto = dev.packforge.Config.get("auto", "");
+        String auto = dev.packforge.Config.get("auto", "").trim();
         if (auto.isBlank()) return;
-        List<String> wanted = List.of(auto.split(","));
+        List<String> wanted = auto.equalsIgnoreCase("all") ? ids() : java.util.Arrays.stream(auto.split(",")).map(String::trim).toList();
         for (String id : wanted) {
-            Exporter e = ALL.get(id.trim());
-            if (e != null && e.ready() && AUTO_DONE.add(id.trim())) PackForge.LOG.info("[PACKFORGE] auto: {}", run(id.trim()));
+            Exporter e = ALL.get(id);
+            if (e != null && e.ready() && AUTO_DONE.add(id)) {
+                String r = run(id);
+                PackForge.LOG.info("[PACKFORGE] auto: {}", r);
+                if (r.contains(" failed")) FAILED.add(id);
+            }
         }
-        if (AUTO_DONE.containsAll(wanted.stream().map(String::trim).toList())) {
+        if (AUTO_DONE.containsAll(wanted.stream().filter(ALL::containsKey).toList())) {
             autoFinished = true;
-            if (!dev.packforge.Config.flag("exit")) return;
             PackForge.LOG.info("[PACKFORGE] done");
-            Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());
+            String msg = "Capture done: " + String.join(", ", AUTO_DONE) + " -> " + outDir()
+                + (FAILED.isEmpty() ? "" : " (failed: " + String.join(", ", FAILED) + ", see the log)");
+            dev.packforge.Chat.say(msg);
+            if (dev.packforge.Config.flag("exit")) Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());
         }
+    }
+
+    private static final Set<String> FAILED = ConcurrentHashMap.newKeySet();
+
+    /** Runs every exporter now (the /packforge all command). Returns one line per exporter. */
+    public static String runAll() {
+        StringBuilder sb = new StringBuilder();
+        for (String id : ids()) sb.append(id).append(": ").append(run(id)).append("; ");
+        return sb.toString();
     }
 }
