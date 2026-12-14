@@ -95,6 +95,8 @@ Pack Forge with `make mod-collect PACK=<pack>` (Pack Forge repo). Settings are i
 | fluids | fluids.json | density, temperature, viscosity, light, bucket |
 | items | items.json | stack size, durability, rarity, default data components (food, tool, energy, ...) |
 | blocks | blocks.json | hardness, blast resistance, light, has a block entity |
+| tooltips | tooltips.json | every item's tooltip text as shown in a world (speed modifiers, FE use, capacities) |
+| generators | generators.json | Cobblegen Galore tier modifiers and cycle length |
 | emc | emc.json | ProjectE EMC value per item (only if ProjectE is installed) |
 
 Commands (type in game): `/packforge all`, `/packforge dump <exporter>`, `/packforge probe` (look at a machine: its stored
@@ -104,3 +106,7 @@ item, to notes.json), `/packforge snapshot quests|config|kubejs|defaultconfigs|d
 
 Not done yet: generator and cobblestone-generator throughput (needs a timed probe in a loaded world), reading fuel/EMC/fluids
 into the depth calculation, and the Pack Forge pages for them.
+
+Cobblegen Galore output (read from the mod's code): every `tickRate` ticks (config, default 20) a generator makes
+floor(result count x tier modifier x recipe `speed`) items, up to one stack, and pushes them into the inventory above it.
+Stone is modifier 1; the other tiers come from generators.json.

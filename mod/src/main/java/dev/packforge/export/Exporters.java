@@ -36,6 +36,8 @@ public final class Exporters {
         register(new ItemsExporter());
         register(new BlocksExporter());
         register(new EmcExporter());
+        register(new TooltipsExporter());
+        register(new GeneratorsExporter());
         // later: registries, config effects, item images, remote APIs...
     }
 
