@@ -808,6 +808,8 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <div class="board-toolbar"><b>Overlap</b><span id="ov-summary">Where mods do the same job, and what each one makes that nothing else does.</span></div>
       <div class="map-controls"><span id="ov-chips"></span>
         <label style="font-size:12px;margin-left:8px"><input type="checkbox" id="ov-base" checked onchange="loadOverlap()"> hide base game and KubeJS routes</label>
+        <select id="ov-timing" onchange="loadOverlap()" title="When the routes become possible">
+          <option value="">Any timing</option><option value="apart">Staged apart (3+ layers)</option><option value="together">Arrive together (within 1)</option></select>
         <input id="ov-q" type="search" placeholder="Search mod or item" oninput="ovSearchSoon()"></div>
       <div class="board-scroll"><div id="ov-list"><div class="loading">Loading…</div></div></div>
     </div>
@@ -2135,12 +2137,12 @@ function ovSearchSoon(){ clearTimeout(_ovTimer); _ovTimer=setTimeout(loadOverlap
 function ovView(v,q){ _ovView=v; if(q!==undefined) document.getElementById('ov-q').value=q; loadOverlap(); }
 async function loadOverlap(){
   const base=document.getElementById('ov-base').checked?'hide':'show', q=document.getElementById('ov-q').value.trim();
-  const d=await api('/api/overlap?view='+_ovView+'&base='+base+'&q='+encodeURIComponent(q)), el=document.getElementById('ov-list');
+  const d=await api('/api/overlap?view='+_ovView+'&base='+base+'&timing='+(_ovView==='items'?document.getElementById('ov-timing').value:'')+'&q='+encodeURIComponent(q)), el=document.getElementById('ov-list');
   document.getElementById('ov-chips').innerHTML=[['mods','By mod'],['items','Items several mods make']].map(([id,l])=>'<span class="map-chip'+(id===_ovView?' on':'')+'" onclick="ovView(\''+id+'\')">'+l+'</span>').join('');
   if(_ovView==='items'){
     document.getElementById('ov-summary').textContent=d.total+' items can be made by two or more mods. The more mods, the less reason for each one.';
     el.innerHTML=d.rows.map(r=>'<div class="health-row" onclick="goItem(\''+esc(r.item)+'\')"><span class="health-sev">'+r.n+' mods</span><div class="health-main"><b>'+esc(r.name)+'</b> <span class="mod-id">'+esc(r.item)+'</span><div class="health-detail">'+
-      Object.entries(r.owners).map(([m,n])=>'<span class="mod-chip" onclick="event.stopPropagation();ovView(\'items\',\''+esc(m)+'\')">'+esc(m)+(n>1?' ×'+n:'')+'</span>').join(' ')+'</div></div></div>').join('')||'<div class="board-empty" style="padding:24px">None.</div>';
+      Object.entries(r.owners).map(([m,n])=>'<span class="mod-chip" onclick="event.stopPropagation();ovView(\'items\',\''+esc(m)+'\')">'+esc(m)+(n>1?' ×'+n:'')+(r.layers[m]!==undefined?' <i title="'+esc(r.tiers[m]||'')+'">L'+r.layers[m]+'</i>':'')+'</span>').join(' ')+(r.spread!==null?' <span class="mod-id">'+(r.spread>=3?'staged '+r.spread+' layers apart':r.spread<=1?'arrive together':'')+'</span>':'')+'</div></div></div>').join('')||'<div class="board-empty" style="padding:24px">None.</div>';
     return;
   }
   document.getElementById('ov-summary').textContent=d.total+' mods. Shared is how much of what a mod makes some other mod also makes; the rest only it makes.';

@@ -553,7 +553,18 @@ class PackData:
                  and (not ql or ql in (i["title"] + " " + i["mod"] + " " + i["detail"]).lower())]
         return {"has_data": True, "summary": total, "total": len(shown), "issues": shown[:600]}
 
-    def overlap(self, view: str = "mods", q: str = "", hide_base: bool = True) -> dict:
+    def _route_depth(self, r: dict):
+        """The layer at which a recipe becomes possible: its deepest ingredient (the easiest alternative in each slot) and its machine."""
+        lay, tags = self.item_to_layer, self.tags.get("item", {})
+        ds = []
+        for sl in (*_mc.slots(r, tags), *(self.stations.slots(r.get("type", "")) or [])):
+            v = [lay[a] for a in sl if a in lay]
+            if not v:
+                return None
+            ds.append(min(v))
+        return max(ds) if ds else 0
+
+    def overlap(self, view: str = "mods", q: str = "", hide_base: bool = True, timing: str = "") -> dict:
         """Which items several mods can make, and per mod how much of what it makes nobody else does."""
         if "_routes" not in self.__dict__:
             def results(r):
@@ -561,13 +572,27 @@ class PackData:
                 _sources._walk(r, out)
                 return out
             self._routes = _ov.routes(self.recipes, results)
+            self._route_layers = _ov.depths(self.recipes, results, self._route_depth)
         skip = _ov.BASE if hide_base else set()
         ql = q.lower().strip()
         if view == "items":
             rows = _ov.shared(self._routes, skip)
-            rows = [dict(r, name=self.name_of(r["item"])) for r in rows
-                    if not ql or ql in (r["item"] + " " + self.name_of(r["item"]) + " " + " ".join(r["owners"])).lower()]
-            return {"has_data": True, "view": "items", "total": len(rows), "rows": rows[:300]}
+            tiers = self.get_tier_board()["columns"]
+            out = []
+            for r in rows:
+                if ql and ql not in (r["item"] + " " + self.name_of(r["item"]) + " " + " ".join(r["owners"])).lower():
+                    continue
+                lay = {o: d for o, d in self._route_layers.get(r["item"], {}).items() if o in r["owners"]}
+                sp = _ov.spread(lay)
+                if timing == "apart" and not (sp is not None and sp >= 3):
+                    continue
+                if timing == "together" and not (sp is not None and sp <= 1):
+                    continue
+                out.append(dict(r, name=self.name_of(r["item"]), layers=lay, spread=sp,
+                                tiers={o: _ov.tier_name(d, tiers) for o, d in lay.items()}))
+            if timing:
+                out.sort(key=lambda r: (-(r["spread"] or 0) if timing == "apart" else (r["spread"] or 0), -r["n"], r["item"]))
+            return {"has_data": True, "view": "items", "total": len(out), "rows": out[:300]}
         rows = _ov.coverage(self._routes, skip)
         rows = [dict(r, name=_mod_display(r["mod"]),
                      only_names=[self.name_of(i) for i in r["only_sample"]], shared_names=[self.name_of(i) for i in r["shared_sample"]])
@@ -1780,7 +1805,7 @@ def make_handler(state: ServerState):
                 return
 
             if path == "/api/overlap":
-                self.send_json(pack_data.overlap(qs.get("view", ["mods"])[0], qs.get("q", [""])[0], qs.get("base", ["hide"])[0] == "hide"))
+                self.send_json(pack_data.overlap(qs.get("view", ["mods"])[0], qs.get("q", [""])[0], qs.get("base", ["hide"])[0] == "hide", qs.get("timing", [""])[0]))
                 return
 
             if path == "/api/packissues":

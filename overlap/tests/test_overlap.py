@@ -31,6 +31,14 @@ class T(unittest.TestCase):
         self.assertEqual((cov["a"]["only"], cov["a"]["pct_shared"]), (0, 100))
         self.assertEqual(cov["minecraft"]["only"], 1)
 
+    def test_depths_spread_and_tier(self):
+        d = o.depths(self.recipes, res, lambda r: {"a:press": 3, "b:mill": 7}.get(r["type"], 1))
+        self.assertEqual(d["i:1"], {"a": 3, "b": 7, "c": 1})
+        self.assertEqual(o.spread(d["i:1"]), 6)
+        self.assertIsNone(o.spread(d["i:2"]))
+        tiers = [{"name": "Early", "layer_range": [1, 3]}, {"name": "Late", "layer_range": [4, 9]}, {"name": "None", "layer_range": None}]
+        self.assertEqual((o.tier_name(2, tiers), o.tier_name(7, tiers), o.tier_name(None, tiers), o.tier_name(20, tiers)), ("Early", "Late", "", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

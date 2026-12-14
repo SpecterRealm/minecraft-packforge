@@ -59,3 +59,34 @@ def coverage(rt: dict[str, Counter], skip: set[str] = frozenset(), sample: int =
                      "rivals": rivals[o].most_common(4), "only_sample": sorted(only[o])[:sample], "shared_sample": sorted(both[o])[:sample]})
     rows.sort(key=lambda r: (-r["pct_shared"], -r["shared"], r["mod"]))
     return rows
+
+
+def depths(recipes: dict, results_of, depth_of) -> dict[str, dict[str, int]]:
+    """{item: {owner: earliest layer at which that owner can make it}}. ``depth_of(recipe)`` is a layer number or None (unknown)."""
+    out: dict[str, dict[str, int]] = defaultdict(dict)
+    for rid, r in recipes.items():
+        d = depth_of(r)
+        if d is None:
+            continue
+        own = owner(rid, r.get("type", ""))
+        for item in results_of(r):
+            if own not in out[item] or d < out[item][own]:
+                out[item][own] = d
+    return out
+
+
+def spread(layers: dict[str, int]) -> int | None:
+    """Layers between the earliest and latest route; None when fewer than two are known."""
+    v = list(layers.values())
+    return max(v) - min(v) if len(v) >= 2 else None
+
+
+def tier_name(layer: int | None, tiers: list[dict]) -> str:
+    """The first tier whose layer range holds ``layer``. ``tiers``: [{name, layer_range}]."""
+    if layer is None:
+        return ""
+    for t in tiers:
+        r = t.get("layer_range")
+        if r and r[0] <= layer <= r[1]:
+            return t["name"]
+    return ""
