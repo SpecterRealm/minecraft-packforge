@@ -562,7 +562,7 @@ class PackData:
             if not v:
                 return None
             ds.append(min(v))
-        return max(ds) if ds else 0
+        return max(ds) if ds else None
 
     def overlap(self, view: str = "mods", q: str = "", hide_base: bool = True, timing: str = "") -> dict:
         """Which items several mods can make, and per mod how much of what it makes nobody else does."""
