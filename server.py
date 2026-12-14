@@ -30,6 +30,7 @@ from layering import mapping as _mapping
 from layering.jei import runtime_recipes as _runtime_recipes
 import keybindings as _keys
 import generators as _gens
+import mcmeta as _mcm
 import loot as _loot
 from headless import impact as _impact
 import configs as _configs
@@ -1142,27 +1143,91 @@ class PackData:
                 "upgrade": {"checked": up.get("checked"), "best": best and {k: best[k] for k in ("mc", "have")} | {"lost": len(best["lost"]) + len(best["also"])},
                             "versions": len(up.get("rows", []))} if up.get("has_data") else None}
 
-    def minecraft_overview(self) -> dict:
-        """Minecraft versions and mod loaders as the library sees them: how many mods we know of support each one."""
-        per_v, per_l = Counter(), Counter()
+    def _lib_claims(self) -> dict[str, set]:
+        """{mod: Minecraft versions its library jars say they run on}. "1.21.1 and up" counts only within its own line."""
+        if "_claims" in self.__dict__:
+            return self._claims
+        major = lambda x: ".".join(x.split(".")[:2]) if x.startswith("1.") else x.split(".")[0]
+        out: dict[str, set] = {}
         for mod in _lib.known(self.library_dir):
             lib = _lib.load(self.library_dir, mod)
             for v in (lib.get("versions") or {}).values():
                 rng = v.get("mc", "").replace(" ", "")
                 lo = re.match(r"[\[(]?([\d.]+)", rng)
-                major = lambda x: ".".join(x.split(".")[:2]) if x.startswith("1.") else x.split(".")[0]
                 for x in _mc_supports(rng):
-                    # "1.21.1 and up" is a claim, not a build: count it only within its own release line
                     if re.search(r",[)\]]$", rng) and lo and major(x) != major(lo.group(1)):
                         continue
-                    per_v[x] += 1
-                if v.get("loader"):
-                    per_l[v["loader"]] += 1
-        up = self.upgrade_report()
-        ready = {r["mc"]: r["have"] for r in up.get("rows", [])}
-        cur = self.meta.get("minecraft", "")
-        return {"current": cur, "versions": [{"mc": v, "library": per_v.get(v, 0), "pack_ready": ready.get(v), "current": v == cur} for v in MC_VERSIONS],
-                "loaders": dict(per_l), "pack_mods": len([m for m in self._mod_list() if m["id"] not in _cat.PLATFORM])}
+                    out.setdefault(mod, set()).add(x)
+        self._claims = out
+        return out
+
+    def _all_packs(self) -> list[dict]:
+        """Every pack in the registry with the Minecraft version and loader its capture shows."""
+        out = []
+        for p in load_registry().packs:
+            cap = p.workspace_dir / "capture" / "mod"
+            try:
+                mc = json.loads((cap / "items.json").read_text(encoding="utf-8")).get("minecraft", "")
+                ids = {m["id"] for m in json.loads((cap / "mods.json").read_text(encoding="utf-8"))["data"]["mods"]}
+            except (OSError, ValueError, KeyError):
+                mc, ids = "", set()
+            loader = next((n for i, n in (("neoforge", "NeoForge"), ("forge", "Forge"), ("fabricloader", "Fabric"), ("quilt_loader", "Quilt")) if i in ids), "")
+            out.append({"name": p.name, "mc": mc, "loader": loader})
+        return out
+
+    def _mcdata(self) -> dict:
+        return _mcm.load(self.library_dir / "minecraft.json")
+
+    def minecraft_overview(self) -> dict:
+        """Minecraft as a whole, not tied to a pack: the loaders, every release with which loaders have builds for it,
+        how many library mods say they run on it, and which of your packs are on it."""
+        d = self._mcdata()
+        claims = self._lib_claims()
+        per_v = Counter(x for vs in claims.values() for x in vs)
+        packs = self._all_packs()
+        L = d.get("loaders", {})
+        rel = [{"mc": r["mc"], "date": r["date"], "library": per_v.get(r["mc"], 0),
+                "packs": [p["name"] for p in packs if p["mc"] == r["mc"]],
+                "loaders": {n: {"stable": v[r["mc"]]["stable"]} for n, v in L.items() if r["mc"] in v}}
+               for r in d.get("releases", [])]
+        loaders = [{**l, "versions": len(L.get(l["name"], {})) if l["name"] != "Vanilla" else len(rel),
+                    "newest": next((r["mc"] for r in rel if l["name"] == "Vanilla" or l["name"] in r["loaders"]), None)} for l in _mcm.LOADERS]
+        return {"fetched": d.get("fetched"), "releases": rel, "loaders": loaders, "library": len(claims), "packs": packs}
+
+    def minecraft_version(self, mc: str) -> dict:
+        d = self._mcdata()
+        rels = d.get("releases", [])
+        i = next((n for n, r in enumerate(rels) if r["mc"] == mc), None)
+        if i is None:
+            return {"has_data": False}
+        L = d.get("loaders", {})
+        claims = self._lib_claims()
+        mods = sorted((m for m, vs in claims.items() if mc in vs), key=lambda m: self._name(m).lower())
+        return {"has_data": True, "mc": mc, "date": rels[i]["date"], "wiki": _mcm.wiki(mc),
+                "previous": rels[i + 1]["mc"] if i + 1 < len(rels) else None, "next": rels[i - 1]["mc"] if i > 0 else None,
+                "loaders": [{**l, "has": l["name"] == "Vanilla" or mc in L.get(l["name"], {}),
+                             **(L.get(l["name"], {}).get(mc) or {})} for l in _mcm.LOADERS],
+                "mods": [{"id": m, "name": self._name(m)} for m in mods],
+                "packs": [p for p in self._all_packs() if p["mc"] == mc]}
+
+    def minecraft_compare(self, a: str, b: str) -> dict:
+        """Two releases side by side: the releases in between (each with its changes on the wiki), which loaders have
+        builds for each, and which library mods say they run on one, the other or both."""
+        rels = self._mcdata().get("releases", [])
+        pos = {r["mc"]: n for n, r in enumerate(rels)}
+        if a not in pos or b not in pos:
+            return {"has_data": False}
+        if pos[a] < pos[b]:
+            a, b = b, a                                   # a = older, b = newer
+        between = [{"mc": r["mc"], "date": r["date"], "wiki": _mcm.wiki(r["mc"])} for r in rels[pos[b]:pos[a]]][::-1]
+        va, vb = self.minecraft_version(a), self.minecraft_version(b)
+        ma, mb = {m["id"] for m in va["mods"]}, {m["id"] for m in vb["mods"]}
+        nm = lambda s: [{"id": m, "name": self._name(m)} for m in sorted(s, key=lambda m: self._name(m).lower())]
+        return {"has_data": True, "older": a, "newer": b, "between": between,
+                "loaders": [{"name": la["name"], "short": la["short"], "color": la["color"], "older": la["has"], "newer": lb["has"],
+                             "older_stable": la.get("stable", True), "newer_stable": lb.get("stable", True)}
+                            for la, lb in zip(va["loaders"], vb["loaders"])],
+                "both": nm(ma & mb), "only_older": nm(ma - mb), "only_newer": nm(mb - ma)}
 
     def upgrade_report(self) -> dict:
         """Should this pack move to a newer Minecraft? Per newer release: which mods have a build there (Modrinth, by jar
@@ -2518,6 +2583,12 @@ def make_handler(state: ServerState):
                 return
             if path == "/api/minecraft":
                 self.send_json(pack_data.minecraft_overview())
+                return
+            if path.startswith("/api/minecraft/version/"):
+                self.send_json(pack_data.minecraft_version(urllib.parse.unquote(path.rsplit("/", 1)[1])))
+                return
+            if path == "/api/minecraft/compare":
+                self.send_json(pack_data.minecraft_compare(qs1("a"), qs1("b")))
                 return
             if path == "/api/upgrade":
                 self.send_json(pack_data.upgrade_report())

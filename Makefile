@@ -1,7 +1,7 @@
 PACK           ?= liminal
 AUTO           ?= all
 
-.PHONY: upgrade-check review library-scan serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
+.PHONY: mc-fetch upgrade-check review library-scan serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
 
 serve:
 	@python3 server.py
@@ -32,6 +32,9 @@ export:
 # The Pack Forge game mod (mod/): reads what JEI and the game know and writes it to files.
 review:             ## add a mod for review: JAR=path or URL=direct .jar link; EULA=1 to run it headless (you accept the Minecraft EULA)
 	@python3 -m library review --pack "$(PACK)" $(if $(JAR),--jar "$(JAR)",) $(if $(URL),--url "$(URL)",) $(if $(EULA),--accept-eula,)
+
+mc-fetch:           ## refresh Minecraft releases and which loaders support each (metadata only)
+	@python3 -m mcmeta fetch
 
 upgrade-check:      ## ask Modrinth which of the pack's mods have builds for newer Minecraft versions (metadata only)
 	@python3 -m library upgrade --pack "$(PACK)"

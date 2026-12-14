@@ -1,0 +1,31 @@
+import json
+import unittest
+
+import mcmeta
+
+
+class T(unittest.TestCase):
+    def test_neoforge_mc(self):
+        self.assertEqual(mcmeta.neoforge_mc("21.1.268"), "1.21.1")
+        self.assertEqual(mcmeta.neoforge_mc("21.0.5-beta"), "1.21")
+        self.assertEqual(mcmeta.neoforge_mc("26.4.0.32-beta"), "26.4")
+        self.assertEqual(mcmeta.neoforge_mc("26.1.2.7"), "26.1.2")
+
+    def test_build(self):
+        raw = {"mojang": json.dumps({"versions": [{"id": "1.21.1", "type": "release", "releaseTime": "2024-08-08T00:00:00"},
+                                                  {"id": "26.4", "type": "release", "releaseTime": "2026-12-01T00:00:00"},
+                                                  {"id": "26.5-snap", "type": "snapshot", "releaseTime": "2026-12-10T00:00:00"}]}),
+               "neoforge": "<version>21.1.1</version><version>21.1.2</version><version>26.4.0.1-beta</version>",
+               "forge": json.dumps({"1.21.1": ["1.21.1-52.0.1"]}),
+               "fabric": json.dumps([{"version": "26.4", "stable": True}, {"version": "26.5-snap", "stable": False}]),
+               "quilt": json.dumps([])}
+        d = mcmeta.build(raw)
+        self.assertEqual([r["mc"] for r in d["releases"]], ["1.21.1", "26.4"])
+        self.assertEqual(d["loaders"]["NeoForge"]["1.21.1"]["builds"], 2)
+        self.assertFalse(d["loaders"]["NeoForge"]["26.4"]["stable"])
+        self.assertIn("1.21.1", d["loaders"]["Forge"])
+        self.assertEqual(list(d["loaders"]["Fabric"]), ["26.4"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -18,6 +18,10 @@ Tickets hold the bigger work; this list is for decisions and checks.
 - [ ] **New top bar** (Minecraft, Mods, Items, Mod pack, with the pack's own bar under it). Does the grouping match
       how you work?
 
+- [ ] **Minecraft page**: Ways to play (Vanilla, NeoForge, Forge, Fabric, Quilt) with a "why use it" line each; versions
+      grouped by release line with loader badges; click a version for its page, or compare two. Right wording and order?
+- [ ] **Loader badges**: faded = no builds, dashed = test (beta) builds only. Clear enough?
+
 ## Check that a rule gives the right answer
 
 - [ ] **Library or content**: a pack mod with fewer than 10 items counts as a library (left out of add-ons, listed
@@ -45,6 +49,8 @@ Tickets hold the bigger work; this list is for decisions and checks.
 - [ ] **Run `make review JAR=… EULA=1`** on a real mod you want to look at (you accept the Minecraft EULA).
 - [ ] **Haven license**: the jar says MIT, CurseForge says All Rights Reserved. Which one counts?
 - [ ] **Creative Cobble Gen** is in the cobble Compare group. Remove it?
+
+- [ ] **Version changes** link out to the Minecraft Wiki per release for now. OK until Pack Forge keeps its own notes (PF-32)?
 
 ## Open design questions
 
