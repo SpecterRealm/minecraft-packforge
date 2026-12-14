@@ -37,6 +37,9 @@ public final class Exporters {
         register(new BlocksExporter());
         register(new EmcExporter());
         register(new TooltipsExporter());
+        register(new ModsExporter());
+        register(new BiomesExporter());
+        register(new EntitiesExporter());
         register(new LootExporter());
         register(new LootModifiersExporter());
         register(new AdvancementsExporter());

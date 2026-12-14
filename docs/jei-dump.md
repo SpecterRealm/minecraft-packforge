@@ -101,6 +101,10 @@ Pack Forge with `make mod-collect PACK=<pack>` (Pack Forge repo). Settings are i
 | advancements | advancements.json | every advancement with parent, criteria, rewards (single-player world) |
 | tags | tags.json | resolved item, block, fluid and entity tags |
 | configs | configs.json | every text file in config/ and defaultconfigs/, keyed by path (machine energy and speeds live here) |
+| mods | mods.json | every loaded mod: version, jar, dependencies with version ranges |
+| biomes | biomes.json | every biome: climate and mob spawn lists (single-player world) |
+| entities | entities.json | every entity type: category, size, fire immunity |
+| lootmods | lootmods.json | NeoForge global loot modifiers as loaded (single-player world) |
 | emc | emc.json | ProjectE EMC value per item (only if ProjectE is installed) |
 
 Commands (type in game): `/packforge all`, `/packforge dump <exporter>`, `/packforge probe` (look at a machine: its stored
