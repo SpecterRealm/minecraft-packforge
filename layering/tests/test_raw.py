@@ -72,6 +72,13 @@ class RawTests(unittest.TestCase):
             cfg = load_config(p)
         self.assertTrue(cfg["ores_generate"])
         self.assertEqual(cfg["namespaces"], DEFAULTS["namespaces"])
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "layers.json"
+            p.write_text(json.dumps({"namespaces": ["ars_nouveau"], "raw_items": ["a:b"]}))
+            cfg = load_config(p)
+        self.assertEqual(cfg["namespaces"], DEFAULTS["namespaces"] + ["ars_nouveau"])      # added to, not replaced
+        self.assertIn("minecraft:dirt", cfg["raw_items"])
+        self.assertIn("a:b", cfg["raw_items"])
         self.assertNotIn("bogus", cfg)
         self.assertEqual(load_config(Path("/nonexistent/layers.json")), load_config(None))
 

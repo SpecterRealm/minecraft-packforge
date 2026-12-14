@@ -30,7 +30,8 @@ DEFAULTS = {
         "minecraft:andesite", "minecraft:granite", "minecraft:diorite", "minecraft:deepslate", "minecraft:tuff",
         "minecraft:snow_block", "minecraft:snowball", "minecraft:ice", "minecraft:cactus", "minecraft:sugar_cane",
         "minecraft:vine", "minecraft:pumpkin", "minecraft:melon", "minecraft:bamboo", "minecraft:kelp", "minecraft:seagrass",
-        "minecraft:wheat_seeds", "minecraft:short_grass", "minecraft:fern", "minecraft:dead_bush", "minecraft:lily_pad",
+        "minecraft:wheat_seeds", "minecraft:wheat", "minecraft:carrot", "minecraft:potato", "minecraft:beetroot",
+        "minecraft:beetroot_seeds", "minecraft:melon_seeds", "minecraft:pumpkin_seeds", "minecraft:apple", "minecraft:cocoa_beans", "minecraft:short_grass", "minecraft:fern", "minecraft:dead_bush", "minecraft:lily_pad",
         "minecraft:moss_block", "minecraft:sweet_berries", "minecraft:brown_mushroom", "minecraft:red_mushroom",
     ],
     # Common overworld mobs a player meets early; their drops count as raw.
@@ -44,7 +45,7 @@ DEFAULTS = {
 
 
 def load_config(path: Path | None) -> dict:
-    """The defaults, overridden by the keys present in the pack's layers.json."""
+    """The defaults, with the pack's layers.json on top: lists add to the defaults, ``ores_generate`` replaces."""
     cfg = {k: (list(v) if isinstance(v, list) else v) for k, v in DEFAULTS.items()}
     if path is not None:
         try:
@@ -53,7 +54,7 @@ def load_config(path: Path | None) -> dict:
             data = {}
         for k, v in data.items():
             if k in cfg and type(v) is type(cfg[k]):
-                cfg[k] = v
+                cfg[k] = cfg[k] + [x for x in v if x not in cfg[k]] if isinstance(v, list) else v   # lists add to the defaults
     return cfg
 
 

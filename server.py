@@ -24,6 +24,7 @@ from quests import Book
 from layering import load_config as _layers_config, raw_items as _raw_items
 from layering.depth import blocker as _blocker, compute_depths as _compute_depths, recipe_index as _recipe_index
 from layering.stations import StationMap as _StationMap
+from layering import mapping as _mapping
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -151,8 +152,11 @@ class PackData:
         # Layer 0: raw materials, what the overworld gives by hand or with simple tools (layering/raw.py)
         self.layers_config = _layers_config(self.ref.workspace_dir / "layers.json")
         self.stations = _StationMap(set(self.items), self.tags.get("item", {}), self.ref.workspace_dir / "stations.json")
-        raw = _raw_items(set(self.items), self.tags.get("item", {}), self.sources, self.layers_config)
-        depth = {i: d for i, d in _compute_depths(self.recipes.values(), self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}, stations=self.stations).items() if i in self.items}
+        raw = _raw_items(set(self.items), self.tags.get("item", {}), self.sources, self.layers_config) | {_mapping.WORLD}
+        self.hand_sources = _mapping.load_sources(self.ref.workspace_dir / "sources.json")
+        for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses"):
+            self.__dict__.pop(k, None)
+        depth = {i: d for i, d in _compute_depths(list(self.recipes.values()) + _mapping.source_recipes(self.hand_sources), self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}, stations=self.stations).items() if i in self.items}
         top = max(depth.values(), default=0)
         self.layers: list[list[str]] = [sorted(i for i, d in depth.items() if d == n) for n in range(top + 1)]
         item_to_layer: dict[str, int] = depth
@@ -330,16 +334,86 @@ class PackData:
 
         return expand(item_id, 0)
 
+    def _index(self):
+        if "_by_out" not in self.__dict__:
+            self._by_out = _recipe_index(self.recipes.values(), self.tags.get("item", {}), {i.split(":")[0] for i in self.items})
+        return self._by_out
+
+    def _depth_for_blockers(self) -> dict:
+        return {**self.item_to_layer, "fluid:minecraft:water": 0, "fluid:minecraft:lava": 0}
+
+    def _roots(self) -> dict:
+        if "_roots_cache" not in self.__dict__:
+            idx = self._index()
+            unreached = [i for i in self.items if i not in self.item_to_layer]
+            self._roots_cache = _mapping.roots(unreached, idx, self.tags.get("item", {}), self._depth_for_blockers(), self.stations)
+            holds: dict[str, int] = {}
+            for root, _ in self._roots_cache.values():
+                holds[root] = holds.get(root, 0) + 1
+            self._holds = holds
+        return self._roots_cache
+
+    def mapping(self, q: str = "", status: str = "roots", limit: int = 200, offset: int = 0) -> dict:
+        """Items with no known way to be made (and the ones a person has mapped by hand), most useful to fix first."""
+        roots = self._roots()
+        if "_uses" not in self.__dict__:
+            self._uses = _mapping.usage_counts(self.recipes.values(), self.tags.get("item", {}), {i.split(":")[0] for i in self.items})
+        idx = self._index()
+        counts = {"roots": 0, "no_recipe": 0, "blocked": 0, "mapped": len(self.hand_sources)}
+        rows = []
+        for iid in self.items:
+            if iid in self.item_to_layer and iid not in self.hand_sources:
+                continue
+            if iid in self.hand_sources:
+                st = "mapped"
+            else:
+                st = "no_recipe" if not idx.get(iid) else "blocked"
+                counts[st] += 1
+                if roots[iid][0] == iid:
+                    counts["roots"] += 1
+            root = roots.get(iid, (iid, []))[0]
+            is_root = iid in roots and root == iid
+            if status == "roots" and not (is_root and st != "mapped"):
+                continue
+            if status in ("no_recipe", "blocked", "mapped") and st != status:
+                continue
+            name = self.name_of(iid)
+            if q and q.lower() not in (name + " " + iid).lower():
+                continue
+            src = self.hand_sources.get(iid, {})
+            rows.append({"id": iid, "name": name, "mod": _mod_display(self.items[iid].get("mod") or iid.split(":")[0]),
+                         "status": st, "used_in": self._uses.get(iid, 0), "makes": len(idx.get(iid, [])),
+                         "holds_up": self._holds.get(iid, 0) if is_root else 0,
+                         "root": self.name_of(root) if root != iid else "", "root_id": root if root != iid else "",
+                         "how": src.get("how", ""), "needs": src.get("needs", [])})
+        rows.sort(key=lambda r: (-r["holds_up"], -r["used_in"], r["name"]))
+        return {"total": len(rows), "counts": counts, "rows": rows[offset:offset + limit]}
+
+    def set_source(self, item: str, how: str, needs: list) -> str | None:
+        """Record how an item is made (empty how and needs removes it). Returns an error text or None."""
+        if item not in self.items:
+            return f"{item} is not an item in this pack"
+        bad = [n for n in needs if n not in self.items]
+        if bad:
+            return "not items in this pack: " + ", ".join(bad)
+        if item in needs:
+            return "an item cannot need itself"
+        sources = dict(self.hand_sources)
+        if not how.strip() and not needs:
+            sources.pop(item, None)
+        else:
+            sources[item] = {"how": how.strip(), "needs": needs}
+        _mapping.save_sources(self.ref.workspace_dir / "sources.json", sources)
+        self._compute_layers()
+        return None
+
     def _stuck(self, iid: str) -> str:
         """For an item with no depth: the chain of things it waits on, as names, ending at what cannot be obtained."""
         if iid in self.item_to_layer:
             return ""
         cache = self.__dict__.setdefault("_stuck_cache", {})
         if iid not in cache:
-            if "_by_out" not in self.__dict__:
-                self._by_out = _recipe_index(self.recipes.values(), self.tags.get("item", {}), {i.split(":")[0] for i in self.items})
-            depth = {**self.item_to_layer, "fluid:minecraft:water": 0, "fluid:minecraft:lava": 0}
-            chain = _blocker(iid, self._by_out, self.tags.get("item", {}), depth, self.stations)
+            chain = _blocker(iid, self._index(), self.tags.get("item", {}), self._depth_for_blockers(), self.stations)
             names = [self.name_of(c) if c in self.items else c for c in chain if c]
             end = "no recipe or source found" if chain and chain[-1] == "" else "something it needs cannot be made"
             cache[iid] = " needs ".join(names[:5]) + ": " + end
@@ -1264,6 +1338,11 @@ def make_handler(state: ServerState):
                 self.send_json(tree)
                 return
 
+            if path == "/api/mapping":
+                self.send_json(pack_data.mapping(qs.get("q", [""])[0], qs.get("status", ["roots"])[0],
+                                                 int(qs.get("limit", ["200"])[0] or 200), int(qs.get("offset", ["0"])[0] or 0)))
+                return
+
             if path == "/api/tiers":
                 self.send_json(pack_data.get_tier_board())
                 return
@@ -1338,6 +1417,12 @@ def make_handler(state: ServerState):
                 pack_data.item_to_tier[item_id] = tier_id
                 pack_data.save_milestones()
                 self.send_json({"ok": True, "item": item_id, "tier": tier_id})
+                return
+
+            if path == "/api/mapping/source":
+                err = pack_data.set_source(str(body.get("item", "")), str(body.get("how", "")),
+                                           [n for n in body.get("needs", []) if isinstance(n, str)])
+                self.send_json({"ok": err is None, **({"error": err} if err else {})})
                 return
 
             if path == "/api/tiers/reset":

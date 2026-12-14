@@ -380,6 +380,14 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .board-help { margin: 0 0 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-100); font: 400 12px/1.5 var(--font-sans); color: var(--ink-muted); }
 .board-help summary { cursor: pointer; padding: 8px 12px; font-weight: 600; color: var(--ink); } .board-help-body { padding: 0 14px 6px; max-width: 920px; } .board-help-body p { margin: 0 0 8px; }
 .board-toolbar b { color: var(--ink); margin-right: 6px; }
+.map-controls { display:flex; gap:10px; align-items:center; padding:8px 16px; border-bottom:1px solid var(--line); }
+.map-controls input { margin-left:auto; width:260px; }
+.map-chip { font:500 12px var(--font-sans); padding:4px 10px; border:1px solid var(--line); border-radius:12px; cursor:pointer; margin-right:6px; color:var(--ink-subtle); background:var(--surface-100); }
+.map-chip.on { background:var(--primary-soft); border-color:var(--primary); color:var(--ink); }
+.map-row td { cursor:pointer; } .map-row:hover td { background:var(--surface-200); }
+.map-edit td { height:auto; padding:10px 12px; background:var(--surface-200); cursor:default; }
+.map-edit textarea, .map-edit input { width:100%; box-sizing:border-box; margin:3px 0 8px; font:400 12px var(--font-mono); }
+.map-num { text-align:right; font-family:var(--font-mono); } .map-st-mapped { color:var(--primary); }
 .board-columns { gap: 14px; }
 .board-col { width: 226px; }
 .board-col-head { padding: 9px 11px 8px; } .board-col-title { font: 700 13px/17px var(--font-sans); } .board-col-n { opacity: .75; margin-right: 2px; }
@@ -585,6 +593,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <a id="nav-quests" onclick="goView('quests')">Quests</a>
       <a id="nav-qmap" onclick="goView('qmap')">Quest Map</a>
       <a id="nav-qlist" onclick="goView('qlist')">Quest List</a>
+      <a id="nav-map" onclick="goView('map')" title="Items nobody has said how to make yet, most useful to fix first">Mapping</a>
       <a id="nav-check" onclick="goView('check')">Tier Check</a>
       <a id="nav-export" onclick="goView('export')">Export<span class="nav-dot" id="export-dot" style="display:none"></span></a>
     </nav>
@@ -714,6 +723,17 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
           <div class="tags-detail-empty">Select a tag to see its items</div>
         </div>
       </div>
+    </div>
+
+    <div class="full-view" id="view-map">
+      <div class="board-toolbar">
+        <b>Mapping</b><span id="map-summary">Items with no known way to be made. Say how, and everything built from them gets a depth.</span>
+      </div>
+      <div class="map-controls">
+        <span id="map-chips"></span>
+        <input id="map-q" type="search" placeholder="Search name or id" oninput="mapSearchSoon()">
+      </div>
+      <div class="board-scroll"><div id="map-list"><div class="loading">Loading…</div></div></div>
     </div>
 
     <div class="full-view" id="view-tiers">
@@ -941,6 +961,7 @@ function goView(name) {
   setNavActive('nav-'+name);
   window.location.hash=name;
   if(name==='tiers'&&!_boardLoaded) loadBoard();
+  if(name==='map') loadMap();
   if(name==='check'&&!_checkLoaded) loadCheck();
   if(name==='export') loadExport();
   if(name==='quests') { loadQuests(); if(_qChapter) setTimeout(qFit,0); }
@@ -957,6 +978,7 @@ function handleHash() {
   if(h==='qmap'){ goView('qmap'); return; }
   if(h==='qlist'){ goView('qlist'); return; }
   if(h==='tiers'){ goView('tiers'); return; }
+  if(h==='map'){ goView('map'); return; }
   if(h==='check'){ goView('check'); return; }
   if(h==='tags'){ goView('tags'); return; }
   if(h.startsWith('item/')){
@@ -1901,6 +1923,52 @@ const TIP={
     :d===0?'Depth 0: a raw material, found in the overworld in any biome and gathered by hand or with simple tools. Chest loot does not count.'
     :'Depth '+d+': '+d+' processing step'+(d===1?'':'s')+' from raw materials (craft, smelt, sieve, hammer, machine). A shallow item in a late phase, or a deep one in an early phase, is worth a second look.'
 };
+// ── Mapping: items with no known way to be made ───────────────────────────────
+let _mapStatus='roots',_mapTimer=null,_mapOpen=null,_mapData=null;
+const MAP_CHIPS=[['roots','Start here','Dead ends: fix one and everything waiting on it gets a depth.'],['no_recipe','No recipe','Nothing in the data makes this item.'],
+  ['blocked','Blocked','Has a recipe, but something it needs cannot be made yet.'],['mapped','Mapped by hand','Items you have said how to make.'],['all','All','Every item without a depth, plus the ones mapped by hand.']];
+function mapSearchSoon(){ clearTimeout(_mapTimer); _mapTimer=setTimeout(loadMap,250); }
+function mapFilter(st){ _mapStatus=st; _mapOpen=null; loadMap(); }
+async function loadMap(){
+  const q=document.getElementById('map-q').value.trim();
+  _mapData=await api('/api/mapping?status='+_mapStatus+'&q='+encodeURIComponent(q)+'&limit=200');
+  const c=_mapData.counts;
+  document.getElementById('map-chips').innerHTML=MAP_CHIPS.map(([id,label,tip])=>
+    '<span class="map-chip'+(id===_mapStatus?' on':'')+'" title="'+esc(tip)+'" onclick="mapFilter(\''+id+'\')">'+label+(c[id]!=null?' '+c[id]:'')+'</span>').join('');
+  document.getElementById('map-summary').textContent=_mapData.total+' shown. Sorted by how many items wait on each one, then how many recipes use it.';
+  renderMap();
+}
+function renderMap(){
+  const rows=_mapData.rows; const el=document.getElementById('map-list');
+  if(!rows.length){ el.innerHTML='<div class="board-empty" style="padding:24px">Nothing here.</div>'; return; }
+  const stTxt={no_recipe:'no recipe',blocked:'blocked',mapped:'mapped by hand'};
+  el.innerHTML='<table class="check-table"><thead><tr><th>Item</th><th>Mod</th><th>Status</th><th class="map-num" title="Items with no depth that wait on this one">Holds up</th>'+
+    '<th class="map-num" title="Recipes that use this item">Used in</th><th class="map-num" title="Recipes that make it">Made by</th><th>Waiting on</th></tr></thead><tbody>'+
+    rows.map((r,i)=>'<tr class="map-row" onclick="mapEdit('+i+')"><td title="'+esc(r.id)+'"><b>'+esc(r.name)+'</b></td><td>'+esc(r.mod)+'</td>'+
+      '<td class="map-st-'+r.status+'">'+stTxt[r.status]+'</td><td class="map-num">'+(r.holds_up||'')+'</td><td class="map-num">'+r.used_in+'</td><td class="map-num">'+r.makes+'</td>'+
+      '<td>'+esc(r.status==='mapped'?r.how:(r.root||''))+'</td></tr>'+
+      (_mapOpen===i?mapEditor(r,i):'')).join('')+'</tbody></table>';
+}
+function mapEditor(r,i){
+  return '<tr class="map-edit"><td colspan="7"><div style="font:400 12px var(--font-sans);color:var(--ink-subtle)">'+esc(r.id)+'</div>'+
+    '<label>How is it made? (a note for people)</label><textarea id="map-how" rows="2" placeholder="e.g. Throw a singularity on the ground and blow it up with tiny TNT">'+esc(r.how)+'</textarea>'+
+    '<label>What does it need? Item ids, comma separated. Leave empty if it is simply found or done in the world.</label><input id="map-needs" value="'+esc(r.needs.join(', '))+'" placeholder="ae2:singularity, ae2:tiny_tnt">'+
+    '<button class="btn-sm" onclick="mapSave('+i+')">Save</button> '+(r.status==='mapped'?'<button class="btn-sm" onclick="mapRemove('+i+')">Remove</button> ':'')+
+    '<button class="btn-sm" onclick="goItem(\''+r.id+'\');goSearch()">Open item</button> <span id="map-msg" style="font-size:12px"></span></td></tr>';
+}
+function mapEdit(i){ _mapOpen=(_mapOpen===i?null:i); renderMap(); }
+async function mapSave(i,remove){
+  const r=_mapData.rows[i], msg=document.getElementById('map-msg');
+  const needs=remove?[]:document.getElementById('map-needs').value.split(/[\s,]+/).filter(Boolean);
+  const how=remove?'':document.getElementById('map-how').value;
+  if(!remove&&!how.trim()&&!needs.length){ msg.textContent='Say how it is made, or what it needs.'; return; }
+  msg.textContent='Saving…';
+  const res=await post('/api/mapping/source',{item:r.id,how,needs});
+  if(!res.ok){ msg.textContent=res.error; return; }
+  _boardLoaded=false; _mapOpen=null; loadMap();
+}
+function mapRemove(i){ mapSave(i,true); }
+
 let _moveQueue=Promise.resolve();
 // Move a card at once in the page, then save it; saves run one after another so quick moves keep their order.
 function moveCard(item,toTier){
