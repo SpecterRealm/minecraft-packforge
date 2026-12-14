@@ -53,12 +53,15 @@ Tickets hold the bigger work; this list is for decisions and checks.
 - [ ] **Haven license**: the jar says MIT, CurseForge says All Rights Reserved. Which one counts?
 - [ ] **Creative Cobble Gen** is in the cobble Compare group. Remove it?
 
-- [ ] **Version changes** link out to the Minecraft Wiki per release for now. OK until Pack Forge keeps its own notes (PF-32)?
-
 ## Open design questions
 
-- [ ] **What each version adds, in Pack Forge**: run Mojang's data generator on each release's server jar and diff the
-      registries (new items, blocks, mobs, biomes, enchantments per release). Needs the server jars downloaded. (PF-32)
+- [ ] **Release pages, "What it added"**: from the game's own data (the server jar's data generator, diffed against the
+      release before). Player-facing kinds first (mobs, items, blocks, biomes, structures, enchantments…), the rest folded
+      under "Under the hood". Is the split right?
+- [ ] **Release pages, "What Mojang says"**: Mojang's launcher patch notes, shown as headings and separate lines.
+- [ ] **26.x releases need Java 25** for the data generator; only Java 21 is installed. Install Java 25 (or let
+      Pack Forge download Mojang's Java runtime) so 26.x gets scanned too?
+- [ ] **Your packs vs Mod packs**: a pack is yours unless the registry says `mine = false` (for packs you scan to learn from).
 
 - [ ] **Where tweaks live**: start from the item, save as the pack's own override, and keep defaults in the library?
       Write overrides into the pack repo, or keep them in Pack Forge until export? (PF-29)

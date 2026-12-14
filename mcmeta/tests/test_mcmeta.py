@@ -27,5 +27,15 @@ class T(unittest.TestCase):
         self.assertEqual(list(d["loaders"]["Fabric"]), ["26.4"])
 
 
+    def test_notes_sections(self):
+        got = mcmeta.notes_sections("<p>Intro</p><h2>New Features</h2><ul><li>Added <b>penguins</b></li></ul><h2>Fixes</h2><p>Lots</p>")
+        self.assertEqual([s["heading"] for s in got], ["", "New Features", "Fixes"])
+        self.assertEqual(got[1]["items"], ["Added penguins"])
+
+    def test_diff(self):
+        d = mcmeta.diff({"item": ["a", "b"], "biome": ["x"]}, {"item": ["a", "c"], "biome": ["x"]})
+        self.assertEqual(d, {"item": {"added": ["c"], "removed": ["b"]}})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,13 +1,47 @@
-"""python3 -m mcmeta fetch   refresh Minecraft releases and which loaders support each (metadata only)."""
-import sys
+"""python3 -m mcmeta fetch                     refresh Minecraft releases and which loaders support each (metadata only)
+python3 -m mcmeta notes                     Mojang's patch notes for every release
+python3 -m mcmeta registries [--since 1.20] [--java PATH]
+                                            download each release's server jar, export its registries, delete the jar"""
+import argparse
+import json
 from pathlib import Path
 
-from . import fetch
+from . import _vkey_mc, export_registries, fetch, fetch_notes, load
 
-ROOT = Path(__file__).resolve().parent.parent / "workspace" / "library" / "minecraft.json"
+LIB = Path(__file__).resolve().parent.parent / "workspace" / "library"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="python3 -m mcmeta", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=["fetch", "notes", "registries"])
+    ap.add_argument("--since", default="1.20")
+    ap.add_argument("--java")
+    a = ap.parse_args()
+    if a.cmd == "fetch":
+        d = fetch(LIB / "minecraft.json")
+        print(f"✓ {len(d['releases'])} releases; " + ", ".join(f"{k} {len(v)}" for k, v in d["loaders"].items()))
+    elif a.cmd == "notes":
+        print(f"✓ {fetch_notes(LIB / 'minecraft' / 'notes')} new patch notes")
+    else:
+        import subprocess
+        from headless.__main__ import find_java
+        java = find_java(a.java)
+        jv = int(subprocess.run([java, "-version"], capture_output=True, text=True).stderr.split('"')[1].split(".")[0])
+        rels = [r["mc"] for r in load(LIB / "minecraft.json").get("releases", []) if _vkey_mc(r["mc"]) >= _vkey_mc(a.since)]
+        out = LIB / "minecraft" / "registries"
+        for mc in sorted(rels, key=_vkey_mc):
+            if (out / f"{mc}.json").exists():
+                continue
+            if _vkey_mc(mc) >= _vkey_mc("26") and jv < 25:
+                print(f"· {mc}: needs Java 25 (have {jv}); skipped")
+                continue
+            try:
+                f = export_registries(mc, java, out, LIB / "minecraft" / "work")
+                print(f"✓ {mc}: {sum(len(v) for v in json.loads(f.read_text()).values())} entries")
+            except Exception as e:                    # one bad release should not stop the rest
+                print(f"✗ {mc}: {e}")
+    return 0
+
 
 if __name__ == "__main__":
-    if sys.argv[1:] != ["fetch"]:
-        raise SystemExit(__doc__)
-    d = fetch(ROOT)
-    print(f"✓ {len(d['releases'])} releases; " + ", ".join(f"{k} {len(v)}" for k, v in d["loaders"].items()))
+    raise SystemExit(main())

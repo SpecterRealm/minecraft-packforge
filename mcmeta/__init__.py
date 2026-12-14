@@ -39,6 +39,10 @@ LOADERS = [
 ]
 
 
+def _vkey_mc(v: str) -> tuple:
+    return tuple(int(x) if x.isdigit() else 0 for x in v.split("."))
+
+
 def wiki(mc: str) -> str:
     return f"https://minecraft.wiki/w/Java_Edition_{mc}"
 
@@ -95,3 +99,168 @@ def load(path: Path) -> dict:
         return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+# ── What each release added ─────────────────────────────────────────────────────
+# Two sources, for two readers: Mojang's own patch notes (what they say changed and why it matters) and the game's
+# data generator run on each release's server jar (every item, block, mob, biome… it has; diffed between releases,
+# it shows what came in, including things the notes skip).
+
+NOTES = "https://launchercontent.mojang.com/v2/javaPatchNotes.json"
+NOTES_BASE = "https://launchercontent.mojang.com/v2/"
+
+
+def notes_sections(body: str) -> list[dict]:
+    """Patch-note HTML as [{heading, items: [text]}]: headings start a section, paragraphs and list items go in it."""
+    from html.parser import HTMLParser
+
+    class P(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.out, self.buf, self.tag = [{"heading": "", "items": []}], [], None
+
+        def handle_starttag(self, tag, attrs):
+            if tag in ("h1", "h2", "h3", "h4", "p", "li"):
+                self.flush()
+                self.tag = tag
+
+        def handle_endtag(self, tag):
+            if tag in ("h1", "h2", "h3", "h4", "p", "li"):
+                self.flush()
+
+        def handle_data(self, data):
+            self.buf.append(data)
+
+        def flush(self):
+            text = re.sub(r"\s+", " ", "".join(self.buf)).strip()
+            self.buf = []
+            if not text:
+                return
+            if self.tag in ("h1", "h2", "h3", "h4"):
+                self.out.append({"heading": text, "level": int(self.tag[1]), "items": []})
+            else:
+                self.out[-1]["items"].append(text)
+
+    p = P()
+    p.feed(body)
+    p.flush()
+    return [s for s in p.out if s["heading"] or s["items"]]
+
+
+def fetch_notes(out_dir: Path) -> int:
+    """Mojang's patch notes for every full release, one file per release."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    n = 0
+    for e in json.loads(_get(NOTES))["entries"]:
+        if e.get("type") != "release":
+            continue
+        f = out_dir / f"{e['version']}.json"
+        if f.exists():
+            continue
+        body = json.loads(_get(NOTES_BASE + e["contentPath"])).get("body", "")
+        f.write_text(json.dumps({"version": e["version"], "title": e["title"], "date": e["date"][:10],
+                                 "image": NOTES_BASE.rstrip("/") + e["image"]["url"] if e.get("image") else "",
+                                 "sections": notes_sections(body)}, indent=1), encoding="utf-8")
+        n += 1
+    return n
+
+
+def registries_of(report: dict) -> dict[str, list[str]]:
+    """{registry: [ids]} from the data generator's reports/registries.json, short names (item, block, entity_type…)."""
+    return {k.split(":", 1)[1]: sorted(v.get("entries", {})) for k, v in report.items()}
+
+
+_PLURAL = {"recipes": "recipe", "loot_tables": "loot_table", "advancements": "advancement", "structures": "structure",
+           "item_modifiers": "item_modifier", "predicates": "predicate", "functions": "function"}
+
+
+def data_ids(root: Path) -> dict[str, list[str]]:
+    """Data-driven content the generator writes (biomes, enchantments, recipes, structures…): {kind: [ids]}.
+    Folder names that went singular in 1.21 are made singular so releases compare. Tags are left out."""
+    out: dict[str, set] = {}
+    if not root.exists():
+        return {}
+    for f in root.rglob("*.json"):
+        rel = f.relative_to(root).parts
+        if rel[0] == "tags" or len(rel) < 2:
+            continue
+        top = _PLURAL.get(rel[0], rel[0])
+        kind = "/".join([top, *rel[1:-1]]) if top == "worldgen" else top
+        sub = "/".join(rel[1:-1]) if top != "worldgen" else ""
+        out.setdefault(kind, set()).add("minecraft:" + (sub + "/" if sub else "") + f.stem)
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def diff(older: dict, newer: dict) -> dict[str, dict]:
+    """{registry: {added: [...], removed: [...]}} for registries that changed."""
+    out = {}
+    for reg in sorted(set(older) | set(newer)):
+        a, b = set(older.get(reg, [])), set(newer.get(reg, []))
+        if a != b:
+            out[reg] = {"added": sorted(b - a), "removed": sorted(a - b)}
+    return out
+
+
+def export_registries(mc: str, java: str, out_dir: Path, work: Path) -> Path:
+    """Download one release's server jar, run the data generator's reports (no server is started, so no EULA), keep
+    reports/registries.json as <mc>.json, and delete the jar."""
+    import shutil
+    import subprocess
+    man = json.loads(_get(SOURCES["mojang"]))
+    url = next(v["url"] for v in man["versions"] if v["id"] == mc)
+    server = json.loads(_get(url))["downloads"]["server"]
+    tmp = work / mc
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True)
+    jar = tmp / "server.jar"
+    req = urllib.request.Request(server["url"], headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=300) as r, open(jar, "wb") as f:
+        shutil.copyfileobj(r, f)
+    import hashlib
+    if hashlib.sha1(jar.read_bytes()).hexdigest() != server["sha1"]:
+        raise RuntimeError(f"{mc}: server jar checksum does not match Mojang's")
+    run = subprocess.run([java, "-DbundlerMainClass=net.minecraft.data.Main", "-jar", "server.jar", "--reports", "--server", "--output", "out"],
+                         cwd=tmp, capture_output=True, text=True, timeout=900)
+    rep = tmp / "out" / "reports" / "registries.json"
+    if not rep.exists():
+        raise RuntimeError(f"{mc}: data generator wrote no registries ({run.stderr.strip()[-300:]})")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    dest = out_dir / f"{mc}.json"
+    regs = registries_of(json.loads(rep.read_text(encoding="utf-8")))
+    regs.update(data_ids(tmp / "out" / "data" / "minecraft"))
+    dest.write_text(json.dumps(regs), encoding="utf-8")
+    if (tmp / "eula.txt").exists():
+        raise RuntimeError(f"{mc}: the data generator wrote eula.txt; stopping to check")
+    shutil.rmtree(tmp, ignore_errors=True)
+    return dest
+
+
+# Kinds a player sees, in the order to show them; everything else is "under the hood".
+SHOWN = [("entity_type", "Mobs and entities"), ("item", "Items"), ("block", "Blocks"), ("worldgen/biome", "Biomes"),
+         ("worldgen/structure", "Structures"), ("enchantment", "Enchantments"), ("mob_effect", "Effects"), ("potion", "Potions"),
+         ("trim_pattern", "Armor trims"), ("trim_material", "Trim materials"), ("painting_variant", "Paintings"),
+         ("jukebox_song", "Music discs"), ("banner_pattern", "Banner patterns"), ("instrument", "Instruments"),
+         ("wolf_variant", "Wolf variants"), ("recipe", "Recipes"), ("advancement", "Advancements")]
+
+
+def changes(older: dict, newer: dict) -> dict:
+    """What a newer release added and removed against an older one, split into what players see and the rest."""
+    d = diff(older, newer)
+    label = dict(SHOWN)
+    shown = [{"kind": k, "label": label[k], **d[k]} for k, _ in SHOWN if k in d]
+    rest = [{"kind": k, "added": len(v["added"]), "removed": len(v["removed"])} for k, v in d.items() if k not in label]
+    return {"shown": shown, "under_the_hood": rest}
+
+
+def load_registries(lib: Path, mc: str) -> dict | None:
+    try:
+        return json.loads((lib / "minecraft" / "registries" / f"{mc}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def load_notes(lib: Path, mc: str) -> dict | None:
+    try:
+        return json.loads((lib / "minecraft" / "notes" / f"{mc}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None

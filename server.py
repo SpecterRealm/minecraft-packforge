@@ -1172,7 +1172,7 @@ class PackData:
             except (OSError, ValueError, KeyError):
                 mc, ids = "", set()
             loader = next((n for i, n in (("neoforge", "NeoForge"), ("forge", "Forge"), ("fabricloader", "Fabric"), ("quilt_loader", "Quilt")) if i in ids), "")
-            out.append({"name": p.name, "mc": mc, "loader": loader})
+            out.append({"name": p.name, "mc": mc, "loader": loader, "mine": p.mine})
         return out
 
     def _mcdata(self) -> dict:
@@ -1187,7 +1187,8 @@ class PackData:
         packs = self._all_packs()
         L = d.get("loaders", {})
         rel = [{"mc": r["mc"], "date": r["date"], "library": per_v.get(r["mc"], 0),
-                "packs": [p["name"] for p in packs if p["mc"] == r["mc"]],
+                "mod_ids": sorted(m for m, vs in claims.items() if r["mc"] in vs),
+                "packs": [p["name"] for p in packs if p["mc"] == r["mc"]], "mine": [p["name"] for p in packs if p["mc"] == r["mc"] and p["mine"]],
                 "loaders": {n: {"stable": v[r["mc"]]["stable"]} for n, v in L.items() if r["mc"] in v}}
                for r in d.get("releases", [])]
         loaders = [{**l, "versions": len(L.get(l["name"], {})) if l["name"] != "Vanilla" else len(rel),
@@ -1203,7 +1204,11 @@ class PackData:
         L = d.get("loaders", {})
         claims = self._lib_claims()
         mods = sorted((m for m, vs in claims.items() if mc in vs), key=lambda m: self._name(m).lower())
+        prev = rels[i + 1]["mc"] if i + 1 < len(rels) else None
+        new, old = _mcm.load_registries(self.library_dir, mc), _mcm.load_registries(self.library_dir, prev) if prev else None
         return {"has_data": True, "mc": mc, "date": rels[i]["date"], "wiki": _mcm.wiki(mc),
+                "notes": _mcm.load_notes(self.library_dir, mc), "scanned": new is not None,
+                "changes": _mcm.changes(old, new) if new is not None and old is not None else None,
                 "previous": rels[i + 1]["mc"] if i + 1 < len(rels) else None, "next": rels[i - 1]["mc"] if i > 0 else None,
                 "loaders": [{**l, "has": l["name"] == "Vanilla" or mc in L.get(l["name"], {}),
                              **(L.get(l["name"], {}).get(mc) or {})} for l in _mcm.LOADERS],
@@ -1223,7 +1228,13 @@ class PackData:
         va, vb = self.minecraft_version(a), self.minecraft_version(b)
         ma, mb = {m["id"] for m in va["mods"]}, {m["id"] for m in vb["mods"]}
         nm = lambda s: [{"id": m, "name": self._name(m)} for m in sorted(s, key=lambda m: self._name(m).lower())]
+        ra, rb = _mcm.load_registries(self.library_dir, a), _mcm.load_registries(self.library_dir, b)
+        for r in between:
+            n = _mcm.load_notes(self.library_dir, r["mc"])
+            r["notes_title"] = n["title"] if n else ""
         return {"has_data": True, "older": a, "newer": b, "between": between,
+                "changes": _mcm.changes(ra, rb) if ra is not None and rb is not None else None,
+                "missing_scans": [x for x in (a, b) if _mcm.load_registries(self.library_dir, x) is None],
                 "loaders": [{"name": la["name"], "short": la["short"], "color": la["color"], "older": la["has"], "newer": lb["has"],
                              "older_stable": la.get("stable", True), "newer_stable": lb.get("stable", True)}
                             for la, lb in zip(va["loaders"], vb["loaders"])],

@@ -1,7 +1,7 @@
 PACK           ?= liminal
 AUTO           ?= all
 
-.PHONY: mc-fetch upgrade-check review library-scan serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
+.PHONY: mc-fetch mc-notes mc-registries upgrade-check review library-scan serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
 
 serve:
 	@python3 server.py
@@ -35,6 +35,12 @@ review:             ## add a mod for review: JAR=path or URL=direct .jar link; E
 
 mc-fetch:           ## refresh Minecraft releases and which loaders support each (metadata only)
 	@python3 -m mcmeta fetch
+
+mc-notes:           ## Mojang's patch notes for every Minecraft release
+	@python3 -m mcmeta notes
+
+mc-registries:      ## what each release has (items, blocks, mobs, biomes…): downloads each server jar, runs the data generator, deletes the jar
+	@python3 -m mcmeta registries --since "$(or $(SINCE),1.20)"
 
 upgrade-check:      ## ask Modrinth which of the pack's mods have builds for newer Minecraft versions (metadata only)
 	@python3 -m library upgrade --pack "$(PACK)"
