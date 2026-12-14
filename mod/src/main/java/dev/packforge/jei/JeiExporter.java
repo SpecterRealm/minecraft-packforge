@@ -27,6 +27,8 @@ import java.util.Optional;
  * set -Dpackforge.jei.data=true to dump them too.
  */
 public class JeiExporter implements Exporter {
+    private static final JsonArray DIAG = new JsonArray();
+    private static final JsonArray RAW = new JsonArray();
     private static final int MAX_ALTERNATIVES = 40;
     private static final int MAX_RECIPES_PER_CATEGORY = 5000;
 
@@ -42,6 +44,7 @@ public class JeiExporter implements Exporter {
         IFocusGroup none = rt.getJeiHelpers().getFocusFactory().getEmptyFocusGroup();
 
         JsonObject root = new JsonObject();
+        DIAG.asList().clear(); RAW.asList().clear();
         JsonArray categories = new JsonArray();
         JsonArray runtime = new JsonArray();
         int errors = 0;
@@ -68,6 +71,8 @@ public class JeiExporter implements Exporter {
         root.add("categories", categories);
         root.add("runtime", runtime);
         root.addProperty("errors", errors);
+        root.add("diagnostics", DIAG);
+        root.add("rawSamples", RAW);
         return root;
     }
 
@@ -77,13 +82,14 @@ public class JeiExporter implements Exporter {
     }
 
     private static <T> int dumpTyped(IJeiRuntime rt, IRecipeManager rm, IRecipeCategory<T> cat, IFocusGroup none, JsonArray out) {
-        int errors = 0, n = 0;
+        int errors = 0, n = 0, empty = 0;
+        String first = null;
         List<T> recipes = rm.createRecipeLookup(cat.getRecipeType()).includeHidden().get().toList();
         for (T recipe : recipes) {
             if (n++ >= MAX_RECIPES_PER_CATEGORY) break;
             try {
                 Optional<IRecipeLayoutDrawable<T>> layout = rm.createRecipeLayoutDrawable(cat, recipe, none);
-                if (layout.isEmpty()) continue;
+                if (layout.isEmpty()) { empty++; continue; }
                 JsonObject r = new JsonObject();
                 r.addProperty("category", cat.getRecipeType().getUid().toString());
                 JsonArray in = new JsonArray(), outs = new JsonArray(), cats = new JsonArray();
@@ -102,7 +108,28 @@ public class JeiExporter implements Exporter {
                 out.add(r);
             } catch (Throwable t) {
                 errors++;
+                if (first == null) first = t.toString();
             }
+        }
+        if (empty > 0 || errors > 0) {
+            JsonObject d = new JsonObject();
+            d.addProperty("category", cat.getRecipeType().getUid().toString());
+            d.addProperty("emptyLayouts", empty);
+            d.addProperty("errors", errors);
+            if (first != null) d.addProperty("firstError", first);
+            DIAG.add(d);
+        }
+        // Always keep a couple of raw recipes so the shape is visible even when no layout could be built
+        JsonArray raw = new JsonArray();
+        for (int i = 0; i < Math.min(2, recipes.size()); i++) {
+            String text = String.valueOf(recipes.get(i));
+            raw.add(text.length() > 400 ? text.substring(0, 400) : text);
+        }
+        if (!raw.isEmpty()) {
+            JsonObject r = new JsonObject();
+            r.addProperty("category", cat.getRecipeType().getUid().toString());
+            r.add("samples", raw);
+            RAW.add(r);
         }
         return errors;
     }

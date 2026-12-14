@@ -66,8 +66,21 @@ public final class Exporters {
         }
     }
 
-    /** Called when some data became available: runs the exporters named in -Dpackforge.auto that are ready. */
+    private static volatile int waitTicks = 0;
+
+    /** Called when some data became available: runs the auto exporters after a short wait (default 100 ticks) so the game settles. */
     public static void autoRun() {
+        if (!dev.packforge.Config.get("auto", "").isBlank() && waitTicks == 0) {
+            waitTicks = Math.max(1, Integer.parseInt(dev.packforge.Config.get("delay", "100")));
+        }
+    }
+
+    /** Client tick: counts the wait down, then runs the auto exporters. */
+    public static void tick() {
+        if (waitTicks > 0 && --waitTicks == 0) runAuto();
+    }
+
+    private static void runAuto() {
         String auto = dev.packforge.Config.get("auto", "");
         if (auto.isBlank()) return;
         List<String> wanted = List.of(auto.split(","));

@@ -27,6 +27,7 @@ public class PackForge {
     public static final Logger LOG = LoggerFactory.getLogger("PackForge");
 
     public PackForge() {
+        NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, e -> Exporters.tick());
         NeoForge.EVENT_BUS.addListener(RegisterClientCommandsEvent.class, e -> e.getDispatcher().register(
             Commands.literal("packforge")
                 .then(Commands.literal("list").executes(c -> {

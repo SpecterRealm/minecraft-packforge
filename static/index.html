@@ -1953,7 +1953,7 @@ function renderMach(){
     rows.map((r,i)=>'<tr class="map-row" onclick="machEdit('+i+')"><td title="'+esc(r.type)+'"><b>'+esc(r.short)+'</b></td><td>'+esc(r.mod)+'</td><td class="map-num">'+r.count+'</td>'+
       '<td>'+esc(r.outs.join(', '))+'</td><td>'+esc(r.stations.slice(0,3).join(' | '))+(r.stations.length>3?' …':'')+
       (r.depth!=null?' <span style="color:var(--ink-subtle)">(depth '+r.depth+')</span>':(r.reachable===false?' <span style="color:var(--danger,#e55)" title="The machine itself has no known way to be made">(not obtainable)</span>':''))+'</td>'+
-      '<td class="'+(r.status==='mapped'?'map-st-mapped':'')+'">'+stTxt[r.status]+'</td></tr>'+(_machOpen===i?machEditor(r,i):'')).join('')+'</tbody></table>';
+      '<td class="'+(r.status==='mapped'?'map-st-mapped':'')+'">'+(r.source==='jei'?'from JEI':r.source==='pack'?'mine':stTxt[r.status])+'</td></tr>'+(_machOpen===i?machEditor(r,i):'')).join('')+'</tbody></table>';
 }
 function machEditor(r,i){
   return '<tr class="map-edit"><td colspan="6"><div style="font:400 12px var(--font-sans);color:var(--ink-subtle)">'+esc(r.type)+'</div>'+

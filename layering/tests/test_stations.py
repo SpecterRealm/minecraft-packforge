@@ -42,5 +42,22 @@ class StationTests(unittest.TestCase):
         self.assertIn("m:dust", compute_depths([loose], {}, {"m:ore"}, stations=self.sm()))   # no machine known: free
 
 
+class JeiTests(unittest.TestCase):
+    def test_jei_catalysts_become_stations_and_yield_to_the_pack_file(self):
+        import json, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            j = Path(d) / "jei.json"
+            j.write_text(json.dumps({"data": {"categories": [
+                {"uid": "m:crusher", "catalysts": ["m:bronze_mixer", "fluid:x", "gone:y"]}, {"uid": "m:none", "catalysts": []}]}}))
+            sm = StationMap(ITEMS, {}, None, None, j)
+            self.assertEqual(sm.describe("m:crusher")[0], "jei")
+            self.assertEqual(sm.slots("m:crusher"), [["m:bronze_mixer"]])
+            self.assertEqual(sm.describe("m:none")[0], "none")
+            sm2 = StationMap(ITEMS, {}, None, None, j)
+            sm2.pack = {"m:crusher": ["m:crusher"]}; sm2.table = {**sm2.jei, **sm2.pack}
+            self.assertEqual(sm2.describe("m:crusher")[0], "pack")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,6 +1,6 @@
 """Which machine (station) each recipe type needs, so an item made in a machine is no shallower than the machine.
 
-Sources, in order: the hand-edited ``analysis/stations.json`` (shared with the layer engine), a pack's own
+Sources, in order: your own file; what JEI reported (``capture/mod/jei.json`` from the game mod); the hand-edited ``analysis/stations.json`` (shared with the layer engine), a pack's own
 ``workspace/<pack>/stations.json`` (same format, wins), then a guess from the item list: a recipe type ``mod:crusher``
 is made in the item ``mod:crusher`` or ``mod:*_crusher`` (``modern_industrialization:bronze_crusher``) or
 ``mod:crusher_machine``. Vanilla and bare types (crafting, smelting) need no station: they would add one to everything.
@@ -23,6 +23,20 @@ def _load(path: Path | None) -> dict:
         return {}
 
 
+def load_jei(path: Path | None, items: set) -> dict[str, list]:
+    """{recipe type: [machine items]} from the game mod's jei.json: each category's catalysts that are items of this pack."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8")).get("data", {}) if path else {}
+    except (OSError, ValueError):
+        return {}
+    out: dict[str, list] = {}
+    for c in data.get("categories", []):
+        cats = [x for x in c.get("catalysts", []) if x in items]
+        if cats and c.get("uid"):
+            out[c["uid"]] = cats
+    return out
+
+
 def write_pack_table(path: Path, table: dict) -> None:
     """Save a pack's own recipe-type table, keeping any other keys the file has."""
     try:
@@ -40,11 +54,13 @@ def is_free(rtype: str) -> bool:
 
 
 class StationMap:
-    def __init__(self, items: set, item_tags: dict, pack_file: Path | None = None, shared: Path | None = SHARED):
+    def __init__(self, items: set, item_tags: dict, pack_file: Path | None = None, shared: Path | None = SHARED,
+                 jei_file: Path | None = None):
         self.items = sorted(items)
         self.item_tags = item_tags
         self.shared, self.pack = _load(shared), _load(pack_file)
-        self.table = {**self.shared, **self.pack}
+        self.jei = load_jei(jei_file, set(items))
+        self.table = {**self.shared, **self.jei, **self.pack}
         self.guessed: dict[str, list[str]] = {}
         self._cache: dict[str, list[list[str]]] = {}
 
@@ -88,6 +104,8 @@ class StationMap:
             return "pack", self.pack[rtype]
         if is_free(rtype):
             return "free", []
+        if rtype in self.jei:
+            return "jei", self.jei[rtype]
         if rtype in self.shared:
             return "shared", self.shared[rtype]
         self.slots(rtype)

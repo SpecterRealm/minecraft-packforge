@@ -151,7 +151,8 @@ class PackData:
 
         # Layer 0: raw materials, what the overworld gives by hand or with simple tools (layering/raw.py)
         self.layers_config = _layers_config(self.ref.workspace_dir / "layers.json")
-        self.stations = _StationMap(set(self.items), self.tags.get("item", {}), self.ref.workspace_dir / "stations.json")
+        self.stations = _StationMap(set(self.items), self.tags.get("item", {}), self.ref.workspace_dir / "stations.json",
+                                      jei_file=self.ref.workspace_dir / "capture" / "mod" / "jei.json")
         raw = _raw_items(set(self.items), self.tags.get("item", {}), self.sources, self.layers_config) | {_mapping.WORLD}
         self.hand_sources = _mapping.load_sources(self.ref.workspace_dir / "sources.json")
         for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses"):
@@ -406,7 +407,7 @@ class PackData:
         rows = []
         for t, e in self._types.items():
             src, alts = self.stations.describe(t)
-            st = {"pack": "mapped", "shared": "mapped", "guess": "guess", "free": "free", "none": "none"}[src]
+            st = {"pack": "mapped", "jei": "mapped", "shared": "mapped", "guess": "guess", "free": "free", "none": "none"}[src]
             if src in ("pack", "shared") and not alts:
                 st = "free"
             slots = self.stations.slots(t)
