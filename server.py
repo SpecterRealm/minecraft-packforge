@@ -40,6 +40,7 @@ import packissues as _pi
 import overlap as _ov
 import compare as _cmp
 import library as _lib
+from library import review as _review
 import categories as _cat
 from layering.depth import outputs as _outputs
 from layering.stations import is_free as _layer_free
@@ -200,7 +201,7 @@ class PackData:
                                       jei_file=self.ref.workspace_dir / "capture" / "mod" / "jei.json")
         raw = _raw_items(set(self.items), self.tags.get("item", {}), self.sources, self.layers_config) | {_mapping.WORLD}
         self.hand_sources = _mapping.load_sources(self.ref.workspace_dir / "sources.json")
-        for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses", "_cats"):
+        for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses", "_cats", "_review", "_conflicts"):
             self.__dict__.pop(k, None)
         harvest, self.harvest_gated = [], set()
         if self.layers_config.get("harvest_needs_tools", True):
@@ -676,6 +677,45 @@ class PackData:
         except ValueError as e:
             return {"has_data": False, "error": str(e)}
 
+    def pack_minecraft(self) -> str:
+        try:
+            return json.loads((self.ref.workspace_dir / "capture" / "mod" / "items.json").read_text(encoding="utf-8")).get("minecraft", "")
+        except (OSError, ValueError):
+            return ""
+
+    def recommend(self, mod: str, lib: dict) -> dict:
+        """Why a library mod would (or would not) suit this pack: it builds on or works with the pack's mods, its recipes use
+        them, or it adds a kind of thing the pack has little of; and whether it can load here at all."""
+        here = self._pack_mod_ids()
+        cats = self.categories()
+        ver = (lib.get("versions") or {}).get(lib.get("latest"), {})
+        why, blocked = [], []
+        mc = self.pack_minecraft()
+        if ver:
+            if mc and mc not in _mc_supports(ver.get("mc", "")):
+                blocked.append(f"not built for Minecraft {mc}")
+            if ver.get("loader") and ver["loader"] != "NeoForge":
+                blocked.append(f"{ver['loader']} only")
+            missing = [d["id"] for d in ver.get("deps", []) if d.get("type") == "required" and d["id"] not in here]
+            if missing:
+                blocked.append("needs " + ", ".join(missing))
+            for d in ver.get("deps", []):
+                if d["id"] in here and d["id"] in cats["anchors"]:
+                    why.append(("add-on for " if d.get("type") == "required" else "works with ") + cats["anchors"][d["id"]])
+            for m in ver.get("works_with", {}):
+                if m in here:
+                    why.append("has content for " + _mod_display(m))
+        elif lib.get("loaders") and ("NeoForge" not in lib["loaders"] or "no NeoForge" in lib["loaders"]):
+            blocked.append("no NeoForge build")
+        rv = self.review_data().get(mod)
+        if rv:
+            why += [f"its recipes use {_mod_display(m)} ({n})" for m, n in rv["links"][:3]]
+            pack_count = Counter(c["name"] for v in cats["mods"].values() for c in v.get("adds", []))
+            for c in rv["categories"]["adds"]:
+                if c["source"] == "items" and pack_count.get(c["name"], 0) < 3:
+                    why.append(f"adds {c['name']}, which the pack has little of")
+        return {"why": list(dict.fromkeys(why)), "blocked": blocked}
+
     def library_list(self) -> dict:
         """Library mods that are not in this pack (candidates, ones to review, ones kept from other packs)."""
         here = {i.split(":")[0] for i in self.items}
@@ -688,7 +728,10 @@ class PackData:
                 continue                                   # scanned from this pack's jars: it is here, just adds no items
             out.append({"id": mod, "name": d.get("name", mod), "status": d.get("status", ""), "summary": d.get("summary", ""),
                         "loaders": d.get("loaders", ""), "license": d.get("license", ""), "links": d.get("links", {}),
-                        **{k: v for k, v in self._lib_brief(mod).items() if k in ("logo", "mc", "mc_ok", "loader", "themes")}})
+                        **{k: v for k, v in self._lib_brief(mod).items() if k in ("logo", "mc", "mc_ok", "loader", "themes")},
+                        "recommend": self.recommend(mod, d),
+                        "categories": (self.review_data().get(mod) or {}).get("categories", {}).get("adds", []),
+                        "items": len((self.review_data().get(mod) or {}).get("items", []))})
         return {"mods": sorted(out, key=lambda m: (m["status"] != "to review", m["name"].lower()))}
 
     def library_save(self, body: dict) -> str | None:
@@ -698,7 +741,7 @@ class PackData:
             return str(e)
         return None
 
-    def _cmp_row(self, iid: str, hand: dict, libc: dict | None = None) -> dict:
+    def _cmp_row(self, iid: str, hand: dict, libc: dict | None = None, review: dict | None = None) -> dict:
         d = self._cmp_data()
         mod = self.items.get(iid, {}).get("mod") or iid.split(":")[0]
         auto = _cmp.from_tooltip(d["tips"].get(iid, []))
@@ -714,6 +757,9 @@ class PackData:
         m["used_in"] = len(self.recipes_using_item.get(iid, []))
         rec = d["craft"].get(iid)
         cost = [f"{c['count']}× {self.name_of(c['what']) if c['what'] in self.items else c['what']}" for c in _gens.crafting_cost(rec)] if rec else []
+        if review:                                         # a mod under review: not in the pack, layer estimated from its recipe
+            return {"id": iid, "name": review["name"], "mod": _mod_display(mod), "layer": review["layer"], "emc": None, "cost": review["cost"],
+                    "review": True, **m}
         return {"id": iid, "name": self.name_of(iid), "mod": _mod_display(mod), "layer": self.item_to_layer.get(iid), "emc": d["emc"].get(iid),
                 "cost": cost, **m}
 
@@ -755,7 +801,8 @@ class PackData:
         groups = []
         for g in data["groups"]:
             libc: dict = {}
-            rows = [self._cmp_row(i, data["values"].get(i, {}), libc) for i in g["items"] if i in self.items]
+            rv_items = {x["id"]: x for v in self.review_data().values() for x in v["items"]}
+            rows = [self._cmp_row(i, data["values"].get(i, {}), libc, rv_items.get(i)) for i in g["items"] if i in self.items or i in rv_items]
             plan = [i for i in g.get("plan", []) if i in g["items"]]
             _cmp.flags(rows)
             _cmp.plan_flags(rows, plan)
@@ -792,7 +839,7 @@ class PackData:
             if g is None:
                 return "no such group"
             for i in body.get("add", []):
-                if i in self.items and i not in g["items"]:
+                if (i in self.items or any(x["id"] == i for v in self.review_data().values() for x in v["items"])) and i not in g["items"]:
                     g["items"].append(i)
             if body.get("remove") in g["items"]:
                 g["items"].remove(body["remove"])
@@ -826,7 +873,9 @@ class PackData:
             probed = {it["id"]: "stone" in _cmp.tool_stats(it.get("tool")).get("jobs", []) for it in self._cap_json("items.json").get("items", []) if "tool" in it}
             return sorted({i for i in tagged if probed.get(i, True)} | {i for i, ok in probed.items() if ok and i in self.items})
         if kind == "cobble":
-            return [i for i in self.items if re.search(r"^cobblegengalore:block_gen_|^createcobblestone:mechanical_generator$", i)]
+            rx = re.compile(r"^cobblegengalore:block_gen_|^createcobblestone:mechanical_generator$|cobble_?gen")
+            review = [x["id"] for v in self.review_data().values() for x in v["items"] if rx.search(x["id"]) and not re.search("upgrade|creative", x["id"])]
+            return [i for i in self.items if rx.search(i)] + review
         rx = re.compile(r"(generator|dynamo|turbine|solar_panel|magmator|furnator|boiler|water_wheel|steam_engine|windmill_bearing)", re.I)
         skip = re.compile(r"^(mcw|minecraft:|mekanism:upgrade|mekanismgenerators:(turbine_blade|module))|reactor|upgrade|casing|valve|addon|dummy|vent|rotor|coupling|blade|_port|bearing")
         return sorted(i for i in self.items if (rx.search(i.partition(":")[2]) or _cmp.from_tooltip(d["tips"].get(i, []))) and not skip.search(i))
@@ -896,7 +945,7 @@ class PackData:
                          "warnings": (run.get("log") or {}).get("warnings"), "startup_s": (run.get("log") or {}).get("startup_s"),
                          "tested": bool(run), "categories": (mc := cats["mods"].get(mid) or {}).get("adds", []),
                          "decorative_only": mc.get("decorative_only", False), "theme_hints": mc.get("theme_hints", []),
-                         "power": cats["power"].get(mid, {}),
+                         "power": cats["power"].get(mid, {}), "conflicts": self.conflicts().get(mid, []),
                          **self._lib_brief(mid)})
         key = {"items": lambda r: -r["items"], "recipes": lambda r: -r["recipes"], "needed": lambda r: -len(r["needed_by"]),
                "used": lambda r: -r["recipes_use_it"], "errors": lambda r: -(r["errors"] or 0), "name": lambda r: r["name"].lower()}.get(sort, lambda r: -r["items"])
@@ -929,6 +978,15 @@ class PackData:
                 machines.append({"type": t, "recipes": sum(1 for r in self.recipes.values() if r.get("type") == t),
                                  "machines": [{"id": x, "name": self.name_of(x)} for x in st[:6]]})
         machines.sort(key=lambda m: -m["recipes"])
+        rv = None if mine else self.review_data().get(mod)
+        if rv:                                             # not in the pack: what its headless run showed
+            groups: dict[str, list] = {}
+            for it in rv["items"]:
+                for c in it["categories"] or ["Other"]:
+                    groups.setdefault(c, []).append(it)
+            adds = [{"category": c, "parent": _cat.parent(c), "count": len(v), "definition": _cat.DEFINITIONS.get(c, ""),
+                     "top": [{"id": x["id"], "name": x["name"], "layer": x["layer"], "cost": x["cost"], "power": x["power"]} for x in v[:16]]}
+                    for c, v in sorted(groups.items(), key=lambda kv: -len(kv[1]))]
         uses_mine, mine_uses = Counter(), Counter()
         mine_set = set(mine)
         for i in mine:
@@ -947,13 +1005,14 @@ class PackData:
         return {"id": mod, "name": lib.get("name") or _mod_display(mod), "version": lib.get("latest", ""), **brief,
                 "license": lib.get("license", ""), "links": lib.get("links", {}), "summary": lib.get("summary", ""), "notes": lib.get("notes", ""),
                 "items": len(mine), "recipes": sum(1 for r in self.recipes if r.split(":", 1)[0] == mod),
-                "categories": mc.get("adds", []), "decorative_only": mc.get("decorative_only", False), "theme_hints": mc.get("theme_hints", []),
+                "categories": mc.get("adds", []) or ((rv or {}).get("categories") or {}).get("adds", []), "decorative_only": mc.get("decorative_only", False), "theme_hints": mc.get("theme_hints", []),
                 "power": cats["power"].get(mod, {}), "adds": adds, "machines": machines[:20],
                 "works_with": {"jar": ver.get("works_with", {}), "needs": [d for d in ver.get("deps", []) if d.get("type") == "required"],
                                "optional": [d for d in ver.get("deps", []) if d.get("type") != "required"],
                                "addons": sorted(users.get(mod, ())), "requires": sorted(req.get(mod, ())),
                                "their_recipes_use_it": uses_mine.most_common(15), "it_uses": mine_uses.most_common(15)},
                 "configs": ver.get("configs", []), "data": {"recipe_types": ver.get("recipe_types", {}), "data_folders": ver.get("data_folders", {})},
+                "review": {"run": rv["run"], "links": rv["links"], "items": len(rv["items"]), "recommend": self.recommend(mod, lib)} if rv else None,
                 "in_pack": bool(mine) or any(self.ref.name in v.get("packs", []) for v in (lib.get("versions") or {}).values()),
                 "themes_all": _cat.THEMES}
 
@@ -963,6 +1022,85 @@ class PackData:
         v = (lib.get("versions") or {}).get(lib.get("latest"), {})
         return {"loader": v.get("loader", ""), "mc": _mc_versions(v.get("mc", "")), "logo": (self.library_dir / "logos" / f"{mod}.png").exists(),
                 "status": lib.get("status", ""), "themes": lib.get("themes", []), "mc_ok": _mc_supports(v.get("mc", ""))}
+
+    def addon_anchors(self, content: set) -> dict[str, str]:
+        """{mod id: display name} for mods that other content mods are built on: CurseForge's Addons list, plus any content
+        mod that two or more content mods (in the pack or the library) require."""
+        need: dict[str, set] = {}
+        for mod in _lib.known(self.library_dir):
+            lib = _lib.load(self.library_dir, mod)
+            ver = (lib.get("versions") or {}).get(lib.get("latest"), {})
+            for d in ver.get("deps", []):
+                if d.get("type") == "required":
+                    need.setdefault(d["id"], set()).add(mod)
+        out = {}
+        for m, users in need.items():
+            real = {u for u in users if u in content or u not in self._pack_mod_ids()}       # library mods count: we cannot see their items
+            if m in _cat.ADDON_OF or (m in content and len(real) >= 2):
+                out[m] = _cat.ADDON_OF.get(m) or _lib.load(self.library_dir, m).get("name") or _mod_display(m)
+        return out
+
+    def _pack_mod_ids(self) -> set:
+        return {m["id"] for m in self._mod_graph()[0]}
+
+    def conflicts(self) -> dict[str, list]:
+        """Problems seen when two mods were tested together: the pair failed to start, or logged errors neither logs alone."""
+        if "_conflicts" in self.__dict__:
+            return self._conflicts
+        runs = self.impact().get("runs") or []
+        alone = {r["mods"][0]: (r.get("log") or {}).get("errors") or 0 for r in runs if len(r["mods"]) == 1 and r["ok"]}
+        out: dict[str, list] = {}
+        for r in runs:
+            if len(r["mods"]) != 2:
+                continue
+            a, b = r["mods"]
+            errs = (r.get("log") or {}).get("errors") or 0
+            why = None
+            if not r["ok"]:
+                why = "would not start together" + (": " + r["problem"][:120] if r.get("problem") else "")
+            elif errs > alone.get(a, 0) + alone.get(b, 0) + 2:
+                why = f"{errs - alone.get(a, 0) - alone.get(b, 0)} more log errors together than apart"
+            if why:
+                out.setdefault(a, []).append({"with": b, "why": why})
+                out.setdefault(b, []).append({"with": a, "why": why})
+        self._conflicts = out
+        return out
+
+    def review_data(self) -> dict:
+        """Library mods not in this pack that a headless run has loaded: their items with categories and an estimated layer."""
+        if "_review" in self.__dict__:
+            return self._review
+        out = {}
+        pack_mods = self._pack_mod_ids() | {i.split(":")[0] for i in self.items}
+        for mod in _lib.known(self.library_dir):
+            if mod in pack_mods:
+                continue
+            d = _review.load(mod, self.ref.workspace_dir / "headless")
+            if not d:
+                continue
+            tags = (d["tags"] or {}).get("item", {})
+            tags_of: dict[str, set] = {}
+            for t, members in tags.items():
+                for i in members:
+                    tags_of.setdefault(i, set()).add(t)
+            lay = _review.layers(d["recipes"], self.item_to_layer, {**self.tags.get("item", {}), **tags})
+            items, cats_list = [], []
+            for it in d["items"]:
+                iid = it["id"]
+                blk = d["blocks"].get(iid, {})
+                info = {"id": iid, "tags": tags_of.get(iid, set()), "comps": set(it.get("components", {})), "tool": it.get("tool"),
+                        "food": "minecraft:food" in it.get("components", {}), "block": bool(blk), "block_entity": bool(blk.get("blockEntity")),
+                        "jobs": _cmp.tool_stats(it.get("tool")).get("jobs")}
+                cats, units = _cat.item_categories(info)
+                cats_list.append(cats)
+                rec = next((r for r in d["recipes"].values() if iid in _outputs(r)), None)
+                cost = [f"{c['count']}× {self.name_of(c['what']) if c['what'] in self.items else _display_name(c['what'])[1]}"
+                        for c in _gens.crafting_cost(rec)] if rec else []
+                items.append({"id": iid, "name": _display_name(iid)[1], "layer": lay.get(iid), "categories": cats, "power": units, "cost": cost})
+            out[mod] = {"run": d["run"], "items": items, "links": _review.links(d["recipes"], mod, pack_mods, {**self.tags.get("item", {}), **tags}),
+                        "categories": _cat.mod_categories(cats_list, items=len(items))}
+        self._review = out
+        return out
 
     def categories(self) -> dict:
         """Item categories from pack data, and each mod's categories built from its items (categories/)."""
@@ -1011,17 +1149,18 @@ class PackData:
         structs, dims = ns(wg.get("structures", [])), ns(wg.get("dimensions", []))
         mods, _, users = self._mod_graph()
         content = {m for m, v in by_mod.items() if len(v) >= 5}
+        anchors = self.addon_anchors({m for m, v in by_mod.items() if len(v) >= 20 and not re.search(r"lib|api|core", m)})
         out = {}
         for m in mods:
             mid = m["id"]
             lib = _lib.load(self.library_dir, mid)
             ver = (lib.get("versions") or {}).get(lib.get("latest"), {})
-            req = [d["id"] for d in ver.get("deps", []) if d.get("type") == "required" and d["id"] in content and d["id"] != mid]
+            req = [anchors[d["id"]] for d in ver.get("deps", []) if d.get("type") == "required" and d["id"] in anchors and d["id"] != mid]
             out[mid] = _cat.mod_categories(by_mod.get(mid, []), items=len(by_mod.get(mid, [])), addons=len(users.get(mid, ())),
                                            description=ver.get("description", "") or lib.get("summary", ""), name=m.get("name", ""),
                                            biomes=bios.get(mid, 0), structures=structs.get(mid, 0), entities=ents.get(mid, 0),
                                            dimensions=dims.get(mid, 0), requires=req, magic_items=magic.get(mid, 0))
-        self._cats = {"items": items, "mods": out, "power": {m: dict(c) for m, c in units.items()}}
+        self._cats = {"items": items, "mods": out, "power": {m: dict(c) for m, c in units.items()}, "anchors": anchors}
         return self._cats
 
     def mod_card(self, mod_id: str) -> dict:

@@ -175,6 +175,8 @@ def record(root: Path, rec: dict, pack: str) -> dict:
     packs = sorted(set(old.get("packs", [])) | {pack})
     vers[rec["version"]] = {**{k: v for k, v in rec.items() if k not in ("id", "version", "jar_path", "logo_file")}, "packs": packs,
                             "scanned": date.today().isoformat()}
+    if not rec.get("configs") and old.get("configs"):               # a jar-only read has no config files: keep what a run found
+        vers[rec["version"]]["configs"] = old["configs"]
     if rec.get("logo_file") and rec.get("jar_path"):               # the mod's own logo, from its jar
         try:
             with zipfile.ZipFile(rec["jar_path"]) as z:

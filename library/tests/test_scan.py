@@ -45,6 +45,8 @@ class T(unittest.TestCase):
             scan.record(lib, r["gen"], "p1")
             d2 = scan.record(lib, r["gen"], "p2")
             self.assertEqual(d2["versions"]["1.0"]["packs"], ["p1", "p2"])
+            d3 = scan.record(lib, {**r["gen"], "configs": []}, "p3")
+            self.assertEqual(d3["versions"]["1.0"]["configs"][0]["options"][0]["key"], "rate")
             self.assertEqual(d2["license"], "MIT")
 
 

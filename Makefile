@@ -1,7 +1,7 @@
 PACK           ?= liminal
 AUTO           ?= all
 
-.PHONY: library-scan serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
+.PHONY: review library-scan serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
 
 serve:
 	@python3 server.py
@@ -30,6 +30,9 @@ export:
 	@python3 -m registry export --pack "$(PACK)"
 
 # The Pack Forge game mod (mod/): reads what JEI and the game know and writes it to files.
+review:             ## add a mod for review: JAR=path or URL=direct .jar link; EULA=1 to run it headless (you accept the Minecraft EULA)
+	@python3 -m library review --pack "$(PACK)" $(if $(JAR),--jar "$(JAR)",) $(if $(URL),--url "$(URL)",) $(if $(EULA),--accept-eula,)
+
 library-scan:       ## read every jar and config in the pack into the shared mod library (no game needed)
 	@python3 -m library scan --pack "$(PACK)"
 
