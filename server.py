@@ -40,6 +40,9 @@ import packissues as _pi
 import overlap as _ov
 import compare as _cmp
 import library as _lib
+import categories as _cat
+from layering.depth import outputs as _outputs
+from layering.stations import is_free as _layer_free
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -196,7 +199,7 @@ class PackData:
                                       jei_file=self.ref.workspace_dir / "capture" / "mod" / "jei.json")
         raw = _raw_items(set(self.items), self.tags.get("item", {}), self.sources, self.layers_config) | {_mapping.WORLD}
         self.hand_sources = _mapping.load_sources(self.ref.workspace_dir / "sources.json")
-        for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses"):
+        for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses", "_cats"):
             self.__dict__.pop(k, None)
         harvest, self.harvest_gated = [], set()
         if self.layers_config.get("harvest_needs_tools", True):
@@ -328,6 +331,7 @@ class PackData:
             return None
         summary = self._item_summary(item_id)
         summary["tags"] = self.item_to_tags.get(item_id, [])[:30]
+        summary["categories"] = self.categories()["items"].get(item_id, {})
 
         made_by = []
         for recipe_id in self.recipes_by_result.get(item_id, [])[:100]:
@@ -874,6 +878,7 @@ class PackData:
             self._mod_counts = (items_by, recipes_by, {m: len(v) for m, v in used_by.items()})
         items_by, recipes_by, used_by = self._mod_counts
         runs = {(r.get("mods") or [None])[0]: r for r in (self.impact().get("runs") or []) if r["ok"] and len(r["mods"]) == 1}
+        cats = self.categories()
         rows, ql = [], q.lower().strip()
         for m in mods:
             mid = m["id"]
@@ -887,11 +892,75 @@ class PackData:
                          "requires": sorted(req.get(mid, ())), "needed_by": sorted(users.get(mid, ())), "recipes_use_it": used_by.get(mid, 0),
                          "own": run.get("own") or run.get("added") or {}, "errors": (run.get("log") or {}).get("errors"),
                          "warnings": (run.get("log") or {}).get("warnings"), "startup_s": (run.get("log") or {}).get("startup_s"),
-                         "tested": bool(run)})
+                         "tested": bool(run), "categories": cats["mods"].get(mid, []), "power": cats["power"].get(mid, {}),
+                         **self._lib_brief(mid)})
         key = {"items": lambda r: -r["items"], "recipes": lambda r: -r["recipes"], "needed": lambda r: -len(r["needed_by"]),
                "used": lambda r: -r["recipes_use_it"], "errors": lambda r: -(r["errors"] or 0), "name": lambda r: r["name"].lower()}.get(sort, lambda r: -r["items"])
         rows.sort(key=key)
         return {"has_data": True, "total": len(rows), "mods": rows[:400]}
+
+    def _lib_brief(self, mod: str) -> dict:
+        """Loader, Minecraft version and logo from the library's jar scan."""
+        lib = _lib.load(self.library_dir, mod)
+        v = (lib.get("versions") or {}).get(lib.get("latest"), {})
+        return {"loader": v.get("loader", ""), "mc": v.get("mc", ""), "logo": (self.library_dir / "logos" / f"{mod}.png").exists(),
+                "status": lib.get("status", "")}
+
+    def categories(self) -> dict:
+        """Item categories from pack data, and each mod's categories built from its items (categories/)."""
+        if "_cats" in self.__dict__:
+            return self._cats
+        tags_of: dict[str, set] = {}
+        for t, members in self.tags.get("item", {}).items():
+            for i in members:
+                tags_of.setdefault(i, set()).add(t)
+        cap = {i["id"]: i for i in self._cap_json("items.json").get("items", [])}
+        tips = self._cmp_data()["tips"]
+        types = {r.get("type") for r in self.recipes.values() if r.get("type")}
+        machine: Counter = Counter()
+        blockgen = set(self._cmp_suggest("cobble"))
+        for t in types:
+            if _layer_free(t):
+                continue
+            for i in {x for slot in self.stations.slots(t) for x in slot}:
+                machine[i] += 1
+                if re.search(r"blockgen|generator_type|cobble", t):
+                    blockgen.add(i)
+        wg = self._cap_json("worldgen.json")
+        ores = {tg.get("block") for o in wg.get("ores", []) for tg in o.get("targets", []) if isinstance(tg, dict)}
+        made = {o for r in self.recipes.values() for o in _outputs(r)}
+        loot = {i for i, es in self._loot_index().items() if not i.startswith("#") and any(e.get("kind") in ("chest", "entity", "archaeology", "gift", "fishing") for e in es)}
+        items, by_mod, units = {}, {}, {}
+        for iid, it in self.items.items():
+            c = cap.get(iid, {})
+            info = {"id": iid, "tags": tags_of.get(iid, set()), "comps": set(c.get("components", {})), "tool": c.get("tool"),
+                    "food": "minecraft:food" in c.get("components", {}), "tips": tips.get(iid, []), "machine_types": machine.get(iid, 0),
+                    "ore": iid in ores, "spawn_egg": iid.endswith("_spawn_egg"), "loot_only": iid in loot and iid not in made,
+                    "blockgen": iid in blockgen, "jobs": _cmp.tool_stats(c.get("tool")).get("jobs")}
+            cats, u = _cat.item_categories(info)
+            items[iid] = {"categories": cats, "power": u, "purpose": _cat.purpose(info)}
+            mod = it.get("mod", iid.split(":")[0])
+            by_mod.setdefault(mod, []).append(cats)
+            for x in u:
+                units.setdefault(mod, Counter())[x] += 1
+        ns = lambda rows, key="id": Counter(str(r.get(key, "")).split(":")[0] for r in rows)
+        ents = ns([e for e in self._cap_json("entities.json").get("entities", []) if e.get("category") not in ("misc", None)])
+        bios = ns(self._cap_json("biomes.json").get("biomes", []))
+        structs, dims = ns(wg.get("structures", [])), ns(wg.get("dimensions", []))
+        mods, _, users = self._mod_graph()
+        content = {m for m, v in by_mod.items() if len(v) >= 5}
+        out = {}
+        for m in mods:
+            mid = m["id"]
+            lib = _lib.load(self.library_dir, mid)
+            ver = (lib.get("versions") or {}).get(lib.get("latest"), {})
+            req = [d["id"] for d in ver.get("deps", []) if d.get("type") == "required" and d["id"] in content and d["id"] != mid]
+            out[mid] = _cat.mod_categories(by_mod.get(mid, []), items=len(by_mod.get(mid, [])), addons=len(users.get(mid, ())),
+                                           description=ver.get("description", "") or lib.get("summary", ""), name=m.get("name", ""),
+                                           biomes=bios.get(mid, 0), structures=structs.get(mid, 0), entities=ents.get(mid, 0),
+                                           dimensions=dims.get(mid, 0), addon_of=req)
+        self._cats = {"items": items, "mods": out, "power": {m: dict(c) for m, c in units.items()}}
+        return self._cats
 
     def mod_card(self, mod_id: str) -> dict:
         """The cascade and the losses if one mod is removed."""
@@ -2031,6 +2100,13 @@ def make_handler(state: ServerState):
                 self.send_json(pack_data.configs(qs.get("q", [""])[0], qs.get("status", ["all"])[0], int(qs.get("limit", ["300"])[0] or 300)))
                 return
 
+            if path.startswith("/api/library/logo/"):
+                mod = path.rsplit("/", 1)[-1].removesuffix(".png")
+                if re.fullmatch(r"[a-z0-9_.-]+", mod):
+                    self.serve_file(pack_data.library_dir / "logos" / f"{mod}.png")
+                else:
+                    self.send_error_json("bad mod id")
+                return
             if path == "/api/library":
                 self.send_json(pack_data.library_list())
                 return

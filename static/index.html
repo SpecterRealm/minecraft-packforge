@@ -644,6 +644,16 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .cc-form { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0; } .cc-form label { display: flex; gap: 4px; align-items: center; font-size: 11px; color: var(--ink-muted); }
 .cc-legend { padding: 0 14px 14px; font-size: 11px; color: var(--ink-subtle); } .cc-legend .cc-ax { margin: 0 2px; }
 .cc-changes { margin: 0 12px 16px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-100); font-size: 12px; }
+.mods-cats{display:flex;flex-wrap:wrap;gap:6px;padding:6px 12px}
+.cat-pill{border:1px solid var(--c);color:var(--c);border-radius:12px;padding:2px 9px;font-size:12px;cursor:pointer;white-space:nowrap}
+.cat-pill.on{background:var(--c);color:#111}
+.cat-pill.sm{font-size:11px;padding:1px 7px;cursor:default}
+.mod-tile{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start}
+.mod-logo{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none;background:#2a2d33}
+.mod-logo-txt{display:flex;align-items:center;justify-content:center;font-weight:700;color:#8a8f98}
+.mod-tile-body{flex:1;min-width:0}
+.mod-tile-pills{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.mod-tile .mod-lose{flex-basis:100%}
 </style>
 </head>
 <body>
@@ -830,11 +840,14 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 
     <div class="full-view" id="view-mods">
       <div class="board-toolbar"><b>Mods</b><span id="mods-summary">What each mod adds, needs, and what the pack would lose without it.</span></div>
-      <div class="map-controls"><input id="mods-q" type="search" placeholder="Search mods" oninput="modsSearchSoon()">
+      <div class="map-controls"><input id="mods-q" type="search" placeholder="Search mods" oninput="modsFilter()">
+        <select id="mods-where" onchange="modsFilter()" title="Which mods"><option value="pack">In this pack</option><option value="lib">Library only</option><option value="all">All</option></select>
+        <select id="mods-loader" onchange="modsFilter()" title="Mod loader"><option value="">Any loader</option></select>
+        <select id="mods-power" onchange="modsFilter()" title="Power system its items use"><option value="">Any power</option></select>
         <select id="mods-sort" onchange="loadMods()" title="Order the mods">
           <option value="items">Most items</option><option value="recipes">Most recipes</option><option value="used">Most used by other mods' recipes</option>
           <option value="needed">Most mods depend on it</option><option value="errors">Most log errors</option><option value="name">Name</option></select></div>
-      <div class="board-scroll"><div id="mods-lib"></div><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div></div>
+      <div id="mods-cats" class="mods-cats"></div><div class="board-scroll"><div id="mods-lib"></div><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div></div>
     </div>
 
     <div class="full-view" id="view-compare">
@@ -1664,6 +1677,10 @@ function renderInfo(item) {
       (item.layer!=null?'<dt>Layer (approx)</dt><dd>'+
         '<button class="info-link-btn" onclick="filterByLayer('+item.layer+')" title="Browse all items in this layer">'+layerBadge(item.layer)+'</button>'+
         ' <span style="font-size:11px;color:var(--ink-subtle)">provisional BFS, CP-642</span></dd>':'')+
+      (((item.categories||{}).categories||[]).length||(item.categories||{}).purpose?'<dt>Categories</dt><dd style="display:flex;flex-wrap:wrap;gap:4px">'+
+        ((item.categories.categories||[]).map(c=>'<span class="cat-pill sm" style="--c:'+_catColor(c)+'">'+esc(_catShort(c))+'</span>').join(''))+
+        ((item.categories.power||[]).map(u=>'<span class="cat-pill sm" style="--c:#e0a040">⚡'+esc(u)+'</span>').join(''))+
+        (item.categories.purpose?'<span class="cat-pill sm" style="--c:#8a8f98">'+esc(item.categories.purpose)+'</span>':'')+'</dd>':'')+
       '<dt>Stack size</dt><dd>'+esc(item.stack)+'</dd>'+
     '</dl>';
 
@@ -2367,23 +2384,47 @@ function healthGo(n){
 let _modsTimer=null;
 function modsSearchSoon(){ clearTimeout(_modsTimer); _modsTimer=setTimeout(loadMods,250); }
 const fmtN=n=>(n||0).toLocaleString();
+let _modsAll=null,_modsLib=[],_modsCat='';
 async function loadMods(){
-  const q=document.getElementById('mods-q').value.trim(), sort=document.getElementById('mods-sort').value;
-  if(!q) loadModLib(); else document.getElementById('mods-lib').innerHTML='';
-  const d=await api('/api/modcards?sort='+sort+'&q='+encodeURIComponent(q)), el=document.getElementById('mods-list');
+  const sort=document.getElementById('mods-sort').value;
+  const [d,L]=await Promise.all([api('/api/modcards?sort='+sort), api('/api/library')]);
+  const el=document.getElementById('mods-list');
   if(!d.has_data){ el.innerHTML='<div class="board-empty" style="padding:24px">No mod list yet. Run the Pack Forge game mod, then make mod-collect.</div>'; return; }
-  document.getElementById('mods-summary').textContent=d.total+' mods'+(d.total>d.mods.length?', first '+d.mods.length+' shown':'')+'. Click a card to see what the pack loses without it.';
-  const chip=(m)=>'<span class="mod-chip" onclick="event.stopPropagation();document.getElementById(\'mods-q\').value=\''+esc(m)+'\';loadMods()">'+esc(m)+'</span>';
-  el.innerHTML=d.mods.map(m=>{
-    const warn=m.errors?'<span class="mod-bad" title="Errors in its test run log">'+m.errors+' log errors</span>':'';
-    return '<div class="mod-card" id="mc-'+esc(m.id)+'" onclick="toggleModCard(\''+esc(m.id)+'\')">'+
-      '<div class="mod-card-head"><b>'+esc(m.name)+'</b> <span class="mod-id">'+esc(m.id)+' '+esc(m.version)+'</span>'+warn+'</div>'+
-      '<div class="mod-stats">'+fmtN(m.items)+' items · '+fmtN(m.recipes)+' recipes'+(m.recipes_use_it?' · used by '+fmtN(m.recipes_use_it)+' other recipes':'')+
-        (m.tested?'':' · <span title="No headless test run for this mod">untested</span>')+'</div>'+
-      (m.requires.length?'<div class="mod-rel">needs '+m.requires.map(chip).join(' ')+'</div>':'')+
-      (m.needed_by.length?'<div class="mod-rel">needed by '+m.needed_by.slice(0,8).map(chip).join(' ')+(m.needed_by.length>8?' +'+(m.needed_by.length-8):'')+'</div>':'')+
-      '<div class="mod-lose" id="ml-'+esc(m.id)+'"></div></div>';
-  }).join('');
+  _modsAll=d.mods; _modsLib=(L.mods||[]).map(m=>({...m,lib:true,categories:[],power:{},items:0,recipes:0,needed_by:[],requires:[],loader:(m.loaders||'')}));
+  const fill=(id,vals,first)=>{ const e=document.getElementById(id), cur=e.value; e.innerHTML='<option value="">'+first+'</option>'+vals.map(v=>'<option'+(v===cur?' selected':'')+'>'+esc(v)+'</option>').join(''); };
+  fill('mods-loader',[...new Set(_modsAll.map(m=>m.loader).filter(Boolean))].sort(),'Any loader');
+  fill('mods-power',[...new Set(_modsAll.flatMap(m=>Object.keys(m.power||{})))].sort(),'Any power');
+  modsFilter();
+}
+const _catColor=c=>{const k=[['Technology','#e0a040'],['Magic','#c58cff'],['Armor','#e06060'],['Storage','#6aa7ff'],['Resource','#4fbf8a'],['World','#4fbf8a'],['Food','#f0c060'],['Decoration','#d08fb0'],['Redstone','#e06060'],['Adventure','#e07040'],['Add-on','#6aa7ff']].find(([p])=>c.startsWith(p)); return k?k[1]:'#8a8f98'; };
+const _catShort=c=>c.replace('Technology: ','').replace('World Gen: ','').replace('*','');
+function modsPick(c){ _modsCat=_modsCat===c?'':c; modsFilter(); }
+function modsFilter(){
+  if(!_modsAll) return;
+  const q=document.getElementById('mods-q').value.trim().toLowerCase(), where=document.getElementById('mods-where').value,
+        loader=document.getElementById('mods-loader').value, power=document.getElementById('mods-power').value;
+  let list=where==='lib'?_modsLib:where==='all'?_modsAll.concat(_modsLib):_modsAll;
+  list=list.filter(m=>(!q||(m.id+' '+m.name).toLowerCase().includes(q))&&(!loader||(m.loader||'').includes(loader))&&(!power||(m.power||{})[power]));
+  const catKey=n=>n.startsWith('Add-on: ')?'Add-ons':n;          // one pill for every add-on, the card says which
+  const counts={}; list.forEach(m=>new Set((m.categories||[]).map(c=>catKey(c.name))).forEach(k=>counts[k]=(counts[k]||0)+1));
+  document.getElementById('mods-cats').innerHTML=Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([c,n])=>
+    '<span class="cat-pill'+(c===_modsCat?' on':'')+'" style="--c:'+_catColor(c)+'" onclick="modsPick(\''+esc(c).replace(/'/g,"\\'")+'\')">'+esc(_catShort(c))+' <b>'+n+'</b></span>').join('');
+  if(_modsCat) list=list.filter(m=>(m.categories||[]).some(c=>catKey(c.name)===_modsCat));
+  document.getElementById('mods-summary').textContent=list.length+' mods'+(_modsCat?' in '+_catShort(_modsCat):'')+'. Click a category to filter; click a card for detail.';
+  document.getElementById('mods-lib').innerHTML='';
+  document.getElementById('mods-list').innerHTML=list.map(modTile).join('')||'<div class="board-empty" style="padding:24px">No mods match.</div>';
+}
+function modTile(m){
+  const init=(m.name||m.id).replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase();
+  const logo=m.logo?'<img class="mod-logo" loading="lazy" src="/api/library/logo/'+esc(m.id)+'.png" alt="">':'<div class="mod-logo mod-logo-txt">'+esc(init)+'</div>';
+  const pills=(m.categories||[]).slice(0,3).map(c=>'<span class="cat-pill sm" style="--c:'+_catColor(c.name)+'" title="'+esc(c.name+(c.count?': '+c.count+' items':'')+' (from '+c.source+')')+'">'+esc(_catShort(c.name))+'</span>').join('')+
+    Object.keys(m.power||{}).map(u=>'<span class="cat-pill sm" style="--c:#e0a040" title="'+m.power[u]+' items use '+esc(u)+'">⚡'+esc(u)+'</span>').join('')+
+    (m.status&&m.status!=='in a pack'?'<span class="cat-pill sm" style="--c:#e0a040">'+esc(m.status)+'</span>':'')+
+    (m.errors?'<span class="cat-pill sm" style="--c:#e06060" title="Errors in its test run log">'+m.errors+' errors</span>':'');
+  const stats=m.lib?esc(m.summary||''):(fmtN(m.items)+' items · '+fmtN(m.recipes)+' recipes'+(m.needed_by.length?' · '+m.needed_by.length+' mods need it':''));
+  return '<div class="mod-card mod-tile" id="mc-'+esc(m.id)+'" onclick="toggleModCard(\''+esc(m.id)+'\')">'+logo+
+    '<div class="mod-tile-body"><div class="mod-card-head"><b>'+esc(m.name)+'</b></div><div class="mod-tile-pills">'+pills+'</div>'+
+    '<div class="mod-stats">'+stats+'</div></div><div class="mod-lose" id="ml-'+esc(m.id)+'"'+(m.lib?' data-lib="1"':'')+'></div></div>';
 }
 async function loadModLib(){
   const d=await api('/api/library'), el=document.getElementById('mods-lib'); if(!el) return;
@@ -2399,7 +2440,7 @@ async function toggleModCard(id){
   const box=document.getElementById('ml-'+id); if(!box) return;
   if(box.dataset.open==='1'){ box.dataset.open='0'; box.innerHTML=''; return; }
   box.dataset.open='1'; box.innerHTML='<span class="loading">Working out what would be lost…</span>';
-  if(box.closest('#mods-lib')){ box.innerHTML=modLibHtml(id,await api('/api/library/'+encodeURIComponent(id)))||'<div class="mod-note">Nothing in the library yet.</div>'; return; }
+  if(box.dataset.lib==='1'){ box.innerHTML=modLibHtml(id,await api('/api/library/'+encodeURIComponent(id)))||'<div class="mod-note">Nothing in the library yet.</div>'; return; }
   const d=await api('/api/modcards/'+encodeURIComponent(id));
   if(box.dataset.open!=='1') return;
   const li=(a)=>a.map(x=>'<li>'+x+'</li>').join('');

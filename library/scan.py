@@ -20,11 +20,14 @@ PLATFORM = {"minecraft", "neoforge", "forge", "java", "c"}
 _DATA = re.compile(r"^data/([a-z0-9_.-]+)/([a-z0-9_./-]+)\.json$")
 
 
+LOADERS = {"META-INF/neoforge.mods.toml": "NeoForge", "META-INF/mods.toml": "Forge"}
+
+
 def _toml(z: zipfile.ZipFile) -> dict:
-    for name in ("META-INF/neoforge.mods.toml", "META-INF/mods.toml"):
+    for name, loader in LOADERS.items():
         if name in z.namelist():
             try:
-                return tomllib.loads(z.read(name).decode("utf-8", "replace"))
+                return {**tomllib.loads(z.read(name).decode("utf-8", "replace")), "_loader": loader}
             except tomllib.TOMLDecodeError:
                 return {}
     return {}
@@ -82,10 +85,13 @@ def scan_jar(path: Path) -> list[dict]:
             deps = [{"id": d.get("modId", ""), "type": str(d.get("type") or ("required" if d.get("mandatory", True) else "optional")).lower(),
                      "versions": d.get("versionRange", ""), "side": str(d.get("side", "BOTH")).upper()}
                     for d in raw if isinstance(d, dict) and d.get("modId") not in PLATFORM]
+            mc = next((d.get("versionRange", "") for d in raw if isinstance(d, dict) and d.get("modId") == "minecraft"), "")
+            logo = m.get("logoFile") or meta.get("logoFile") or ""
             links = {k: v for k, v in (("issues", meta.get("issueTrackerURL") or m.get("issueTrackerURL")), ("home", m.get("displayURL"))) if v}
             out.append({"id": mid, "version": str(m.get("version", "")), "name": m.get("displayName", mid), "authors": m.get("authors", ""),
                         "license": meta.get("license", ""), "description": " ".join(str(m.get("description", "")).split())[:600],
-                        "links": links, "deps": deps, "jar": Path(path).name, **data})
+                        "links": links, "deps": deps, "jar": Path(path).name, "loader": meta.get("_loader", ""), "mc": mc,
+                        "logo_file": logo if logo in z.namelist() else "", "jar_path": str(path), **data})
         for n in z.namelist():
             if n.startswith("META-INF/jarjar/") and n.endswith(".jar"):
                 try:
@@ -167,7 +173,15 @@ def record(root: Path, rec: dict, pack: str) -> dict:
     vers = d.setdefault("versions", {})
     old = vers.get(rec["version"], {})
     packs = sorted(set(old.get("packs", [])) | {pack})
-    vers[rec["version"]] = {**{k: v for k, v in rec.items() if k not in ("id", "version")}, "packs": packs, "scanned": date.today().isoformat()}
+    vers[rec["version"]] = {**{k: v for k, v in rec.items() if k not in ("id", "version", "jar_path", "logo_file")}, "packs": packs,
+                            "scanned": date.today().isoformat()}
+    if rec.get("logo_file") and rec.get("jar_path"):               # the mod's own logo, from its jar
+        try:
+            with zipfile.ZipFile(rec["jar_path"]) as z:
+                (Path(root) / "logos").mkdir(parents=True, exist_ok=True)
+                (Path(root) / "logos" / f"{rec['id']}.png").write_bytes(z.read(rec["logo_file"]))
+        except (OSError, KeyError, zipfile.BadZipFile):
+            pass
     d["latest"] = rec["version"]
     p = _path(root, rec["id"])
     p.parent.mkdir(parents=True, exist_ok=True)

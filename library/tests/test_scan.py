@@ -39,6 +39,7 @@ class T(unittest.TestCase):
             self.assertEqual(r["gen"]["data_folders"], {"generator_types": 1})
             self.assertIn("create", r["gen"]["works_with"])
             self.assertEqual(r["gen"]["addons"], ["addon"])
+            self.assertEqual(r["gen"]["loader"], "NeoForge")
             self.assertEqual(r["gen"]["configs"][0]["options"][0]["key"], "rate")
             lib = mc / "lib"
             scan.record(lib, r["gen"], "p1")
