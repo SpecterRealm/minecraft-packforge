@@ -211,3 +211,13 @@ class PortTests(unittest.TestCase):
             runner.prepare(t / "r", base, [str(j)], j, None, False, port=25601, trades=True)
             self.assertIn("server-port=25601", (t / "r" / "server.properties").read_text())
             self.assertIn("trades=true", (t / "r" / "config" / "packforge.properties").read_text())
+
+
+class RetryTests(unittest.TestCase):
+    def test_needed_from_log_reads_missing_mandatory_mods(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            log = t / "server.log"
+            log.write_text("Missing or unsupported mandatory dependencies:\n\tMod ID: 'patchouli', Requested by: 'ars_caelum', Expected range: '[1.21,)', Actual version: '[MISSING]'\n"
+                           "[FATAL] Mod ars_caelum requires ghost 1.0 or above\n")
+            self.assertEqual(runner.needed_from_log(log, {"patchouli": {}, "ars_caelum": {}}, ["ars_caelum"]), ["patchouli"])

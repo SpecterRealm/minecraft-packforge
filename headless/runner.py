@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -121,6 +122,23 @@ def collect(run_dir: Path, dest: Path, meta: dict) -> None:
     (dest / "run.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
 
+NEEDS = (re.compile(r"Mod ID: '([^']+)', Requested by"), re.compile(r"Mod \S+ requires ([a-z0-9_.-]+) "))
+
+
+def needed_from_log(log: Path, idx: dict, have: list[str]) -> list[str]:
+    """Mods the server said it was missing (and that are in the folder), so a failed run can be retried with them."""
+    try:
+        text = Path(log).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    found = []
+    for rx in NEEDS:
+        for m in rx.finditer(text):
+            if m.group(1) in idx and m.group(1) not in have and m.group(1) not in found:
+                found.append(m.group(1))
+    return found
+
+
 def one_run(name: str, mod_ids: list[str], idx: dict, *, base: Path, runs_dir: Path, out_dir: Path, packforge_jar: Path,
             java: str, config_from: Path | None, accept_eula: bool, timeout: int = 900, command: list[str] | None = None,
             parts: list[str] | None = None, sets: list[str] | None = None, control: str | None = None, port: int | None = None, trades: bool = False) -> dict:
@@ -131,10 +149,18 @@ def one_run(name: str, mod_ids: list[str], idx: dict, *, base: Path, runs_dir: P
         collect_failed(out_dir / name, meta)
         return meta
     run_dir = runs_dir / name
-    prepare(run_dir, base, jar_paths, packforge_jar, config_from, accept_eula, port=port, trades=trades)
-    if sets:
-        meta["applied"] = overridemod.apply(run_dir, sets)
-    res = run_server(run_dir, command or server_command(base, java), timeout)
+    extra: list[str] = []
+    for _attempt in range(3):                       # a failed start that names missing mods is retried with them added
+        jar_paths, included, missing = jarmod.closure([*mod_ids, *extra], idx)
+        meta.update(mods=included, missing=missing, added_after_failure=extra)
+        prepare(run_dir, base, jar_paths, packforge_jar, config_from, accept_eula, port=port, trades=trades)
+        if sets:
+            meta["applied"] = overridemod.apply(run_dir, sets)
+        res = run_server(run_dir, command or server_command(base, java), timeout)
+        more = [] if res["ok"] else needed_from_log(run_dir / "server.log", idx, included)
+        if not more:
+            break
+        extra += more
     meta.update(res)
     if not accept_eula and not res["ok"]:
         meta["problem"] += " (the server needs the EULA accepted: pass --accept-eula)"
