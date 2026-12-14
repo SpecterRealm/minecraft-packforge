@@ -266,6 +266,7 @@ class IssuesTests(unittest.TestCase):
             f.write_text(text)
             d = logs.issues(f, {"dm", "malum"})
         self.assertEqual([(r["id"], sorted(r["sources"])) for r in d["recipes"]], [("dm:cell", ["game", "kubejs"])])
+        self.assertEqual((d["counts"]["recipes"], d["counts"]["kubejs"]), (1, 0))
         self.assertEqual(d["other"][0]["count"], 2)
         self.assertEqual(d["other"][0]["mod"], "malum")
         self.assertFalse(logs.issues(Path("/nonexistent"), set())["has_data"])

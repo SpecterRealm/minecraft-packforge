@@ -2022,17 +2022,17 @@ async function machSave(i,mode){
 
 // ── Log issues: broken recipes and errors from the game log ───────────────────
 let _issKind='recipes',_issTimer=null;
-const ISS_CHIPS=[['recipes','Recipes that failed','Recipes the game or KubeJS could not load, so they do not exist in the pack.'],['error','Other errors','Errors that are not recipe failures, grouped by mod and message.'],['warning','Warnings','Warnings, grouped by mod and message.']];
+const ISS_CHIPS=[['recipes','Recipes that failed','Recipes the game itself could not load, so they do not exist in the pack.'],['kubejs','KubeJS-only','KubeJS could not parse these, but the game loaded them. Usually harmless noise.'],['error','Other errors','Errors that are not recipe failures, grouped by mod and message.'],['warning','Warnings','Warnings, grouped by mod and message.']];
 function issuesSearchSoon(){ clearTimeout(_issTimer); _issTimer=setTimeout(loadIssues,250); }
 function issuesFilter(k){ _issKind=k; loadIssues(); }
 async function loadIssues(){
   const d=await api('/api/issues?kind='+_issKind+'&q='+encodeURIComponent(document.getElementById('issues-q').value.trim())), el=document.getElementById('issues-list');
   if(!d.has_data){ el.innerHTML='<div class="board-empty" style="padding:24px">No game log found. Run the game once, then make mod-collect.</div>'; return; }
-  const n={recipes:d.counts.recipes,error:d.counts.errors,warning:d.counts.warnings};
+  const n={recipes:d.counts.recipes,kubejs:d.counts.kubejs,error:d.counts.errors,warning:d.counts.warnings};
   document.getElementById('issues-chips').innerHTML=ISS_CHIPS.map(([id,l,t])=>'<span class="map-chip'+(id===_issKind?' on':'')+'" title="'+esc(t)+'" onclick="issuesFilter(\''+id+'\')">'+l+' '+n[id]+'</span>').join('');
   document.getElementById('issues-summary').textContent=d.total+' shown from '+d.log.split('/').slice(-3).join('/');
   document.getElementById('issues-mods').innerHTML='By mod: '+d.by_mod.map(([m,c])=>'<a style="cursor:pointer;margin-right:10px" onclick="document.getElementById(\'issues-q\').value=\''+esc(m)+'\';loadIssues()"><b>'+esc(m)+'</b> '+c+'</a>').join('');
-  el.innerHTML=_issKind==='recipes'
+  el.innerHTML=(_issKind==='recipes'||_issKind==='kubejs')
     ? '<table class="check-table"><thead><tr><th>Mod</th><th>Recipe</th><th>Why</th><th>Logged by</th></tr></thead><tbody>'+d.rows.map(r=>'<tr><td>'+esc(r.mod)+'</td><td><b>'+esc(r.id)+'</b></td><td style="font-size:12px">'+esc(r.message)+'</td><td>'+esc(r.sources.join(', '))+'</td></tr>').join('')+'</tbody></table>'
     : '<table class="check-table"><thead><tr><th>Mod</th><th class="map-num">Times</th><th>Message</th></tr></thead><tbody>'+d.rows.map(r=>'<tr><td>'+esc(r.mod)+'</td><td class="map-num">'+r.count+'</td><td style="font-size:12px">'+esc(r.message)+'</td></tr>').join('')+'</tbody></table>';
 }

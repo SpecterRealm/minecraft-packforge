@@ -456,7 +456,12 @@ class PackData:
             self._issues_stamp = stamp
         d = self._issues
         ql = q.lower().strip()
-        rows = d["recipes"] if kind == "recipes" else [e for e in d["other"] if kind == "all" or e["level"] == kind]
+        if kind == "recipes":                       # the game itself failed to load them
+            rows = [e for e in d["recipes"] if "game" in e["sources"]]
+        elif kind == "kubejs":                      # only KubeJS could not parse them; the game loaded them (usually harmless)
+            rows = [e for e in d["recipes"] if "game" not in e["sources"]]
+        else:
+            rows = [e for e in d["other"] if kind == "all" or e["level"] == kind]
         rows = [e for e in rows if not ql or ql in (e["mod"] + " " + e.get("id", "") + " " + e["message"]).lower()]
         by_mod: dict = {}
         for e in rows:

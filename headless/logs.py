@@ -94,4 +94,4 @@ def issues(log: Path, mods: set, max_other: int = 400) -> dict:
     rows = sorted(other.values(), key=lambda e: (e["level"] != "error", -e["count"]))
     rec = sorted(recipes.values(), key=lambda e: (e["mod"], e["id"]))
     return {"has_data": True, "recipes": rec, "other": rows[:max_other],
-            "counts": {"recipes": len(rec), "errors": sum(1 for e in rows if e["level"] == "error"), "warnings": sum(1 for e in rows if e["level"] == "warning")}}
+            "counts": {"recipes": sum(1 for e in rec if "game" in e["sources"]), "kubejs": sum(1 for e in rec if "game" not in e["sources"]), "recipes_all": len(rec), "errors": sum(1 for e in rows if e["level"] == "error"), "warnings": sum(1 for e in rows if e["level"] == "warning")}}
