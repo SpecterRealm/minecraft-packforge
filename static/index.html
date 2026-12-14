@@ -612,6 +612,17 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .health-main b { font-size: 13px; }
 .health-detail { color: var(--ink-muted); margin-top: 2px; }
 .health-sample { color: var(--ink-subtle); margin-top: 2px; font: 11px var(--font-mono); }
+
+.cmp-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.cmp-table th { text-align: left; color: var(--ink-subtle); font-weight: 500; padding: 6px 10px; border-bottom: 1px solid var(--line); }
+.cmp-table td { padding: 5px 10px; vertical-align: middle; }
+.cmp-table tr.cmp-sep td { border-top: 1px solid var(--line); }
+.cmp-in { background: var(--surface-200, transparent); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; font: 12px var(--font-mono); }
+.cmp-bar { background: var(--surface-300); height: 8px; border-radius: 4px; overflow: hidden; }
+.cmp-bar i { display: block; height: 100%; background: var(--accent, #6aa7ff); }
+.cmp-cost { color: var(--ink-muted); }
+.cmp-flag { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: var(--surface-300); }
+.f-tie { color: #e9a23b; } .f-no_gain { color: #e55; } .f-jump { color: #e9a23b; }
 </style>
 </head>
 <body>
@@ -633,6 +644,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
         <div class="nav-menu">
           <a id="nav-check" onclick="goView('check')" title="Items that sit in a phase earlier than what makes them">Tier Check</a>
           <a id="nav-mach" onclick="goView('mach')" title="The machine or station each kind of recipe is made in">Machines</a>
+          <a id="nav-compare" onclick="goView('compare')" title="Put items that do one job side by side, ordered by when they arrive">Compare</a>
         </div>
       </div>
       <div class="nav-group has-menu">
@@ -802,6 +814,16 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
           <option value="items">Most items</option><option value="recipes">Most recipes</option><option value="used">Most used by other mods' recipes</option>
           <option value="needed">Most mods depend on it</option><option value="errors">Most log errors</option><option value="name">Name</option></select></div>
       <div class="board-scroll"><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div></div>
+    </div>
+
+    <div class="full-view" id="view-compare">
+      <div class="board-toolbar"><b>Compare</b><span id="cmp-summary">Items that do one job, side by side, ordered by the layer they arrive at.</span></div>
+      <div class="map-controls"><select id="cmp-group" onchange="loadCompare()"></select>
+        <button onclick="cmpNew()">New group</button> <button onclick="cmpDelete()">Delete group</button>
+        <button onclick="cmpSuggest('cobble')" title="Cobblegen Galore tiers and the Create cobblestone generator">Add cobble generators</button>
+        <button onclick="cmpSuggest('power')" title="Generators, dynamos, turbines, solar panels and similar">Add power generators</button>
+        <input id="cmp-add" list="cmp-add-list" placeholder="Add an item by name" onchange="cmpAdd(this)"><datalist id="cmp-add-list"></datalist></div>
+      <div class="board-scroll"><div id="cmp-body"><div class="loading">Loading…</div></div></div>
     </div>
 
     <div class="full-view" id="view-overlap">
@@ -1101,6 +1123,7 @@ function goView(name) {
   if(name==='mods') loadMods();
   if(name==='health') loadHealth();
   if(name==='overlap') loadOverlap();
+  if(name==='compare') loadCompare();
   if(name==='cfg') loadCfg();
   if(name==='issues') loadIssues();
   if(name==='check'&&!_checkLoaded) loadCheck();
@@ -1129,7 +1152,7 @@ function handleHash() {
   if(h==='mach'){ goView('mach'); return; }
   if(h==='check'){ goView('check'); return; }
   if(h==='tags'){ goView('tags'); return; }
-  if(['overlap','health','mods','impact','cfg','issues','loot','gens','keys'].includes(h)){ goView(h); return; }
+  if(['compare','overlap','health','mods','impact','cfg','issues','loot','gens','keys'].includes(h)){ goView(h); return; }
   if(h.startsWith('item/')){
     goSearch();
     const id=decodeURIComponent(h.slice(5));
@@ -2130,6 +2153,50 @@ async function machSave(i,mode){
   if(!res.ok){ msg.textContent=res.error; return; }
   _boardLoaded=false; _machOpen=null; loadMach();
 }
+
+// ── Compare ───────────────────────────────────────────────────────────────────
+let _cmpData=null;
+async function cmpPost(b){ await fetch('/api/compare/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}); await loadCompare(); }
+function cmpGroup(){ return document.getElementById('cmp-group').value; }
+async function loadCompare(){
+  const keep=cmpGroup(); const d=await api('/api/compare'); _cmpData=d;
+  const sel=document.getElementById('cmp-group');
+  sel.innerHTML=d.groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+' ('+g.rows.length+')</option>').join('');
+  if(keep && d.groups.some(g=>g.id===keep)) sel.value=keep;
+  const g=d.groups.find(x=>x.id===sel.value), el=document.getElementById('cmp-body');
+  if(!g){ el.innerHTML='<div class="board-empty" style="padding:24px">No groups yet. Make one with New group, or start from the two suggestions above.</div>'; return; }
+  const max={}; g.rows.forEach(r=>{ if(r.output!=null){ const k=r.system+'|'+r.unit; max[k]=Math.max(max[k]||0,r.output); } });
+  let lastLayer=null;
+  const fl={tie:'tie',no_gain:'no gain',jump:'jump'};
+  el.innerHTML='<table class="cmp-table"><thead><tr><th>Layer</th><th>Item</th><th>Output</th><th></th><th>Cost</th><th>EMC</th><th>Flags</th><th></th></tr></thead><tbody>'+g.rows.map(r=>{
+    const sep=r.layer!==lastLayer; lastLayer=r.layer;
+    const w=r.output!=null&&max[r.system+'|'+r.unit]>0?Math.round(100*Math.log10(r.output+1)/Math.log10(max[r.system+'|'+r.unit]+1)):0;
+    const ie=esc(r.id);
+    return '<tr class="'+(sep?'cmp-sep':'')+'"><td>'+(sep?(r.layer===null?'?':'L'+r.layer):'')+'</td>'+
+      '<td><a style="cursor:pointer" onclick="goItem(\''+ie+'\')"><b>'+esc(r.name)+'</b></a> <span class="mod-id">'+esc(r.mod)+'</span></td>'+
+      '<td style="white-space:nowrap"><input class="cmp-in" size="7" value="'+(r.output==null?'':r.output)+'" placeholder="?" title="'+(r.source==='hand'?'Entered by hand':r.source?'From '+esc(r.source):'Not in the data: type a value')+'" onchange="cmpSet(\''+ie+'\',this.parentNode)">'+
+      ' <input class="cmp-in" size="6" value="'+esc(r.unit)+'" placeholder="unit" onchange="cmpSet(\''+ie+'\',this.parentNode)">'+
+      ' <input class="cmp-in" size="5" value="'+esc(r.system)+'" placeholder="system" title="Energy or item system (FE, EU, SU, J ...)" onchange="cmpSet(\''+ie+'\',this.parentNode)"></td>'+
+      '<td style="width:120px"><div class="cmp-bar"><i style="width:'+w+'%"></i></div></td>'+
+      '<td class="cmp-cost">'+esc(r.cost.join(', '))+'</td><td>'+(r.emc==null?'':r.emc.toLocaleString())+'</td>'+
+      '<td>'+r.flags.map(f=>'<span class="cmp-flag f-'+f.kind+'" title="'+esc(f.text)+'">'+fl[f.kind]+'</span>').join(' ')+'</td>'+
+      '<td><a style="cursor:pointer;color:var(--ink-subtle)" onclick="cmpPost({group:\''+esc(g.id)+'\',remove:\''+ie+'\'})" title="Remove from group">✕</a></td></tr>';
+  }).join('')+'</tbody></table>';
+  document.getElementById('cmp-summary').textContent=g.rows.length+' items. Flags: tie = same layer and output; no gain = an earlier item does as much; jump = more than 4× anything earlier.';
+}
+function cmpSet(id,td){
+  const [o,u,s]=[...td.querySelectorAll('input')].map(i=>i.value.trim());
+  cmpPost({item:id,set:{output:o,unit:u,system:s}});
+}
+async function cmpNew(){ const n=prompt('Group name (for example: Cobble generators)'); if(n) cmpPost({new:n}); }
+async function cmpDelete(){ const g=cmpGroup(); if(g&&confirm('Delete this group? The items themselves are not touched.')) cmpPost({group:g,delete_group:true}); }
+function cmpSuggest(kind){ let g=cmpGroup(); if(!g){ alert('Make a group first.'); return; } cmpPost({group:g,suggest:kind}); }
+async function cmpAdd(inp){
+  const q=inp.value.trim(); if(!q) return;
+  const d=await api('/api/items?q='+encodeURIComponent(q)); const hit=(d.items||[]).find(i=>i.id===q||i.name===q)||(d.items||[])[0];
+  inp.value=''; if(hit&&cmpGroup()) cmpPost({group:cmpGroup(),add:[hit.id]});
+}
+document.addEventListener('input',e=>{ if(e.target&&e.target.id==='cmp-add'&&e.target.value.length>=2) api('/api/items?q='+encodeURIComponent(e.target.value)).then(d=>{ document.getElementById('cmp-add-list').innerHTML=(d.items||[]).slice(0,15).map(i=>'<option value="'+esc(i.name)+'">'+esc(i.id)+'</option>').join(''); }); });
 
 // ── Overlap ───────────────────────────────────────────────────────────────────
 let _ovView='mods', _ovTimer=null;

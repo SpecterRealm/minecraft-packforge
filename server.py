@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.parse
 from collections import Counter, defaultdict
@@ -36,6 +37,7 @@ from headless import sources as _sources
 import modcards as _mc
 import packissues as _pi
 import overlap as _ov
+import compare as _cmp
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -600,6 +602,94 @@ class PackData:
                      only_names=[self.name_of(i) for i in r["only_sample"]], shared_names=[self.name_of(i) for i in r["shared_sample"]])
                 for r in rows if not ql or ql in (r["mod"] + " " + _mod_display(r["mod"])).lower()]
         return {"has_data": True, "view": "mods", "total": len(rows), "rows": rows[:400]}
+
+    # ---- compare: groups of items that do one job, side by side
+    def _compare_file(self):
+        return self.ref.workspace_dir / "compare.json"
+
+    def _cap_json(self, name: str):
+        try:
+            return json.loads((self.ref.workspace_dir / "capture" / "mod" / name).read_text(encoding="utf-8")).get("data", {})
+        except (OSError, ValueError):
+            return {}
+
+    def _cmp_data(self) -> dict:
+        if "_cmp" not in self.__dict__:
+            self._cmp = {"tips": {i["id"]: i["lines"] for i in self._cap_json("tooltips.json").get("items", [])},
+                         "emc": {e["id"]: e["emc"] for e in self._cap_json("emc.json").get("emc", [])}, "craft": {}}
+            for r in self.recipes.values():
+                res = r.get("result")
+                rid = res.get("id") if isinstance(res, dict) else res if isinstance(res, str) else None
+                if rid and str(r.get("type", "")).endswith(("crafting_shaped", "crafting_shapeless")):
+                    self._cmp["craft"].setdefault(rid, r)
+            g = self.generators()
+            row = next((r for r in g.get("rows", []) if r["result"] == "minecraft:cobblestone"), None)
+            self._cmp["gen"] = ({t["id"]: rate for t, rate in zip(g["tiers"], row["rates"])} if row else {})
+        return self._cmp
+
+    def _cmp_row(self, iid: str, hand: dict) -> dict:
+        d = self._cmp_data()
+        mod = self.items.get(iid, {}).get("mod") or iid.split(":")[0]
+        auto = _cmp.from_tooltip(d["tips"].get(iid, []))
+        if iid in d["gen"]:
+            auto = {"output": d["gen"][iid], "unit": "items/s", "system": "items", "source": "generator rates"}
+        m = _cmp.merge(auto, hand)
+        m["system"] = m["system"] or _cmp.system_of(mod)
+        rec = d["craft"].get(iid)
+        cost = [f"{c['count']}× {self.name_of(c['what']) if c['what'] in self.items else c['what']}" for c in _gens.crafting_cost(rec)] if rec else []
+        return {"id": iid, "name": self.name_of(iid), "mod": _mod_display(mod), "layer": self.item_to_layer.get(iid), "emc": d["emc"].get(iid),
+                "cost": cost, **m}
+
+    def compare(self) -> dict:
+        data = _cmp.load(self._compare_file())
+        groups = []
+        for g in data["groups"]:
+            rows = [self._cmp_row(i, data["values"].get(i, {})) for i in g["items"] if i in self.items]
+            _cmp.flags(rows)
+            groups.append({"id": g["id"], "name": g["name"], "rows": _cmp.order(rows)})
+        return {"has_data": True, "groups": groups}
+
+    def compare_edit(self, body: dict) -> str | None:
+        path = self._compare_file()
+        data = _cmp.load(path)
+        gs = data["groups"]
+        gid = str(body.get("group", ""))
+        if body.get("new"):
+            name = str(body["new"]).strip()
+            slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "group"
+            if not any(g["id"] == slug for g in gs):
+                gs.append({"id": slug, "name": name, "items": []})
+        elif body.get("delete_group"):
+            data["groups"] = [g for g in gs if g["id"] != gid]
+        elif gid:
+            g = next((x for x in gs if x["id"] == gid), None)
+            if g is None:
+                return "no such group"
+            for i in body.get("add", []):
+                if i in self.items and i not in g["items"]:
+                    g["items"].append(i)
+            if body.get("remove") in g["items"]:
+                g["items"].remove(body["remove"])
+            if body.get("suggest"):
+                for i in self._cmp_suggest(str(body["suggest"])):
+                    if i not in g["items"]:
+                        g["items"].append(i)
+        if body.get("item") and "set" in body:
+            vals = {k: v for k, v in (body["set"] or {}).items() if k in ("output", "unit", "system", "note") and v not in (None, "")}
+            if vals:
+                data["values"][body["item"]] = vals
+            else:
+                data["values"].pop(body["item"], None)
+        _cmp.save(path, data)
+        return None
+
+    def _cmp_suggest(self, kind: str) -> list[str]:
+        d = self._cmp_data()
+        if kind == "cobble":
+            return [i for i in self.items if re.search(r"^cobblegengalore:block_gen_|^createcobblestone:mechanical_generator$", i)]
+        rx = re.compile(r"(generator|dynamo|turbine|solar_panel|magmator|furnator|boiler|water_wheel|steam_engine|windmill_bearing)", re.I)
+        skip = re.compile(r"^(mcw|minecraft:|mekanism:upgrade|mekanismgenerators:(turbine_blade|module))|reactor|upgrade|casing|valve|addon|dummy|vent|rotor|coupling|blade|_port|bearing")
+        return sorted(i for i in self.items if (rx.search(i.partition(":")[2]) or _cmp.from_tooltip(d["tips"].get(i, []))) and not skip.search(i))
 
     def _mod_list(self) -> list[dict]:
         try:
@@ -1806,6 +1896,10 @@ def make_handler(state: ServerState):
                 self.send_json(pack_data.configs(qs.get("q", [""])[0], qs.get("status", ["all"])[0], int(qs.get("limit", ["300"])[0] or 300)))
                 return
 
+            if path == "/api/compare":
+                self.send_json(pack_data.compare())
+                return
+
             if path == "/api/overlap":
                 self.send_json(pack_data.overlap(qs.get("view", ["mods"])[0], qs.get("q", [""])[0], qs.get("base", ["hide"])[0] == "hide", qs.get("timing", [""])[0]))
                 return
@@ -1926,6 +2020,11 @@ def make_handler(state: ServerState):
 
             if path == "/api/keybindings/owner":
                 err = pack_data.set_key_owner(str(body.get("category", "")), str(body.get("mod", "")).strip())
+                self.send_json({"ok": err is None, **({"error": err} if err else {})})
+                return
+
+            if path == "/api/compare/edit":
+                err = pack_data.compare_edit(body)
                 self.send_json({"ok": err is None, **({"error": err} if err else {})})
                 return
 
