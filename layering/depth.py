@@ -38,6 +38,7 @@ def _slot(x: Any, item_tags: dict) -> list[str] | None:
             return [i for i in x["items"] if isinstance(i, str)]
         if "ingredient" in x:
             return _slot(x["ingredient"], item_tags)
+        return None                                      # a shape we do not know: ignore it rather than block the recipe
     return []
 
 
@@ -53,6 +54,9 @@ def ingredient_slots(recipe: dict, item_tags: dict) -> list[list[str]]:
         v = recipe.get(k)
         if isinstance(v, list):
             for e in v:
+                add(e)
+        elif isinstance(v, dict) and not any(x in v for x in ("item", "tag", "items", "fluid", "fluid_tag", "ingredient")):
+            for e in v.values():                          # named slots, as in AE2's inscriber (top, middle, bottom)
                 add(e)
         elif v is not None:
             add(v)

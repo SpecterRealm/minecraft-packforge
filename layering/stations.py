@@ -23,6 +23,17 @@ def _load(path: Path | None) -> dict:
         return {}
 
 
+def write_pack_table(path: Path, table: dict) -> None:
+    """Save a pack's own recipe-type table, keeping any other keys the file has."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    data["recipe_types"] = table
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+
+
 def is_free(rtype: str) -> bool:
     ns, _, name = rtype.rpartition(":")
     return ns in ("", "minecraft") or name in ("crafting_shaped", "crafting_shapeless")
@@ -32,7 +43,8 @@ class StationMap:
     def __init__(self, items: set, item_tags: dict, pack_file: Path | None = None, shared: Path | None = SHARED):
         self.items = sorted(items)
         self.item_tags = item_tags
-        self.table = {**_load(shared), **_load(pack_file)}
+        self.shared, self.pack = _load(shared), _load(pack_file)
+        self.table = {**self.shared, **self.pack}
         self.guessed: dict[str, list[str]] = {}
         self._cache: dict[str, list[list[str]]] = {}
 
@@ -69,6 +81,19 @@ class StationMap:
                 out = [g] if g else []
             self._cache[rtype] = [x for x in out if x]      # a machine we cannot find in this pack adds no requirement
         return self._cache[rtype]
+
+    def describe(self, rtype: str) -> tuple[str, list]:
+        """(where the answer comes from, the stations as written): source is pack, shared, free, guess or none."""
+        if rtype in self.pack:
+            return "pack", self.pack[rtype]
+        if is_free(rtype):
+            return "free", []
+        if rtype in self.shared:
+            return "shared", self.shared[rtype]
+        self.slots(rtype)
+        if rtype in self.guessed:
+            return "guess", self.guessed[rtype]
+        return "none", []
 
     def _members_any(self, spec: str) -> list[str]:
         return self._members(spec)

@@ -23,7 +23,7 @@ import packexport  # noqa: E402
 from quests import Book
 from layering import load_config as _layers_config, raw_items as _raw_items
 from layering.depth import blocker as _blocker, compute_depths as _compute_depths, recipe_index as _recipe_index
-from layering.stations import StationMap as _StationMap
+from layering.stations import StationMap as _StationMap, write_pack_table as _write_stations
 from layering import mapping as _mapping
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
@@ -388,6 +388,64 @@ class PackData:
                          "how": src.get("how", ""), "needs": src.get("needs", [])})
         rows.sort(key=lambda r: (-r["holds_up"], -r["used_in"], r["name"]))
         return {"total": len(rows), "counts": counts, "rows": rows[offset:offset + limit]}
+
+    def machines(self, q: str = "", status: str = "none", limit: int = 200) -> dict:
+        """Every recipe type in the pack with the machine it is made in, the unmapped ones first."""
+        if "_types" not in self.__dict__:
+            types: dict[str, dict] = {}
+            for rid, r in self.recipes.items():
+                t = r.get("type") or "?"
+                e = types.setdefault(t, {"count": 0, "outs": []})
+                e["count"] += 1
+                if len(e["outs"]) < 3:
+                    o = _recipe_result_id(r)
+                    if o:
+                        e["outs"].append(o)
+            self._types = types
+        counts = {"none": 0, "mapped": 0, "guess": 0, "free": 0, "all": 0}
+        rows = []
+        for t, e in self._types.items():
+            src, alts = self.stations.describe(t)
+            st = {"pack": "mapped", "shared": "mapped", "guess": "guess", "free": "free", "none": "none"}[src]
+            if src in ("pack", "shared") and not alts:
+                st = "free"
+            slots = self.stations.slots(t)
+            depth = None
+            if slots:
+                ds = [min((self.item_to_layer[a] for a in sl if a in self.item_to_layer), default=None) for sl in slots]
+                depth = None if any(d is None for d in ds) else max(ds)
+            counts[st] += 1; counts["all"] += 1
+            if status != "all" and st != status:
+                continue
+            ns = t.rpartition(":")[0] or "minecraft"
+            name = t.rpartition(":")[2]
+            if q and q.lower() not in t.lower():
+                continue
+            rows.append({"type": t, "mod": _mod_display(ns), "short": name, "count": e["count"], "status": st, "source": src,
+                         "stations": [a if isinstance(a, str) else " + ".join(a) for a in alts],
+                         "depth": depth, "reachable": (depth is not None) if slots else None,
+                         "outs": [self.name_of(o) for o in e["outs"]]})
+        rows.sort(key=lambda r: (-r["count"], r["type"]))
+        return {"total": len(rows), "counts": counts, "rows": rows[:limit]}
+
+    def set_station(self, rtype: str, stations: list | None) -> str | None:
+        """Set the machine(s) a recipe type needs. ``stations``: a list of alternatives, each an id/glob/#tag or several
+        joined with ' + ' (all needed); [] means no machine; None removes the pack's own answer."""
+        if not rtype or rtype == "?":
+            return "no recipe type given"
+        table = dict(self.stations.pack)
+        if stations is None:
+            table.pop(rtype, None)
+        else:
+            alts = []
+            for a in stations:
+                parts = [x.strip() for x in str(a).split("+") if x.strip()]
+                if parts:
+                    alts.append(parts if len(parts) > 1 else parts[0])
+            table[rtype] = alts
+        _write_stations(self.ref.workspace_dir / "stations.json", table)
+        self._compute_layers()
+        return None
 
     def set_source(self, item: str, how: str, needs: list) -> str | None:
         """Record how an item is made (empty how and needs removes it). Returns an error text or None."""
@@ -1338,6 +1396,10 @@ def make_handler(state: ServerState):
                 self.send_json(tree)
                 return
 
+            if path == "/api/machines":
+                self.send_json(pack_data.machines(qs.get("q", [""])[0], qs.get("status", ["none"])[0], int(qs.get("limit", ["200"])[0] or 200)))
+                return
+
             if path == "/api/mapping":
                 self.send_json(pack_data.mapping(qs.get("q", [""])[0], qs.get("status", ["roots"])[0],
                                                  int(qs.get("limit", ["200"])[0] or 200), int(qs.get("offset", ["0"])[0] or 0)))
@@ -1417,6 +1479,12 @@ def make_handler(state: ServerState):
                 pack_data.item_to_tier[item_id] = tier_id
                 pack_data.save_milestones()
                 self.send_json({"ok": True, "item": item_id, "tier": tier_id})
+                return
+
+            if path == "/api/machines/set":
+                st = body.get("stations")
+                err = pack_data.set_station(str(body.get("type", "")), [str(x) for x in st] if isinstance(st, list) else None)
+                self.send_json({"ok": err is None, **({"error": err} if err else {})})
                 return
 
             if path == "/api/mapping/source":

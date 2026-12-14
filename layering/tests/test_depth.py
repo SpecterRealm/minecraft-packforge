@@ -41,6 +41,12 @@ class DepthTests(unittest.TestCase):
         d = compute_depths([brew, loop, back], {}, {"m:log"})
         self.assertEqual((d["m:planks"], d["m:log2"]), (1, 2))
 
+    def test_named_slots_and_unknown_shapes(self):
+        ins = {"type": "ae2:inscriber", "ingredients": {"top": {"item": "m:a"}, "middle": {"item": "m:b"}}, "result": {"id": "m:c"}}
+        self.assertEqual(ingredient_slots(ins, {}), [["m:a"], ["m:b"]])
+        odd = {"type": "x:y", "ingredients": [{"item": "m:a"}, {"weird": 1}], "result": {"id": "m:c"}}
+        self.assertEqual(compute_depths([odd], {}, {"m:a"})["m:c"], 1)
+
     def test_fluids_are_tracked_like_items(self):
         melt = {"type": "x:melting", "ingredient": {"item": "m:ore"}, "result": {"fluid": "m:molten_iron", "amount": 90}}
         cast = {"type": "x:casting", "ingredients": [{"fluid": "m:molten_iron", "amount": 90}], "result": {"id": "m:ingot"}}
