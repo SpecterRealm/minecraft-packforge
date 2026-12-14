@@ -270,3 +270,29 @@ class IssuesTests(unittest.TestCase):
         self.assertEqual(d["other"][0]["count"], 2)
         self.assertEqual(d["other"][0]["mod"], "malum")
         self.assertFalse(logs.issues(Path("/nonexistent"), set())["has_data"])
+
+
+class SourcesTests(unittest.TestCase):
+    def make(self, d: Path, name: str, recipes: dict, meta: dict):
+        (d / name).mkdir(parents=True)
+        (d / name / "recipes.json").write_text(json.dumps({"data": {"recipes": recipes}}))
+        (d / name / "run.json").write_text(json.dumps({"ok": True, **meta}))
+
+    def test_item_sources_alone_together_and_dependencies_are_not_credited(self):
+        from headless import sources
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            self.make(t, "baseline", {"minecraft:stick": {"result": {"id": "minecraft:stick"}}}, {"requested": [], "mods": []})
+            self.make(t, "lib", {"lib:a": {"result": {"id": "lib:gear"}}}, {"requested": ["lib"], "mods": ["lib"]})
+            self.make(t, "addon", {"lib:a": {"result": {"id": "lib:gear"}}, "addon:b": {"results": [{"item": "addon:widget"}]}},
+                      {"requested": ["addon"], "mods": ["addon", "lib"]})
+            self.make(t, "x", {"x:1": {"output": "x:thing"}}, {"requested": ["x"], "mods": ["x"]})
+            self.make(t, "x+y", {"x:1": {"output": "x:thing"}, "y:c": {"result": {"id": "y:compat"}}}, {"requested": ["x", "y"], "mods": ["x", "y"], "parts": ["x", "y"]})
+            self.make(t, "y", {}, {"requested": ["y"], "mods": ["y"]})
+            s = sources.Sources(t)
+        self.assertTrue(s.get("minecraft:stick")["base_game"])
+        self.assertEqual([e["mod"] for e in s.get("lib:gear")["alone"]], ["lib"])               # addon only has it through lib
+        self.assertEqual(s.get("addon:widget")["alone"], [{"run": "addon", "mod": "addon", "needs": ["lib"]}])
+        self.assertEqual(s.get("y:compat")["together"], [{"run": "x+y", "mods": ["x", "y"]}])
+        self.assertEqual(s.get("x:thing")["together"], [])                                      # x makes it alone
+        self.assertEqual(len(s.get("x:thing")["alone"]), 1)

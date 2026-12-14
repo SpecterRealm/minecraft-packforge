@@ -1491,7 +1491,9 @@ async function loadItemDetail(id) {
       html+='<div class="tag-list">'+tags.map(_tagPill).join('')+'</div>';
     }
 
+    html+='<div class="item-section">Which mods give this item</div><div id="src-box" style="font-size:12px;color:var(--ink-muted)"><span class="loading">Checking the mod test runs…</span></div>';
     content.innerHTML=html;
+    loadSources(id);
 
     // Async-load each recipe card's craft grid
     recipes.forEach(async(r,i)=>{
@@ -1511,6 +1513,22 @@ async function loadItemDetail(id) {
   } catch(e) {
     content.innerHTML='<div style="color:var(--fail);font-size:13px">'+esc(e.message)+'</div>';
   }
+}
+
+// ── Which mods give an item (from the headless runs) ──────────────────────────
+async function loadSources(id){
+  const box=document.getElementById('src-box'); if(!box) return;
+  let d; try { d=await api('/api/sources?item='+encodeURIComponent(id)); } catch(e){ box.textContent=''; return; }
+  if(document.getElementById('src-box')!==box) return;                       // a different item was opened meanwhile
+  if(!d.has_data){ box.innerHTML='No mod test runs yet. Run make headless-overnight to learn which mods make which items.'; return; }
+  const chip=t=>'<span style="display:inline-block;background:var(--surface-300);border-radius:4px;padding:2px 7px;margin:2px 4px 2px 0">'+t+'</span>';
+  let h='';
+  if(d.base_game) h+='<div>'+chip('Base game')+' obtainable without any mod.</div>';
+  if(d.alone.length) h+='<div style="margin-top:4px"><b>Mods that bring it (with what each needs to load):</b><br>'+d.alone.slice(0,40).map(e=>chip('<b>'+esc(e.mod)+'</b>'+(e.needs.length?' <span style="opacity:.65">needs '+esc(e.needs.join(', '))+'</span>':''))).join('')+(d.alone.length>40?' +'+(d.alone.length-40)+' more':'')+'</div>';
+  if(d.together.length) h+='<div style="margin-top:4px"><b>Only when these are together:</b><br>'+d.together.map(e=>chip(e.mods.map(esc).join(' + '))).join('')+'</div>';
+  if(!d.base_game&&!d.alone.length&&!d.together.length) h+='<div>Not obtainable in any tested mod set. It may need three or more mods, come from pack scripts, or not be obtainable at all.</div>';
+  h+='<div style="margin-top:6px;opacity:.7">From '+d.runs+' test runs ('+d.tested_pairs+' pairs). Pairs were run only for mods whose recipes reference each other, so other combinations are untested.</div>';
+  box.innerHTML=h;
 }
 
 // ── Info pane ──────────────────────────────────────────────────────────────────

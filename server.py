@@ -32,6 +32,7 @@ import loot as _loot
 from headless import impact as _impact
 import configs as _configs
 from headless import logs as _logs
+from headless import sources as _sources
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -442,6 +443,18 @@ class PackData:
                          "outs": [self.name_of(o) for o in e["outs"]]})
         rows.sort(key=lambda r: (-r["count"], r["type"]))
         return {"total": len(rows), "counts": counts, "rows": rows[:limit]}
+
+    def item_sources(self, item: str) -> dict:
+        """Which mods (alone or as a pair) make an item, from the headless runs."""
+        d = self.ref.workspace_dir / "headless"
+        if not d.is_dir():
+            return {"has_data": False, "item": item}
+        files = list(d.glob("*/run.json"))
+        stamp = (len(files), max((f.stat().st_mtime for f in files), default=0))
+        if self.__dict__.get("_src_stamp") != stamp:
+            self._src = _sources.Sources(d)
+            self._src_stamp = stamp
+        return self._src.get(item)
 
     def issues(self, kind: str = "recipes", q: str = "") -> dict:
         """Problems in the game's last log: recipes that failed to load, and other errors and warnings grouped by mod."""
@@ -1598,6 +1611,10 @@ def make_handler(state: ServerState):
 
             if path == "/api/machines":
                 self.send_json(pack_data.machines(qs.get("q", [""])[0], qs.get("status", ["none"])[0], int(qs.get("limit", ["200"])[0] or 200)))
+                return
+
+            if path == "/api/sources":
+                self.send_json(pack_data.item_sources(qs.get("item", [""])[0]))
                 return
 
             if path == "/api/issues":
