@@ -345,6 +345,9 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .q-link, .q-chip { cursor: pointer; color: #9db0ff; } .q-link:hover { text-decoration: underline; }
 .q-chip { display: inline-block; background: var(--surface-200); border: 1px solid var(--line); border-radius: 3px; padding: 1px 7px; margin: 0 4px 4px 0; font-size: 11px; }
 .q-warn { background: #3a1a1a; color: #ff9d9d; border-radius: 4px; padding: 6px 8px; font-size: 11px; margin: 6px 0; }
+.q-select { height: 24px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 500 11px var(--font-sans); }
+.q-off { font: 500 11px var(--font-mono); color: var(--pass); margin-right: 6px; } .q-off-warn { color: #ffb347; }
+.q-offscreen .q-shape { stroke: #ffb347; }
 .tree-root { display: block; }
 
 /* The card */
@@ -683,6 +686,16 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
         <div class="q-side" id="q-side"><div class="loading">Loading…</div></div>
         <div class="q-main">
           <div class="q-bar"><span class="q-bar-title" id="q-title"></span><span class="q-bar-n" id="q-count"></span><span class="q-sp"></span>
+            <span class="q-off" id="q-off" style="display:none"></span>
+            <select class="q-select" id="q-res" title="Screen the player sees (what the game shows when it opens this chapter)" onchange="qSetRes(this.value)">
+              <option value="free">Free view</option>
+              <option value="1280x720">1280 × 720</option><option value="1366x768">1366 × 768</option>
+              <option value="1600x900">1600 × 900</option><option value="1920x1080">1920 × 1080</option>
+              <option value="2560x1440">2560 × 1440</option><option value="3440x1440">3440 × 1440 (ultrawide)</option>
+              <option value="3840x2160">3840 × 2160 (4K)</option></select>
+            <select class="q-select" id="q-gui" title="Minecraft GUI scale. Measured in game at 1920 × 1080, GUI scale 2" onchange="qSetGui(this.value)">
+              <option value="auto">GUI auto</option><option value="1">GUI 1</option><option value="2">GUI 2</option>
+              <option value="3">GUI 3</option><option value="4">GUI 4</option></select>
             <label class="q-tog"><input type="checkbox" onchange="qLabels(this.checked)"> Names</label>
             <button class="craft-btn" onclick="qZoom(1/1.25)">−</button><button class="craft-btn" onclick="qZoom(1.25)">+</button>
             <button class="craft-btn" onclick="qFit()">Fit</button></div>
@@ -1927,7 +1940,65 @@ api('/api/export/status').then(_paintExportDot).catch(()=>{});
 // ── Quests view (FTB Quests book, laid out like the in-game screen) ───────────
 
 let _qTree=null, _qChapter=null, _qSel=null, _qView={x:0,y:0,k:1}, _qLoaded=false, _qLabels=false;
-const QU=56;   // pixels per quest unit at zoom 1
+const QU=56;   // pixels per quest unit at zoom 1 (SVG space)
+// Game screen model, measured in game (cp-verdant quest_layout_lib): at 1920x1080, GUI scale 2 one quest unit is
+// 56 screen px (28 GUI px); the pinned chapter list covers 4.3 units on the left; the game centres the chapter on
+// the autofocus quest, else on the middle of everything. A screen shows ((W/s)-162)/28 x ((H/s)-8)/28 units.
+const GUI_PX_PER_UNIT=28, GUI_INSET={l:120,r:21,t:4,b:4};
+let _qRes=localStorage.getItem('pf-q-res')||'1920x1080', _qGuiSel=localStorage.getItem('pf-q-gui')||'2';
+function _qScreen() {
+  if(_qRes==='free') return null;
+  const [W,H]=_qRes.split('x').map(Number);
+  const s=_qGuiSel==='auto'?Math.max(1,Math.floor(Math.min(W/320,H/240))):parseInt(_qGuiSel);
+  const u=GUI_PX_PER_UNIT;
+  return {W,H,s,wu:W/s/u,hu:H/s/u,
+    inset:{l:GUI_INSET.l/u,r:GUI_INSET.r/u,t:GUI_INSET.t/u,b:GUI_INSET.b/u}};
+}
+function _qFocus() {
+  const c=_qChapter; if(!c||!c.quests.length) return {x:0,y:0};
+  const f=c.quests.find(q=>q.id===c.autofocus_id);
+  if(f) return {x:f.x,y:f.y};
+  const x0=Math.min(...c.quests.map(q=>q.x-q.size/2)), x1=Math.max(...c.quests.map(q=>q.x+q.size/2));
+  const y0=Math.min(...c.quests.map(q=>q.y-q.size/2)), y1=Math.max(...c.quests.map(q=>q.y+q.size/2));
+  return {x:(x0+x1)/2,y:(y0+y1)/2};
+}
+// {x0,y0,x1,y1} in quest units: the whole window, and the part the player can see (right of the chapter list)
+function _qRects() {
+  const sc=_qScreen(); if(!sc) return null;
+  const f=_qFocus(), win={x0:f.x-sc.wu/2,y0:f.y-sc.hu/2,x1:f.x+sc.wu/2,y1:f.y+sc.hu/2};
+  const vis={x0:win.x0+sc.inset.l,y0:win.y0+sc.inset.t,x1:win.x1-sc.inset.r,y1:win.y1-sc.inset.b};
+  return {sc,win,vis,list:{x0:win.x0,y0:win.y0,x1:win.x0+sc.inset.l,y1:win.y1}};
+}
+function qSetRes(v) { _qRes=v; localStorage.setItem('pf-q-res',v); if(_qChapter){ _qMarkOff(); qFit(); } }
+function qSetGui(v) { _qGuiSel=v; localStorage.setItem('pf-q-gui',v); if(_qChapter){ _qMarkOff(); qFit(); } }
+function _qMarkOff() {
+  const r=_qRects(), badge=document.getElementById('q-off'); let off=0;
+  document.querySelectorAll('.q-node').forEach(n=>{
+    const q=_qChapter.quests.find(x=>x.id===n.dataset.id);
+    const out=!!r&&(q.x<r.vis.x0||q.x>r.vis.x1||q.y<r.vis.y0||q.y>r.vis.y1);
+    n.classList.toggle('q-offscreen',out); if(out) off++;
+  });
+  if(!r) { badge.style.display='none'; return; }
+  badge.style.display='';
+  badge.textContent=off?off+' of '+_qChapter.quests.length+' quests off the first screen':'everything on the first screen';
+  badge.classList.toggle('q-off-warn',off>0);
+}
+function _qFrameUpdate() {
+  const g=document.getElementById('q-frame'); if(!g) return;
+  const r=_qRects();
+  if(!r) { g.innerHTML=''; return; }
+  const k=_qView.k*QU, X=u=>_qView.x+u*k, Y=u=>_qView.y+u*k;
+  const w=r.win, v=r.vis, l=r.list;
+  const big=1e5;
+  g.innerHTML=
+    '<path d="M'+(-big)+' '+(-big)+'H'+big+'V'+big+'H'+(-big)+'Z M'+X(w.x0)+' '+Y(w.y0)+'V'+Y(w.y1)+'H'+X(w.x1)+'V'+Y(w.y0)+'Z" fill="rgba(0,0,0,.55)" fill-rule="evenodd"/>'+
+    '<rect x="'+X(l.x0)+'" y="'+Y(l.y0)+'" width="'+(X(l.x1)-X(l.x0))+'" height="'+(Y(l.y1)-Y(l.y0))+'" fill="rgba(20,22,28,.78)"/>'+
+    '<text x="'+(X(l.x0)+8)+'" y="'+(Y(l.y0)+18)+'" fill="#8a93aa" font-size="11" font-family="var(--font-sans)">chapter list</text>'+
+    '<rect x="'+X(w.x0)+'" y="'+Y(w.y0)+'" width="'+(X(w.x1)-X(w.x0))+'" height="'+(Y(w.y1)-Y(w.y0))+'" fill="none" stroke="#ffd966" stroke-width="2"/>'+
+    '<rect x="'+X(v.x0)+'" y="'+Y(v.y0)+'" width="'+(X(v.x1)-X(v.x0))+'" height="'+(Y(v.y1)-Y(v.y0))+'" fill="none" stroke="#ffd966" stroke-width="1" stroke-dasharray="6 5" opacity=".7"/>'+
+    '<text x="'+(X(w.x1)-8)+'" y="'+(Y(w.y1)-8)+'" text-anchor="end" fill="#ffd966" font-size="12" font-family="var(--font-mono)">'+
+      r.sc.W+'×'+r.sc.H+' · GUI '+r.sc.s+' · shows '+(v.x1-v.x0).toFixed(1)+'×'+(v.y1-v.y0).toFixed(1)+' units</text>';
+}
 
 async function loadQuests() {
   if(_qLoaded) return;
@@ -1935,6 +2006,7 @@ async function loadQuests() {
   const side=document.getElementById('q-side');
   try { _qTree=await api('/api/quests'); } catch(e) { side.innerHTML='<div class="loading">'+esc(e.message)+'</div>'; return; }
   if(_qTree.missing) { side.innerHTML='<div class="pane-hint" style="padding:12px">No quest book found for this pack. Run <code>python3 -m registry import</code>.</div>'; return; }
+  document.getElementById('q-res').value=_qRes; document.getElementById('q-gui').value=_qGuiSel;
   _renderQSide();
   const first=_qTree.groups.flatMap(g=>g.chapters)[0];
   if(first) openChapter(first.id);
@@ -2023,14 +2095,20 @@ function _drawChapter() {
       '<title>'+esc(q.title||'')+'</title></g>';
   }).join('');
   box.innerHTML='<svg id="q-svg" width="100%" height="100%"><defs><marker id="q-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">'+
-    '<path d="M0 0L10 5L0 10z" fill="#6b7385"/></marker></defs><g id="q-world">'+imgs+lines+nodes+'</g></svg>';
+    '<path d="M0 0L10 5L0 10z" fill="#6b7385"/></marker></defs><g id="q-world">'+imgs+lines+nodes+'</g><g id="q-frame" pointer-events="none"></g></svg>';
   box.classList.toggle('q-labels',_qLabels);
   _qBindPan();
+  _qMarkOff();
 }
 
-function _qApply() { document.getElementById('q-world').setAttribute('transform','translate('+_qView.x+','+_qView.y+') scale('+_qView.k+')'); }
+function _qApply() { document.getElementById('q-world').setAttribute('transform','translate('+_qView.x+','+_qView.y+') scale('+_qView.k+')'); _qFrameUpdate(); }
 function qFit() {
   const svg=document.getElementById('q-svg'); if(!svg||!_qChapter||!_qChapter.quests.length) return;
+  const w0=svg.clientWidth||800, h0=svg.clientHeight||600, fr=_qRects();
+  if(fr) {   // frame the game window, centred like the game does
+    const k=Math.min(w0*.94/(fr.sc.wu*QU), h0*.94/(fr.sc.hu*QU)), f=_qFocus();
+    _qView={k,x:w0/2-f.x*QU*k,y:h0/2-f.y*QU*k}; _qApply(); return;
+  }
   const qs=_qChapter.quests; const pad=1.5;
   const x0=Math.min(...qs.map(q=>q.x))-pad, x1=Math.max(...qs.map(q=>q.x))+pad, y0=Math.min(...qs.map(q=>q.y))-pad, y1=Math.max(...qs.map(q=>q.y))+pad;
   const w=svg.clientWidth||800, h=svg.clientHeight||600;
@@ -2040,7 +2118,7 @@ function qFit() {
 }
 function qZoom(f) { const svg=document.getElementById('q-svg'); _qZoomAt(f,(svg.clientWidth||800)/2,(svg.clientHeight||600)/2); }
 function _qZoomAt(f,cx,cy) {
-  const k=Math.max(.12,Math.min(4,_qView.k*f)); f=k/_qView.k;
+  const k=Math.max(.05,Math.min(4,_qView.k*f)); f=k/_qView.k;
   _qView={k,x:cx-(cx-_qView.x)*f,y:cy-(cy-_qView.y)*f}; _qApply();
 }
 function qLabels(on) { _qLabels=on; document.getElementById('q-canvas').classList.toggle('q-labels',on); }
