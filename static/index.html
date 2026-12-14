@@ -581,7 +581,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
     <nav class="topbar-nav">
       <a id="nav-browse" class="active" onclick="goSearch()">Items</a>
       <a id="nav-tags" onclick="goView('tags')">Tags</a>
-      <a id="nav-tiers" onclick="goView('tiers')">Tier Board</a>
+      <a id="nav-tiers" onclick="goView('tiers')" title="The phases of the game and the items that mark each one">Phase Board</a>
       <a id="nav-quests" onclick="goView('quests')">Quests</a>
       <a id="nav-qmap" onclick="goView('qmap')">Quest Map</a>
       <a id="nav-qlist" onclick="goView('qlist')">Quest List</a>
@@ -718,21 +718,11 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 
     <div class="full-view" id="view-tiers">
       <div class="board-toolbar">
-        <b>Tier Board</b><span>What the player must be able to make or do at each stage of the pack. Drag a card to another column to change its tier.</span>
+        <b>Phase Board</b><span>What the player works toward in each phase of the pack. Drag a card to another phase to move it. Hover anything for what it means.</span>
         <span style="margin-left:auto;font-size:12px" id="board-status"></span>
         <button class="btn-sm" id="board-reset" onclick="resetBoard()" style="display:none" title="Throw away your moves and read the pack repo's file again">Reset board</button>
       </div>
       <div class="board-scroll">
-        <details class="board-help" id="board-help">
-          <summary>How to read this board</summary>
-          <div class="board-help-body">
-            <p><b>Columns are tiers</b>: stages of the game, T0 at the start to T5 at the end. The chapters named under a tier's title are the quests checked against it (Tier Check flags a quest that asks for an item from a later tier).</p>
-            <p><b>Cards are milestone items.</b> A <b>gate</b> is something progression needs: it sets the tier of everything that depends on it. An <b>activity</b> (dashed card) just gives the player something to do at that tier and is never required.</p>
-            <p><b>Inside a column, cards are grouped by lane</b>: Mechanical, Magic and Lab each feed one sub-pack (Verdant, Elysian, Influx); Combat / Exploration feeds all of them and never gates; Shared counts in every lane.</p>
-            <p><b>L0, L1, L2…</b> is a different measure: the item's <i>layer</i>, how many crafting steps it is from things you can pick up by hand (L0 = collected by hand, L1 = made from L0, and so on). It is worked out from the recipes, so it is a sanity check on the tier: a T1 card at L6 would be a hint the tier is too early. Items with no layer (–) have no recipe path in the data, such as boss drops.</p>
-            <p>Moves are saved in Pack Forge's own copy (workspace), not in the pack repo. <b>Reset board</b> goes back to the repo's file.</p>
-          </div>
-        </details>
         <div id="board-provisional-note"></div>
         <div class="board-columns" id="board-columns"><div class="loading">Loading…</div></div>
       </div>
@@ -1887,7 +1877,6 @@ let _boardLoaded=false,_boardData=null,_dragItem=null,_dragFromTier=null;
 
 async function loadBoard() {
   _boardLoaded=true;
-  const hp=document.getElementById('board-help'); hp.open=localStorage.getItem('pf-board-help')!=='closed'; hp.ontoggle=()=>localStorage.setItem('pf-board-help',hp.open?'open':'closed');
   const data=await api('/api/tiers');
   _boardData=data;
   if(data.provisional) document.getElementById('board-provisional-note').innerHTML='<div class="board-provisional">⚠ '+esc(data.note)+'</div>';
@@ -1896,10 +1885,22 @@ async function loadBoard() {
 
 const _LANE_COL={mechanical:'#4caf7d',magic:'#d98cff',lab:'#4dd0e1',combat:'#ff6b6b',shared:'#8a93aa'};
 async function resetBoard() {
-  if(!confirm('Throw away your tier moves and go back to the pack repo\'s milestones?')) return;
+  if(!confirm('Throw away your phase moves and go back to the pack repo\'s milestones?')) return;
   await post('/api/tiers/reset',{});
   _boardData=await api('/api/tiers'); renderBoard(); document.getElementById('board-status').textContent='Board reset';
 }
+const GENERIC_PHASES=['Getting started','First base','First automation','Multiplying output','Power and advanced tools','Endgame'];
+const TIP={
+  phase:'A phase is a stage of the game, from the start to the endgame. The items in it are what the player should be able to make or do by then.',
+  quests:'Quest chapters checked against this phase: Check flags a quest that asks for an item from a later phase.',
+  gate:'A gate is something progression needs. It sets the phase of everything that depends on it.',
+  activity:'An activity gives the player something to do in this phase. It is never required to move on.',
+  lane:{shared:'Counts in every lane.',combat:'Feeds every sub-pack and never gates progress.'},
+  laneAny:'Each lane feeds one sub-pack of the pack; the cards under it are what that route needs in this phase.',
+  depth:d=>d==null?'No recipe path from raw materials in the data (it may come from a machine, a mob or a mod not understood yet).'
+    :d===0?'Depth 0: a raw material, found in the overworld in any biome and gathered by hand or with simple tools. Chest loot does not count.'
+    :'Depth '+d+': '+d+' processing step'+(d===1?'':'s')+' from raw materials (craft, smelt, sieve, hammer, machine). A shallow item in a late phase, or a deep one in an early phase, is worth a second look.'
+};
 function renderBoard() {
   if(!_boardData) return;
   const colsEl=document.getElementById('board-columns');
@@ -1915,18 +1916,18 @@ function renderBoard() {
     const card=item=>
       '<div class="board-card'+(item.kind==='activity'?' board-activity':'')+'" draggable="true" data-id="'+esc(item.id)+'" data-tier="'+esc(col.id)+'" title="'+esc(item.id)+
       (item.note?'\n'+esc(item.note):'')+'" onclick="goItem(\''+item.id+'\');goSearch()">'+
-        '<div class="board-card-name">'+esc(item.name)+(item.kind==='activity'?' <span class="board-kind">activity</span>':'')+'</div>'+
-        '<div class="board-card-meta">'+esc(item.mod)+' · <span title="'+(item.layer!=null?'Layer '+item.layer+': '+(item.layer===0?'collected by hand':item.layer+' crafting step'+(item.layer===1?'':'s')+' from hand-collected items'):'No recipe path in the data (a drop or an unmapped machine recipe)')+'">'+(item.layer!=null?'L'+item.layer:'–')+'</span></div>'+
+        '<div class="board-card-name">'+esc(item.name)+(item.kind==='activity'?' <span class="board-kind" title="'+esc(TIP.activity)+'">activity</span>':'')+'</div>'+
+        '<div class="board-card-meta">'+esc(item.mod)+' · <span title="'+esc(TIP.depth(item.layer))+'">'+(item.layer!=null?'depth '+item.layer:'–')+'</span></div>'+
       '</div>';
     colEl.innerHTML=
-      '<div class="board-col-head" style="background:var(--tier-'+n+');color:var(--on-tier-'+n+')">'+
-        '<div class="board-col-title"><span class="board-col-n">T'+n+'</span> '+esc(col.title)+' <span class="board-col-count">'+distinct+'</span></div>'+
-        (col.detail?'<div class="board-col-sub">'+esc(col.detail)+'</div>':'')+
+      '<div class="board-col-head" title="'+esc(TIP.phase+(col.detail?'\n\n'+col.detail:''))+'" style="background:var(--tier-'+n+');color:var(--on-tier-'+n+')">'+
+        '<div class="board-col-title"><span class="board-col-n">'+(+n+1)+'</span> '+esc(GENERIC_PHASES[+n]||('Phase '+(+n+1)))+' <span class="board-col-count" title="Items in this phase">'+distinct+'</span></div>'+
+        (col.title?'<div class="board-col-sub">'+esc(col.title)+'</div>':'')+
       '</div>'+
-      '<div class="board-col-meta">'+(col.chapters.length?'Quests: '+col.chapters.map(esc).join(', '):'No quest chapters')+
-        (col.layer_range?'<br>Gates at layers L'+col.layer_range[0]+(col.layer_range[1]!==col.layer_range[0]?'–L'+col.layer_range[1]:''):'')+'</div>'+
+      '<div class="board-col-meta" title="'+esc(TIP.quests)+'">'+(col.chapters.length?'Quests: '+col.chapters.map(esc).join(', '):'No quest chapters')+
+        (col.layer_range?'<br>Depth '+col.layer_range[0]+(col.layer_range[1]!==col.layer_range[0]?'–'+col.layer_range[1]:'')+' of the items that gate it':'')+'</div>'+
       '<div class="board-col-items" data-tier="'+esc(col.id)+'">'+
-        (lanes.length?lanes.map(l=>'<div class="board-lane" style="--lane:'+(_LANE_COL[l]||'#8a93aa')+'">'+esc((byLane[l][0]||{}).lane_name||l)+'</div>'+byLane[l].map(card).join('')).join(''):'<div class="board-empty">nothing here</div>')+
+        (lanes.length?lanes.map(l=>'<div class="board-lane" title="'+esc(TIP.lane[l]||TIP.laneAny)+'" style="--lane:'+(_LANE_COL[l]||'#8a93aa')+'">'+esc((byLane[l][0]||{}).lane_name||l)+'</div>'+byLane[l].map(card).join('')).join(''):'<div class="board-empty">nothing here</div>')+
       '</div>';
     colsEl.appendChild(colEl);
   });
@@ -1945,7 +1946,7 @@ function renderBoard() {
       status.textContent='Saving…';
       const result=await post('/api/tiers/move',{item:_dragItem,tier:toTier});
       if(result.ok){
-        status.textContent='Moved '+_dragItem.split(':').pop()+' to '+toTier.toUpperCase()+' (saved in Pack Forge only)';
+        status.textContent='Moved '+_dragItem.split(':').pop()+' to phase '+toTier.replace(/\D/g,'')+' (saved in Pack Forge only)';
         _boardData=await api('/api/tiers'); renderBoard();
       } else { status.textContent='Error: '+result.error; }
     });

@@ -21,6 +21,8 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packexport  # noqa: E402
 from quests import Book
+from layering import load_config as _layers_config, raw_items as _raw_items
+from layering.depth import compute_depths as _compute_depths
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -145,34 +147,13 @@ class PackData:
         """Simple recipe-reachability BFS. Marks as provisional."""
         reachable: set[str] = set()
 
-        # Layer 0: items obtainable from block loot (hand-mineable blocks only).
-        block_sources = self.sources.get("block", {})
-        for _block_id, loot_table in block_sources.items():
-            for item_id in _loot_items(loot_table):
-                if item_id in self.items:
-                    reachable.add(item_id)
-
-        self.layers: list[list[str]] = [sorted(reachable)]
-        item_to_layer: dict[str, int] = {item_id: 0 for item_id in reachable}
-
-        for _iteration in range(40):
-            newly_reachable: set[str] = set()
-            for item_id in self.items:
-                if item_id in reachable:
-                    continue
-                for recipe_id in self.recipes_by_result.get(item_id, []):
-                    recipe = self.recipes[recipe_id]
-                    item_tags = self.tags.get("item", {})
-                    if _recipe_satisfiable(recipe, reachable, item_tags):
-                        newly_reachable.add(item_id)
-                        break
-            if not newly_reachable:
-                break
-            reachable |= newly_reachable
-            layer_num = len(self.layers)
-            self.layers.append(sorted(newly_reachable))
-            for item_id in newly_reachable:
-                item_to_layer[item_id] = layer_num
+        # Layer 0: raw materials, what the overworld gives by hand or with simple tools (layering/raw.py)
+        self.layers_config = _layers_config(self.ref.workspace_dir / "layers.json")
+        raw = _raw_items(set(self.items), self.tags.get("item", {}), self.sources, self.layers_config)
+        depth = {i: d for i, d in _compute_depths(self.recipes.values(), self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}).items() if i in self.items}
+        top = max(depth.values(), default=0)
+        self.layers: list[list[str]] = [sorted(i for i, d in depth.items() if d == n) for n in range(top + 1)]
+        item_to_layer: dict[str, int] = depth
 
         self.item_to_layer: dict[str, int] = item_to_layer
 
@@ -418,8 +399,9 @@ class PackData:
             "status": self.milestones.get("status"),
             "edited": self.ref.milestones_path.exists(),
             "provisional": True,
-            "note": "Layer numbers are a provisional approximation: a simple recipe-reachability walk from hand-collected blocks. "
-                    "The full layer engine (analysis/layers.py) exists but cannot place most modded machine recipes yet.",
+            "note": "Depth is worked out from the recipes: raw materials are depth 0, and an item is one step deeper than the "
+                    "deepest ingredient of its easiest recipe. It ignores machine and tool requirements for now.",
+            "ores_generate": self.layers_config["ores_generate"],
             "layer_count": len(self.layers),
         }
 
