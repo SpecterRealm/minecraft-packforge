@@ -217,7 +217,8 @@ def tool_stats(tool: dict | None) -> dict:
     """Mining level and speed from the game mod's "tool" export (rules plus probe blocks). Empty when there is none.
 
     Level comes from what the item can actually harvest: stone → wooden, iron ore → stone, diamond ore → iron,
-    obsidian → diamond; a rule that excludes only netherite-tier blocks makes it netherite. Speed is its speed on stone."""
+    obsidian → diamond; a rule that excludes only netherite-tier blocks makes it netherite. Speed is its speed on stone.
+    Jobs: what it works on faster than a hand (stone, dirt, wood); more than one makes it a multi-tool (paxel, mattock)."""
     if not tool:
         return {}
     pr = tool.get("probes", {})
@@ -229,8 +230,10 @@ def tool_stats(tool: dict | None) -> dict:
     if level == "diamond" and any(r.get("blocks") == "#minecraft:incorrect_for_netherite_tool" and r.get("drops") is False
                                   for r in tool.get("rules", [])):
         level = "netherite"
-    out = {"level": level}
+    fast = lambda b: (pr.get(b, {}).get("speed") or 0) > 1
+    jobs = [j for j, b in (("stone", "stone"), ("dirt", "dirt"), ("wood", "oak_log")) if fast(b) or (j == "stone" and drops(b))]
+    out = {"level": level, "jobs": jobs}
     s = pr.get("stone", {}).get("speed")
-    if isinstance(s, (int, float)) and (s > 1 or drops("stone")):
+    if isinstance(s, (int, float)) and s > 0 and (s > 1 or drops("stone")):   # 0: an empty battery or an example item
         out["speed"] = s
     return out

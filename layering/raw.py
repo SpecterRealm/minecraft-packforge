@@ -18,6 +18,8 @@ from pathlib import Path
 
 DEFAULTS = {
     "ores_generate": False,
+    # A raw block that only drops to the right tool (stone, ores) needs that tool first (layering/harvest.py).
+    "harvest_needs_tools": True,
     # Item tags whose members (in `namespaces`) are natural: trees, sand, stone, flowers.
     "raw_tags": ["minecraft:logs", "minecraft:leaves", "minecraft:saplings", "minecraft:flowers", "minecraft:sand",
                  "c:cobblestones", "c:stones", "c:gravels", "c:sands"],

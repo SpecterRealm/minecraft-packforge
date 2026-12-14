@@ -2227,7 +2227,7 @@ let _cmpAxes=[];
 function cmpCard(r){
   const ie=esc(r.id), warn=r.notes.find(n=>n.level==='warn'), info=r.notes.find(n=>n.level==='info');
   const out='<span class="cc-out">'+esc(r.headline)+'</span>';
-  const dots=_cmpAxes.map(a=>'<span class="cc-ax g-'+(r.grade[a.key]||'none')+'" title="'+esc(a.tip+(r.missing.includes(a.key)?' (not filled in)':''))+'">'+esc(a.label)+'</span>').join('')+(r.customizable?'<span class="cc-best" style="border-color:#6aa7ff;color:#6aa7ff">customizable</span>':'');
+  const dots=_cmpAxes.map(a=>'<span class="cc-ax g-'+(r.grade[a.key]||'none')+'" title="'+esc(a.tip+(r.missing.includes(a.key)?' (not filled in)':''))+'">'+esc(a.label)+'</span>').join('')+(r.customizable?'<span class="cc-best" style="border-color:#6aa7ff;color:#6aa7ff">customizable</span>':'')+((r.jobs||[]).length>1?'<span class="cc-best" style="border-color:#c58cff;color:#c58cff" title="Works on '+esc(r.jobs.join(', '))+'">multi-tool: '+esc(r.jobs.join(' + '))+'</span>':'');
   return '<div class="cc v-'+r.verdict+'" draggable="true" data-id="'+ie+'" onclick="cmpOpen(\''+ie+'\')">'+
     '<div class="cc-top">'+(r.step!=null?'<span class="cc-step">'+(r.step+1)+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="mod-id">'+esc(r.mod)+(r.layer!=null?' · layer '+r.layer:'')+'</span><span style="flex:1"></span>'+out+'</div>'+
     '<div class="cc-axes">'+dots+(r.best||[]).map(t=>'<span class="cc-best">'+esc(t)+'</span>').join('')+'</div>'+

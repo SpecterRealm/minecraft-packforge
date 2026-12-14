@@ -84,9 +84,11 @@ class T(unittest.TestCase):
             rules = [{"blocks": "#minecraft:incorrect_for_netherite_tool" if netherite_rule else "#minecraft:incorrect_for_iron_tool", "drops": False}]
             pr = {"stone": {"speed": speed, "drops": stone}, "iron_ore": {"drops": iron}, "diamond_ore": {"drops": dia}, "obsidian": {"drops": obs}}
             return {"rules": rules, "probes": pr}
-        self.assertEqual(c.tool_stats(t(True, True, True, False, 6.0)), {"level": "iron", "speed": 6.0})
+        self.assertEqual(c.tool_stats(t(True, True, True, False, 6.0)), {"level": "iron", "speed": 6.0, "jobs": ["stone"]})
         self.assertEqual(c.tool_stats(t(True, True, True, True, 9.0, True))["level"], "netherite")
-        self.assertEqual(c.tool_stats(t(False, False, False, False, 1.0)), {"level": None})
+        self.assertEqual(c.tool_stats(t(False, False, False, False, 1.0)), {"level": None, "jobs": []})
+        paxel = {"probes": {"stone": {"speed": 8, "drops": True}, "dirt": {"speed": 8}, "oak_log": {"speed": 8}}}
+        self.assertEqual(c.tool_stats(paxel)["jobs"], ["stone", "dirt", "wood"])
         self.assertEqual(c.tool_stats(None), {})
 
 

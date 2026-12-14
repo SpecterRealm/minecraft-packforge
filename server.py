@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packexport  # noqa: E402
 from quests import Book
 from layering import load_config as _layers_config, raw_items as _raw_items
+from layering import harvest as _harvest
 from layering.depth import blocker as _blocker, compute_depths as _compute_depths, recipe_index as _recipe_index
 from layering.stations import StationMap as _StationMap, write_pack_table as _write_stations
 from layering import mapping as _mapping
@@ -159,6 +160,32 @@ class PackData:
     # Provisional layering (BFS; no tool-level logic; CP-642 not merged)
     # -----------------------------------------------------------------------
 
+    def _harvest_recipes(self, raw: set) -> tuple[list, set]:
+        """Raw items that only come from blocks needing a tool become 'harvest with that tool' recipes (layering/harvest.py)."""
+        cap = self.ref.workspace_dir / "capture" / "mod"
+        try:
+            blocks = json.loads((cap / "blocks.json").read_text(encoding="utf-8"))["data"]["blocks"]
+            items = json.loads((cap / "items.json").read_text(encoding="utf-8"))["data"]["items"]
+        except (OSError, ValueError, KeyError):
+            return [], set()
+        requires = {b["id"]: bool(b.get("requiresTool")) for b in blocks}
+        levels = {}
+        for it in items:
+            if it.get("maxStack") != 1:
+                continue
+            probed = _cmp.tool_stats(it.get("tool")).get("level")
+            lv = _harvest.TIERS.index(probed) if probed in _harvest.TIERS else _harvest.tool_level(it.get("components", {}).get("minecraft:tool", ""))
+            if lv is not None:
+                levels[it["id"]] = lv
+        block_tags = self.tags.get("block") or {}
+        if not block_tags:                         # the snapshot may carry no block tags; the game mod's capture does
+            try:
+                block_tags = json.loads((cap / "tags.json").read_text(encoding="utf-8"))["data"].get("block", {})
+            except (OSError, ValueError, KeyError):
+                block_tags = {}
+        tools = _harvest.tools_for(self.tags.get("item", {}), levels)
+        return _harvest.recipes(raw, set(requires), requires, block_tags, self._loot_index(), tools)
+
     def _compute_layers(self):
         """Simple recipe-reachability BFS. Marks as provisional."""
         reachable: set[str] = set()
@@ -171,7 +198,11 @@ class PackData:
         self.hand_sources = _mapping.load_sources(self.ref.workspace_dir / "sources.json")
         for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses"):
             self.__dict__.pop(k, None)
-        depth = {i: d for i, d in _compute_depths(list(self.recipes.values()) + _runtime_recipes(self.ref.workspace_dir / "capture" / "mod" / "jei.json", set(self.items)) + _mapping.source_recipes(self.hand_sources), self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}, stations=self.stations).items() if i in self.items}
+        harvest, self.harvest_gated = [], set()
+        if self.layers_config.get("harvest_needs_tools", True):
+            harvest, self.harvest_gated = self._harvest_recipes(raw)
+            raw = raw - self.harvest_gated
+        depth = {i: d for i, d in _compute_depths(list(self.recipes.values()) + _runtime_recipes(self.ref.workspace_dir / "capture" / "mod" / "jei.json", set(self.items)) + _mapping.source_recipes(self.hand_sources) + harvest, self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}, stations=self.stations).items() if i in self.items}
         top = max(depth.values(), default=0)
         self.layers: list[list[str]] = [sorted(i for i, d in depth.items() if d == n) for n in range(top + 1)]
         item_to_layer: dict[str, int] = depth
@@ -658,6 +689,7 @@ class PackData:
         m["system"] = m["system"] or _cmp.system_of(mod)
         tool = self._tool_auto(iid)
         m.update({k: facts.get(k, tool.get(k)) for k in ("setup", "upkeep", "footprint", "animated", "level", "speed", "durability", "area", "customizable")})
+        m["jobs"] = tool.get("jobs")
         m["tool_source"] = {k: ("library" if k in facts else "data") for k in tool if tool.get(k) is not None}
         m["used_in"] = len(self.recipes_using_item.get(iid, []))
         rec = d["craft"].get(iid)
@@ -767,8 +799,12 @@ class PackData:
     def _cmp_suggest(self, kind: str) -> list[str]:
         d = self._cmp_data()
         if kind == "pickaxe":
+            # anything that mines stone faster than a hand (paxels, drills, mattocks too), from the game mod's probes;
+            # a tagged pickaxe or hammer the probes show cannot break stone (a meat hammer) is left out
             tags = self.tags.get("item", {})
-            return sorted({i for t in ("minecraft:pickaxes", "c:tools/mining_tool", "c:tools/hammer") for i in tags.get(t, []) if i in self.items})
+            tagged = {i for t in ("minecraft:pickaxes", "c:tools/mining_tool", "c:tools/hammer", "c:tools/paxel") for i in tags.get(t, []) if i in self.items}
+            probed = {it["id"]: "stone" in _cmp.tool_stats(it.get("tool")).get("jobs", []) for it in self._cap_json("items.json").get("items", []) if "tool" in it}
+            return sorted({i for i in tagged if probed.get(i, True)} | {i for i, ok in probed.items() if ok and i in self.items})
         if kind == "cobble":
             return [i for i in self.items if re.search(r"^cobblegengalore:block_gen_|^createcobblestone:mechanical_generator$", i)]
         rx = re.compile(r"(generator|dynamo|turbine|solar_panel|magmator|furnator|boiler|water_wheel|steam_engine|windmill_bearing)", re.I)
