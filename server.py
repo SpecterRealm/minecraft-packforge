@@ -28,6 +28,7 @@ from layering import mapping as _mapping
 from layering.jei import runtime_recipes as _runtime_recipes
 import keybindings as _keys
 import generators as _gens
+import loot as _loot
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -363,7 +364,9 @@ class PackData:
         if "_uses" not in self.__dict__:
             self._uses = _mapping.usage_counts(self.recipes.values(), self.tags.get("item", {}), {i.split(":")[0] for i in self.items})
         idx = self._index()
-        counts = {"roots": 0, "no_recipe": 0, "blocked": 0, "mapped": len(self.hand_sources)}
+        counts = {"roots": 0, "no_recipe": 0, "blocked": 0, "mapped": len(self.hand_sources), "loot": 0}
+        lix = self._loot_index()
+        nat = lambda i: len(_loot.natural(lix.get(i, [])))
         rows = []
         for iid in self.items:
             if iid in self.item_to_layer and iid not in self.hand_sources:
@@ -377,6 +380,11 @@ class PackData:
                     counts["roots"] += 1
             root = roots.get(iid, (iid, []))[0]
             is_root = iid in roots and root == iid
+            n_loot = nat(iid)
+            if st == "no_recipe" and n_loot:
+                counts["loot"] += 1
+            if status == "loot" and not (st == "no_recipe" and n_loot):
+                continue
             if status == "roots" and not (is_root and st != "mapped"):
                 continue
             if status in ("no_recipe", "blocked", "mapped") and st != status:
@@ -386,7 +394,7 @@ class PackData:
                 continue
             src = self.hand_sources.get(iid, {})
             rows.append({"id": iid, "name": name, "mod": _mod_display(self.items[iid].get("mod") or iid.split(":")[0]),
-                         "status": st, "used_in": self._uses.get(iid, 0), "makes": len(idx.get(iid, [])),
+                         "status": st, "used_in": self._uses.get(iid, 0), "makes": len(idx.get(iid, [])), "loot": n_loot,
                          "holds_up": self._holds.get(iid, 0) if is_root else 0,
                          "root": self.name_of(root) if root != iid else "", "root_id": root if root != iid else "",
                          "how": src.get("how", ""), "needs": src.get("needs", [])})
@@ -431,6 +439,44 @@ class PackData:
                          "outs": [self.name_of(o) for o in e["outs"]]})
         rows.sort(key=lambda r: (-r["count"], r["type"]))
         return {"total": len(rows), "counts": counts, "rows": rows[:limit]}
+
+    def _loot_index(self) -> dict:
+        if "_loot_ix" not in self.__dict__:
+            tables = _loot.load(self.ref.workspace_dir / "capture" / "mod" / "loot.json")
+            self._loot_tables = tables
+            self._loot_ix = _loot.index(tables)
+        return self._loot_ix
+
+    def loot(self, q: str = "", kind: str = "", item: str = "", table: str = "") -> dict:
+        """Where items drop (from the game mod's loot.json). By item id, by search text, or the contents of one table."""
+        ix = self._loot_index()
+        if not self._loot_tables:
+            return {"has_data": False}
+        def view(e):
+            return {**e, "source_name": self.name_of(e["source"]) if e["kind"] in ("block", "entity") and e["source"] in self.items else e["source"]}
+        if table:
+            rows = [{"id": i, "name": self.name_of(i), **{k: e[k] for k in ("chance", "min", "max", "note")}}
+                    for i, es in ix.items() for e in es if e["table"] == table]
+            rows.sort(key=lambda r: -r["chance"])
+            return {"has_data": True, "table": table, "items": rows}
+        def sources(i):
+            es = ix.get(i, [])
+            return [view(e) for e in sorted(es, key=lambda e: -e["chance"]) if not kind or e["kind"] == kind]
+        if item:
+            return {"has_data": True, "item": item, "name": self.name_of(item), "sources": sources(item)}
+        ql = q.lower().strip()
+        rows = []
+        for i in ix:
+            if i not in self.items or (ql and ql not in (self.name_of(i) + " " + i).lower()):
+                continue
+            nat = _loot.natural(ix[i])
+            if kind and not any(e["kind"] == kind for e in ix[i]):
+                continue
+            rows.append({"id": i, "name": self.name_of(i), "n": len(ix[i]), "natural": len(nat),
+                         "kinds": sorted({e["kind"] for e in ix[i]})})
+        rows.sort(key=lambda r: (-r["natural"], r["name"]))
+        tables = sorted(t for t in self._loot_tables if ql and ql in t.lower() and (not kind or t.split(":")[1].startswith(kind)))[:40]
+        return {"has_data": True, "total": len(rows), "items": rows[:80], "tables": tables, "tables_total": len(self._loot_tables)}
 
     def generators(self) -> dict:
         """Block generator output per tier and recipe, from the game mod's generators.json and the pack's recipes."""
@@ -1460,6 +1506,10 @@ def make_handler(state: ServerState):
 
             if path == "/api/machines":
                 self.send_json(pack_data.machines(qs.get("q", [""])[0], qs.get("status", ["none"])[0], int(qs.get("limit", ["200"])[0] or 200)))
+                return
+
+            if path == "/api/loot":
+                self.send_json(pack_data.loot(qs.get("q", [""])[0], qs.get("kind", [""])[0], qs.get("item", [""])[0], qs.get("table", [""])[0]))
                 return
 
             if path == "/api/generators":

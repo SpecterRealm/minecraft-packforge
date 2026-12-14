@@ -595,6 +595,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <a id="nav-qlist" onclick="goView('qlist')">Quest List</a>
       <a id="nav-mach" onclick="goView('mach')" title="The machine or station each kind of recipe is made in">Machines</a>
       <a id="nav-map" onclick="goView('map')" title="Items nobody has said how to make yet, most useful to fix first">Mapping</a>
+      <a id="nav-loot" onclick="goView('loot')" title="Where items drop: mobs, blocks, chests and the rest">Loot</a>
       <a id="nav-gens" onclick="goView('gens')" title="Block generator output per tier, and what each tier costs">Generators</a>
       <a id="nav-keys" onclick="goView('keys')" title="Every key binding in the pack, who owns it, and which ones fight over a key">Key Bindings</a>
       <a id="nav-check" onclick="goView('check')">Tier Check</a>
@@ -732,6 +733,12 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <div class="board-toolbar"><b>Machines</b><span id="mach-summary">Each kind of recipe and the machine it is made in. Say which machine, and items made there get a depth that includes it.</span></div>
       <div class="map-controls"><span id="mach-chips"></span><input id="mach-q" type="search" placeholder="Search recipe type" oninput="machSearchSoon()"></div>
       <div class="board-scroll"><div id="mach-list"><div class="loading">Loading…</div></div></div>
+    </div>
+
+    <div class="full-view" id="view-loot">
+      <div class="board-toolbar"><b>Loot</b><span id="loot-summary">Where items drop. Search an item, or a loot table such as chests/.</span></div>
+      <div class="map-controls"><span id="loot-chips"></span><input id="loot-q" type="search" placeholder="Item or loot table" oninput="lootSearchSoon()"></div>
+      <div class="board-scroll"><div id="loot-list"><div class="loading">Loading…</div></div></div>
     </div>
 
     <div class="full-view" id="view-gens">
@@ -985,6 +992,7 @@ function goView(name) {
   if(name==='mach') loadMach();
   if(name==='keys') loadKeys();
   if(name==='gens') loadGens();
+  if(name==='loot') loadLoot();
   if(name==='check'&&!_checkLoaded) loadCheck();
   if(name==='export') loadExport();
   if(name==='quests') { loadQuests(); if(_qChapter) setTimeout(qFit,0); }
@@ -1988,6 +1996,46 @@ async function machSave(i,mode){
   _boardLoaded=false; _machOpen=null; loadMach();
 }
 
+// ── Loot: where items drop ────────────────────────────────────────────────────
+let _lootKind='',_lootTimer=null,_lootOpen=null,_lootData=null;
+const LOOT_CHIPS=[['','All'],['chest','Chests'],['block','Blocks'],['entity','Mobs'],['other','Other']];
+function lootSearchSoon(){ clearTimeout(_lootTimer); _lootTimer=setTimeout(loadLoot,250); }
+function lootKind(k){ _lootKind=k; _lootOpen=null; loadLoot(); }
+function lootPct(c){ return c>=0.995?'always':(c*100>=10?(c*100).toFixed(0):(c*100).toFixed(c>=0.01?1:2))+'%'; }
+function lootQty(e){ return e.min===e.max?(e.max===1?'':'×'+e.max):'×'+e.min+'–'+e.max; }
+async function loadLoot(){
+  const q=document.getElementById('loot-q').value.trim();
+  _lootData=await api('/api/loot?kind='+_lootKind+'&q='+encodeURIComponent(q));
+  document.getElementById('loot-chips').innerHTML=LOOT_CHIPS.map(([id,l])=>'<span class="map-chip'+(id===_lootKind?' on':'')+'" onclick="lootKind(\''+id+'\')">'+l+'</span>').join('');
+  if(!_lootData.has_data){ document.getElementById('loot-list').innerHTML='<div class="board-empty" style="padding:24px">No capture yet. Run the Pack Forge game mod in a single-player world (make mod-install), then make mod-collect.</div>'; return; }
+  document.getElementById('loot-summary').textContent=_lootData.tables_total+' loot tables captured. '+(q?_lootData.total+' items match.':'Type an item or table name.');
+  renderLoot();
+}
+function renderLoot(){
+  const d=_lootData, el=document.getElementById('loot-list'); let h='';
+  if(d.tables&&d.tables.length) h+='<div style="padding:8px 4px;font:600 12px var(--font-sans)">Loot tables</div>'+d.tables.map(t=>'<div class="map-row" style="padding:4px 8px;cursor:pointer" onclick="lootTable(\''+t+'\')"><code>'+esc(t)+'</code></div>').join('');
+  h+='<div id="loot-table-box"></div>';
+  if(d.items.length) h+='<table class="check-table"><thead><tr><th>Item</th><th class="map-num" title="Places that drop it, not counting a block dropping itself">Drops from</th><th>Kinds</th></tr></thead><tbody>'+
+    d.items.map((r,i)=>'<tr class="map-row" onclick="lootItem('+i+')"><td title="'+esc(r.id)+'"><b>'+esc(r.name)+'</b></td><td class="map-num">'+r.natural+'</td><td>'+esc(r.kinds.join(', '))+'</td></tr>'+
+      (_lootOpen===i?'<tr class="map-edit"><td colspan="3" id="loot-detail-'+i+'">Loading…</td></tr>':'')).join('')+'</tbody></table>';
+  else if(!(d.tables&&d.tables.length)) h+='<div class="board-empty" style="padding:24px">Nothing here.</div>';
+  el.innerHTML=h;
+  if(_lootOpen!=null) fillLootDetail(_lootOpen);
+}
+function lootItem(i){ _lootOpen=(_lootOpen===i?null:i); renderLoot(); }
+async function fillLootDetail(i){
+  const r=_lootData.items[i]; const d=await api('/api/loot?item='+encodeURIComponent(r.id)+'&kind='+_lootKind);
+  const el=document.getElementById('loot-detail-'+i); if(!el) return;
+  el.innerHTML='<table class="check-table"><thead><tr><th>Source</th><th>Kind</th><th class="map-num">Chance</th><th class="map-num">Amount</th><th>Note</th></tr></thead><tbody>'+
+    d.sources.map(e=>'<tr><td title="'+esc(e.table)+'">'+esc(e.source_name)+'</td><td>'+esc(e.kind)+'</td><td class="map-num">'+lootPct(e.chance)+'</td><td class="map-num">'+lootQty(e)+'</td><td>'+esc(e.note)+'</td></tr>').join('')+'</tbody></table>';
+}
+async function lootTable(t){
+  const d=await api('/api/loot?table='+encodeURIComponent(t)), el=document.getElementById('loot-table-box');
+  el.innerHTML='<div style="padding:8px 4px;font:600 12px var(--font-sans)">'+esc(t)+' ('+d.items.length+' items)</div><table class="check-table"><thead><tr><th>Item</th><th class="map-num">Chance</th><th class="map-num">Amount</th><th>Note</th></tr></thead><tbody>'+
+    d.items.map(e=>'<tr><td title="'+esc(e.id)+'">'+esc(e.name)+'</td><td class="map-num">'+lootPct(e.chance)+'</td><td class="map-num">'+lootQty(e)+'</td><td>'+esc(e.note)+'</td></tr>').join('')+'</tbody></table>';
+  el.scrollIntoView({block:'nearest'});
+}
+
 // ── Generators: items per second per tier ─────────────────────────────────────
 async function loadGens(){
   const d=await api('/api/generators'), el=document.getElementById('gens-list'), sum=document.getElementById('gens-summary');
@@ -2044,7 +2092,7 @@ async function keysSave(i){
 // ── Mapping: items with no known way to be made ───────────────────────────────
 let _mapStatus='roots',_mapTimer=null,_mapOpen=null,_mapData=null;
 const MAP_CHIPS=[['roots','Start here','Dead ends: fix one and everything waiting on it gets a depth.'],['no_recipe','No recipe','Nothing in the data makes this item.'],
-  ['blocked','Blocked','Has a recipe, but something it needs cannot be made yet.'],['mapped','Mapped by hand','Items you have said how to make.'],['all','All','Every item without a depth, plus the ones mapped by hand.']];
+  ['blocked','Blocked','Has a recipe, but something it needs cannot be made yet.'],['loot','Found in loot','No recipe, but something drops it (a mob, a block or a chest). Check Loot for where.'],['mapped','Mapped by hand','Items you have said how to make.'],['all','All','Every item without a depth, plus the ones mapped by hand.']];
 function mapSearchSoon(){ clearTimeout(_mapTimer); _mapTimer=setTimeout(loadMap,250); }
 function mapFilter(st){ _mapStatus=st; _mapOpen=null; loadMap(); }
 async function loadMap(){
@@ -2061,14 +2109,14 @@ function renderMap(){
   if(!rows.length){ el.innerHTML='<div class="board-empty" style="padding:24px">Nothing here.</div>'; return; }
   const stTxt={no_recipe:'no recipe',blocked:'blocked',mapped:'mapped by hand'};
   el.innerHTML='<table class="check-table"><thead><tr><th>Item</th><th>Mod</th><th>Status</th><th class="map-num" title="Items with no depth that wait on this one">Holds up</th>'+
-    '<th class="map-num" title="Recipes that use this item">Used in</th><th class="map-num" title="Recipes that make it">Made by</th><th>Waiting on</th></tr></thead><tbody>'+
+    '<th class="map-num" title="Recipes that use this item">Used in</th><th class="map-num" title="Recipes that make it">Made by</th><th class="map-num" title="Loot tables, blocks and mobs that drop it (not counting a block dropping itself)">Drops</th><th>Waiting on</th></tr></thead><tbody>'+
     rows.map((r,i)=>'<tr class="map-row" onclick="mapEdit('+i+')"><td title="'+esc(r.id)+'"><b>'+esc(r.name)+'</b></td><td>'+esc(r.mod)+'</td>'+
-      '<td class="map-st-'+r.status+'">'+stTxt[r.status]+'</td><td class="map-num">'+(r.holds_up||'')+'</td><td class="map-num">'+r.used_in+'</td><td class="map-num">'+r.makes+'</td>'+
+      '<td class="map-st-'+r.status+'">'+stTxt[r.status]+'</td><td class="map-num">'+(r.holds_up||'')+'</td><td class="map-num">'+r.used_in+'</td><td class="map-num">'+r.makes+'</td><td class="map-num">'+(r.loot||'')+'</td>'+
       '<td>'+esc(r.status==='mapped'?r.how:(r.root||''))+'</td></tr>'+
       (_mapOpen===i?mapEditor(r,i):'')).join('')+'</tbody></table>';
 }
 function mapEditor(r,i){
-  return '<tr class="map-edit"><td colspan="7"><div style="font:400 12px var(--font-sans);color:var(--ink-subtle)">'+esc(r.id)+'</div>'+
+  return '<tr class="map-edit"><td colspan="8"><div style="font:400 12px var(--font-sans);color:var(--ink-subtle)">'+esc(r.id)+'</div>'+
     '<label>How is it made? (a note for people)</label><textarea id="map-how" rows="2" placeholder="e.g. Throw a singularity on the ground and blow it up with tiny TNT">'+esc(r.how)+'</textarea>'+
     '<label>What does it need? Item ids, comma separated. Leave empty if it is simply found or done in the world.</label><input id="map-needs" value="'+esc(r.needs.join(', '))+'" placeholder="ae2:singularity, ae2:tiny_tnt">'+
     '<button class="btn-sm" onclick="mapSave('+i+')">Save</button> '+(r.status==='mapped'?'<button class="btn-sm" onclick="mapRemove('+i+')">Remove</button> ':'')+
