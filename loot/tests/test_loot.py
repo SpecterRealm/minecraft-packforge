@@ -46,3 +46,36 @@ class LootTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrimTests(unittest.TestCase):
+    TABLE = {"type": "minecraft:chest", "random_sequence": "x", "pools": [
+        {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "m:a"}, {"type": "minecraft:item", "name": "m:b"}]},
+        {"rolls": 1, "entries": [{"type": "minecraft:alternatives", "children": [{"type": "minecraft:item", "name": "m:a"}]}]}]}
+
+    def test_trim_removes_entries_empty_groups_and_empty_pools(self):
+        from loot import trim
+        t = trim(self.TABLE, {"m:a"})
+        self.assertEqual(t["pools"], [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "m:b"}]}])
+        self.assertEqual(t["random_sequence"], "x")
+        self.assertEqual(len(self.TABLE["pools"]), 2)                      # the original is untouched
+
+    def test_override_files_use_the_datapack_path(self):
+        from loot import override_files
+        f = override_files({"m:chests/c": self.TABLE}, {"m:chests/c": {"remove": ["m:a"]}, "m:chests/none": {"remove": ["m:a"]}, "m:chests/c2": {"remove": []}})
+        self.assertEqual(list(f), ["kubejs/data/m/loot_table/chests/c.json"])
+
+    def test_modifiers_list_mentions(self):
+        import json, tempfile
+        from pathlib import Path
+        from loot import modifiers
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "lootmods.json"
+            p.write_text(json.dumps({"data": {"files": {
+                "m:loot_modifiers/x.json": json.dumps({"type": "neoforge:add_table", "table": "m:chests/extra",
+                                                       "conditions": [{"condition": "neoforge:loot_table_id", "loot_table_id": "minecraft:chests/simple_dungeon"}]}),
+                "neoforge:loot_modifiers/global_loot_modifiers.json": "{}"}}}))
+            m = modifiers(p)
+        self.assertEqual(len(m), 1)
+        self.assertEqual(m[0]["type"], "neoforge:add_table")
+        self.assertIn("minecraft:chests/simple_dungeon", m[0]["mentions"])

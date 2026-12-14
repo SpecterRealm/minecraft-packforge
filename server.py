@@ -447,23 +447,62 @@ class PackData:
             self._loot_ix = _loot.index(tables)
         return self._loot_ix
 
+    def _loot_overrides_file(self):
+        return self.ref.workspace_dir / "loot_overrides.json"
+
+    def loot_overrides(self) -> dict:
+        try:
+            return json.loads(self._loot_overrides_file().read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def set_loot_override(self, table: str, item: str, remove: bool) -> str | None:
+        """Mark an item to be removed from a loot table in the export (or put it back)."""
+        self._loot_index()
+        if table not in self._loot_tables:
+            return "no such loot table"
+        if not item:
+            return "no item given"
+        o = self.loot_overrides()
+        cur = set(o.get(table, {}).get("remove", []))
+        (cur.add if remove else cur.discard)(item)
+        if cur:
+            o[table] = {"remove": sorted(cur)}
+        else:
+            o.pop(table, None)
+        self._loot_overrides_file().write_text(json.dumps(o, indent=2, sort_keys=True), encoding="utf-8")
+        return None
+
+    def _loot_export_files(self) -> dict:
+        self._loot_index()
+        return _loot.override_files(self._loot_tables, self.loot_overrides())
+
+    def _loot_modifiers(self) -> list:
+        if "_lootmods" not in self.__dict__:
+            self._lootmods = _loot.modifiers(self.ref.workspace_dir / "capture" / "mod" / "lootmods.json")
+        return self._lootmods
+
     def loot(self, q: str = "", kind: str = "", item: str = "", table: str = "") -> dict:
         """Where items drop (from the game mod's loot.json). By item id, by search text, or the contents of one table."""
         ix = self._loot_index()
         if not self._loot_tables:
             return {"has_data": False}
+        ov = self.loot_overrides()
         def view(e):
-            return {**e, "source_name": self.name_of(e["source"]) if e["kind"] in ("block", "entity") and e["source"] in self.items else e["source"]}
+            return {**e, "removed": item in ov.get(e["table"], {}).get("remove", []), "source_name": self.name_of(e["source"]) if e["kind"] in ("block", "entity") and e["source"] in self.items else e["source"]}
         if table:
-            rows = [{"id": i, "name": self.name_of(i), **{k: e[k] for k in ("chance", "min", "max", "note")}}
+            gone = set(ov.get(table, {}).get("remove", []))
+            rows = [{"id": i, "name": self.name_of(i), "removed": i in gone, **{k: e[k] for k in ("chance", "min", "max", "note")}}
                     for i, es in ix.items() for e in es if e["table"] == table]
             rows.sort(key=lambda r: -r["chance"])
-            return {"has_data": True, "table": table, "items": rows}
+            mods = [m for m in self._loot_modifiers() if table in m["mentions"]]
+            return {"has_data": True, "table": table, "items": rows, "modifiers": [{k: m[k] for k in ("id", "type")} for m in mods]}
         def sources(i):
             es = ix.get(i, [])
             return [view(e) for e in sorted(es, key=lambda e: -e["chance"]) if not kind or e["kind"] == kind]
         if item:
-            return {"has_data": True, "item": item, "name": self.name_of(item), "sources": sources(item)}
+            mods = [{k: m[k] for k in ("id", "type")} for m in self._loot_modifiers() if item in m["mentions"]]
+            return {"has_data": True, "item": item, "name": self.name_of(item), "sources": sources(item), "modifiers": mods}
         ql = q.lower().strip()
         rows = []
         for i in ix:
@@ -476,7 +515,11 @@ class PackData:
                          "kinds": sorted({e["kind"] for e in ix[i]})})
         rows.sort(key=lambda r: (-r["natural"], r["name"]))
         tables = sorted(t for t in self._loot_tables if ql and ql in t.lower() and (not kind or t.split(":")[1].startswith(kind)))[:40]
-        return {"has_data": True, "total": len(rows), "items": rows[:80], "tables": tables, "tables_total": len(self._loot_tables)}
+        n_over = sum(len(o.get("remove", [])) for o in ov.values())
+        return {"has_data": True, "total": len(rows), "items": rows[:80], "tables": tables, "tables_total": len(self._loot_tables),
+                "overrides": [{"table": t, "remove": [{"id": i, "name": self.name_of(i)} for i in o["remove"]]} for t, o in sorted(ov.items())],
+                "overrides_count": n_over,
+                "modifiers": [{"id": m["id"], "type": m["type"], "mentions": m["mentions"][:12], "text": m["text"]} for m in self._loot_modifiers()]}
 
     def generators(self) -> dict:
         """Block generator output per tier and recipe, from the game mod's generators.json and the pack's recipes."""
@@ -966,7 +1009,7 @@ class PackData:
             return None
 
     def export_status(self) -> dict:
-        st = packexport.status(self.edit_store.recipes, self.ref.export_dir, self.ref.mc_dir, self._repo_target())
+        st = packexport.status(self.edit_store.recipes, self.ref.export_dir, self.ref.mc_dir, self._repo_target(), self._loot_export_files())
         st["importer"] = self.ref.importer
         st["instance_name"] = self.ref.instance
         st["changes"] = [{"id": i, "op": e["op"], "result": _recipe_result_id(e.get("recipe") or self.original_recipes.get(i, {})),
@@ -978,13 +1021,13 @@ class PackData:
     def export_action(self, action: str, body: dict) -> dict:
         ref = self.ref
         if action == "build":
-            m = packexport.build_export(ref.name, self.edit_store.recipes, ref.export_dir, self.meta)
-            return {"ok": True, "counts": m["counts"], "dir": str(ref.export_dir)}
+            m = packexport.build_export(ref.name, self.edit_store.recipes, ref.export_dir, self.meta, self._loot_export_files())
+            return {"ok": True, "counts": m["counts"], "dir": str(ref.export_dir), "loot_tables": len(m.get("data_files", []))}
         if action == "deploy":
             if not ref.mc_dir:
                 raise packexport.ExportError("this pack has no game instance configured")
             if body.get("undeploy"):
-                return {"ok": True, "removed": packexport.undeploy(ref.mc_dir)}
+                return {"ok": True, "removed": packexport.undeploy(ref.mc_dir, ref.export_dir)}
             return {"ok": True, "path": str(packexport.deploy(ref.export_dir, ref.mc_dir))}
         if action == "repo-import":
             return packexport.repo_import(ref.export_dir, ref.importer, ref.pack_dir, confirm=bool(body.get("confirm")))
@@ -1599,6 +1642,11 @@ def make_handler(state: ServerState):
                 pack_data.item_to_tier[item_id] = tier_id
                 pack_data.save_milestones()
                 self.send_json({"ok": True, "item": item_id, "tier": tier_id})
+                return
+
+            if path == "/api/loot/override":
+                err = pack_data.set_loot_override(str(body.get("table", "")), str(body.get("item", "")), bool(body.get("remove", True)))
+                self.send_json({"ok": err is None, **({"error": err} if err else {})})
                 return
 
             if path == "/api/keybindings/owner":

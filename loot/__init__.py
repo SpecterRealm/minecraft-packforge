@@ -146,3 +146,75 @@ def load(path: Path) -> dict:
 def natural(entries: list[dict]) -> list[dict]:
     """Drops that make a new item: not a block dropping itself, not a silk-touch copy."""
     return [e for e in entries if e["note"] not in ("self", "silk touch")]
+
+
+def trim(table: dict, remove: set) -> dict:
+    """A copy of a loot table without the entries that give any item in ``remove``. Alternatives and groups that end up
+    empty go too, and so do pools with nothing left."""
+    def clean(entries):
+        out = []
+        for e in entries or []:
+            if e.get("type") == "minecraft:item" and e.get("name") in remove:
+                continue
+            if "children" in e:
+                kids = clean(e["children"])
+                if not kids:
+                    continue
+                e = {**e, "children": kids}
+            out.append(e)
+        return out
+    pools = []
+    for pool in table.get("pools", []):
+        entries = clean(pool.get("entries"))
+        if entries:
+            pools.append({**pool, "entries": entries})
+    return {**table, "pools": pools}
+
+
+def override_files(tables: dict, overrides: dict) -> dict:
+    """{path under the pack's kubejs/: json bytes} for every table with items to remove: kubejs/data/<ns>/loot_table/<path>.json
+    (a datapack file with the same id replaces the table)."""
+    out = {}
+    for tid, o in sorted(overrides.items()):
+        remove = set(o.get("remove", []))
+        if tid not in tables or not remove:
+            continue
+        ns, _, path = tid.partition(":")
+        out[f"kubejs/data/{ns}/loot_table/{path}.json"] = (json.dumps(trim(tables[tid], remove), indent=2) + "\n").encode()
+    return out
+
+
+_ID = None
+
+
+def modifiers(path: Path) -> list[dict]:
+    """The global loot modifiers from lootmods.json: id, type, the tables/items they mention, and the raw text."""
+    import re
+    ident = re.compile(r"^#?[a-z0-9_.-]+:[a-z0-9_./-]+$")
+    try:
+        files = json.loads(Path(path).read_text(encoding="utf-8")).get("data", {}).get("files", {})
+    except (OSError, ValueError):
+        return []
+    out = []
+    for fid, text in sorted(files.items()):
+        try:
+            d = json.loads(text)
+        except ValueError:
+            out.append({"id": fid, "type": "unreadable", "mentions": [], "text": text[:2000]})
+            continue
+        if fid.endswith("global_loot_modifiers.json"):
+            continue                       # the list of which modifiers are on; each one is its own file
+        mentions: set = set()
+
+        def walk(o):
+            if isinstance(o, dict):
+                for v in o.values():
+                    walk(v)
+            elif isinstance(o, list):
+                for v in o:
+                    walk(v)
+            elif isinstance(o, str) and ident.match(o) and o != d.get("type"):
+                mentions.add(o.lstrip("#"))
+        walk(d)
+        out.append({"id": fid, "type": d.get("type", "?"), "mentions": sorted(mentions), "text": json.dumps(d, indent=1)[:2000]})
+    return out

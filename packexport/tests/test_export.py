@@ -63,5 +63,24 @@ class ExportTests(unittest.TestCase):
                 px.repo_target("nope", Path(d))
 
 
+    def test_data_files_travel_with_the_package(self):
+        extra = {"kubejs/data/m/loot_table/chests/c.json": b"{}\n"}
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            ex, mc, repo = d / "export", d / "mc", d / "repo"
+            mc.mkdir(); repo.mkdir()
+            m = px.build_export("p", EDITS, ex, None, extra)
+            self.assertEqual(m["data_files"], list(extra))
+            self.assertTrue(px.status(EDITS, ex, mc, None, extra)["package_current"])
+            self.assertFalse(px.status(EDITS, ex, mc, None, {})["package_current"])               # a removed override makes it stale
+            self.assertFalse(px.status(EDITS, ex, mc, None, {**extra, "kubejs/data/m/loot_table/x.json": b"1"})["package_current"])
+            px.deploy(ex, mc)
+            self.assertTrue((mc / "kubejs/data/m/loot_table/chests/c.json").is_file())
+            px.repo_import(ex, "cp-verdant", repo, confirm=True)
+            self.assertTrue((repo / "kubejs/data/m/loot_table/chests/c.json").is_file())
+            self.assertTrue(px.undeploy(mc, ex))
+            self.assertFalse((mc / "kubejs/data/m/loot_table/chests/c.json").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

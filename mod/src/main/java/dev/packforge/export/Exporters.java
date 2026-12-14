@@ -38,6 +38,7 @@ public final class Exporters {
         register(new EmcExporter());
         register(new TooltipsExporter());
         register(new LootExporter());
+        register(new LootModifiersExporter());
         register(new AdvancementsExporter());
         register(new TagsExporter());
         register(new ConfigExporter());

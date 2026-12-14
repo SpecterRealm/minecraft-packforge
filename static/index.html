@@ -1997,7 +1997,7 @@ async function machSave(i,mode){
 }
 
 // ── Loot: where items drop ────────────────────────────────────────────────────
-let _lootKind='',_lootTimer=null,_lootOpen=null,_lootData=null;
+let _lootKind='',_lootTimer=null,_lootOpen=null,_lootData=null,_lootTable=null;
 const LOOT_CHIPS=[['','All'],['chest','Chests'],['block','Blocks'],['entity','Mobs'],['other','Other']];
 function lootSearchSoon(){ clearTimeout(_lootTimer); _lootTimer=setTimeout(loadLoot,250); }
 function lootKind(k){ _lootKind=k; _lootOpen=null; loadLoot(); }
@@ -2008,11 +2008,15 @@ async function loadLoot(){
   _lootData=await api('/api/loot?kind='+_lootKind+'&q='+encodeURIComponent(q));
   document.getElementById('loot-chips').innerHTML=LOOT_CHIPS.map(([id,l])=>'<span class="map-chip'+(id===_lootKind?' on':'')+'" onclick="lootKind(\''+id+'\')">'+l+'</span>').join('');
   if(!_lootData.has_data){ document.getElementById('loot-list').innerHTML='<div class="board-empty" style="padding:24px">No capture yet. Run the Pack Forge game mod in a single-player world (make mod-install), then make mod-collect.</div>'; return; }
-  document.getElementById('loot-summary').textContent=_lootData.tables_total+' loot tables captured. '+(q?_lootData.total+' items match.':'Type an item or table name.');
+  document.getElementById('loot-summary').textContent=_lootData.tables_total+' loot tables captured. '+(q?_lootData.total+' items match.':'Type an item or table name.')+(_lootData.overrides_count?' '+_lootData.overrides_count+' removals waiting for Export.':'');
   renderLoot();
 }
 function renderLoot(){
   const d=_lootData, el=document.getElementById('loot-list'); let h='';
+  if(d.overrides&&d.overrides.length) h+='<div class="exp-card" style="margin:6px 0"><b>Removals waiting for Export</b> <span style="color:var(--ink-subtle);font-size:12px">(Export page: Build, then Deploy to test or Import to the repo)</span>'+
+    d.overrides.map(o=>'<div style="font-size:12px"><code>'+esc(o.table)+'</code>: '+o.remove.map(x=>esc(x.name)+' <a onclick="lootRemove(\''+o.table+'\',\''+x.id+'\',false)" style="cursor:pointer" title="Put it back">undo</a>').join(', ')+'</div>').join('')+'</div>';
+  if(d.modifiers&&d.modifiers.length&&!document.getElementById('loot-q').value.trim()) h+='<details style="margin:6px 0"><summary style="cursor:pointer;font:600 12px var(--font-sans)">Global loot modifiers ('+d.modifiers.length+'): add or change loot at run time, on top of the tables</summary>'+
+    d.modifiers.map(m=>'<div style="font-size:12px;padding:3px 8px"><code title="'+esc(m.text)+'">'+esc(m.id)+'</code> '+esc(m.type)+(m.mentions.length?' · '+esc(m.mentions.slice(0,6).join(', ')):'')+'</div>').join('')+'</details>';
   if(d.tables&&d.tables.length) h+='<div style="padding:8px 4px;font:600 12px var(--font-sans)">Loot tables</div>'+d.tables.map(t=>'<div class="map-row" style="padding:4px 8px;cursor:pointer" onclick="lootTable(\''+t+'\')"><code>'+esc(t)+'</code></div>').join('');
   h+='<div id="loot-table-box"></div>';
   if(d.items.length) h+='<table class="check-table"><thead><tr><th>Item</th><th class="map-num" title="Places that drop it, not counting a block dropping itself">Drops from</th><th>Kinds</th></tr></thead><tbody>'+
@@ -2022,17 +2026,26 @@ function renderLoot(){
   el.innerHTML=h;
   if(_lootOpen!=null) fillLootDetail(_lootOpen);
 }
+async function lootRemove(table,item,remove){
+  const r=await post('/api/loot/override',{table,item,remove});
+  if(!r.ok){ alert(r.error); return; }
+  const t=_lootTable; await loadLoot(); if(t) lootTable(t);
+}
 function lootItem(i){ _lootOpen=(_lootOpen===i?null:i); renderLoot(); }
 async function fillLootDetail(i){
   const r=_lootData.items[i]; const d=await api('/api/loot?item='+encodeURIComponent(r.id)+'&kind='+_lootKind);
   const el=document.getElementById('loot-detail-'+i); if(!el) return;
-  el.innerHTML='<table class="check-table"><thead><tr><th>Source</th><th>Kind</th><th class="map-num">Chance</th><th class="map-num">Amount</th><th>Note</th></tr></thead><tbody>'+
-    d.sources.map(e=>'<tr><td title="'+esc(e.table)+'">'+esc(e.source_name)+'</td><td>'+esc(e.kind)+'</td><td class="map-num">'+lootPct(e.chance)+'</td><td class="map-num">'+lootQty(e)+'</td><td>'+esc(e.note)+'</td></tr>').join('')+'</tbody></table>';
+  el.innerHTML='<table class="check-table"><thead><tr><th>Source</th><th>Kind</th><th class="map-num">Chance</th><th class="map-num">Amount</th><th>Note</th><th></th></tr></thead><tbody>'+
+    d.sources.map(e=>'<tr><td title="'+esc(e.table)+'">'+esc(e.source_name)+'</td><td>'+esc(e.kind)+'</td><td class="map-num">'+lootPct(e.chance)+'</td><td class="map-num">'+lootQty(e)+'</td><td>'+esc(e.note)+'</td>'+
+      '<td>'+(e.note==='self'?'':'<a style="cursor:pointer" onclick="lootRemove(\''+e.table+'\',\''+d.item+'\','+(e.removed?'false':'true')+')">'+(e.removed?'undo removal':'remove from this table')+'</a>')+'</td></tr>').join('')+'</tbody></table>'+
+    (d.modifiers.length?'<div style="font-size:12px;margin-top:4px;color:var(--ink-subtle)">Also named by global loot modifiers: '+d.modifiers.map(m=>esc(m.id)).join(', ')+'. Removing it from a table does not stop those.</div>':'');
 }
 async function lootTable(t){
   const d=await api('/api/loot?table='+encodeURIComponent(t)), el=document.getElementById('loot-table-box');
-  el.innerHTML='<div style="padding:8px 4px;font:600 12px var(--font-sans)">'+esc(t)+' ('+d.items.length+' items)</div><table class="check-table"><thead><tr><th>Item</th><th class="map-num">Chance</th><th class="map-num">Amount</th><th>Note</th></tr></thead><tbody>'+
-    d.items.map(e=>'<tr><td title="'+esc(e.id)+'">'+esc(e.name)+'</td><td class="map-num">'+lootPct(e.chance)+'</td><td class="map-num">'+lootQty(e)+'</td><td>'+esc(e.note)+'</td></tr>').join('')+'</tbody></table>';
+  _lootTable=t;
+  el.innerHTML='<div style="padding:8px 4px;font:600 12px var(--font-sans)">'+esc(t)+' ('+d.items.length+' items)'+(d.modifiers.length?' <span style="font-weight:400;color:var(--ink-subtle)">· also changed by '+d.modifiers.map(m=>esc(m.id)).join(', ')+'</span>':'')+'</div><table class="check-table"><thead><tr><th>Item</th><th class="map-num">Chance</th><th class="map-num">Amount</th><th>Note</th><th></th></tr></thead><tbody>'+
+    d.items.map(e=>'<tr'+(e.removed?' style="opacity:.5;text-decoration:line-through"':'')+'><td title="'+esc(e.id)+'">'+esc(e.name)+'</td><td class="map-num">'+lootPct(e.chance)+'</td><td class="map-num">'+lootQty(e)+'</td><td>'+esc(e.note)+'</td>'+
+      '<td style="text-decoration:none"><a style="cursor:pointer" onclick="lootRemove(\''+t+'\',\''+e.id+'\','+(e.removed?'false':'true')+')">'+(e.removed?'undo':'remove')+'</a></td></tr>').join('')+'</tbody></table>';
   el.scrollIntoView({block:'nearest'});
 }
 
@@ -2216,14 +2229,15 @@ async function loadExport() {
   const changes=st.changes.length
     ? '<table class="exp-table">'+st.changes.map(x=>'<tr><td><span class="craft-badge'+(x.op==='delete'?' craft-badge-off':'')+'">'+opTxt[x.op]+'</span></td>'+
         '<td><a onclick="goItem(\''+esc(x.result||'')+'\')" style="cursor:pointer">'+esc(x.name||x.result||'?')+'</a></td><td class="exp-id">'+esc(x.id)+'</td></tr>').join('')+'</table>'
-    : '<div class="pane-hint">No changes yet. Open an item and press Edit or Retire on one of its recipes.</div>';
+    : (st.data_files&&st.data_files.length?'':'<div class="pane-hint">No changes yet. Open an item and press Edit or Retire on one of its recipes.</div>');
+  const lootFiles=(st.data_files&&st.data_files.length)?'<div style="margin-top:8px"><b>Loot tables replaced ('+st.data_files.length+')</b><div style="font:400 12px var(--font-sans);color:var(--ink-subtle)">'+st.data_files.map(esc).join('<br>')+'</div></div>':'';
   const state=(s)=>s==null?'':'<span class="exp-state exp-'+s+'">'+_STATE_TXT[s]+'</span>';
   const pkg=!st.built?'not built yet':(st.package_current?'up to date with your changes':'out of date: you changed things since')
     +(st.generated?' · built '+esc(st.generated.replace('T',' ').replace('+00:00',' UTC')):'');
   box.innerHTML=
     '<h2>Export</h2>'+
     '<p class="exp-lead">Everything you change stays in Pack Forge (<code>'+esc(st.workspace)+'</code>). Nothing reaches the game or the pack repo until you push it below.</p>'+
-    '<div class="exp-card"><h3>Changes <small>'+st.edit_count+' · '+c.replace+' edited, '+c.add+' custom, '+c.delete+' retired</small></h3>'+changes+'</div>'+
+    '<div class="exp-card"><h3>Changes <small>'+st.edit_count+' · '+c.replace+' edited, '+c.add+' custom, '+c.delete+' retired</small></h3>'+changes+lootFiles+'</div>'+
     '<div class="exp-card"><h3>1. Build the export</h3><p>'+pkg+'</p>'+
       '<button class="exp-btn exp-primary" onclick="expAct(\'build\')">Build export</button></div>'+
     '<div class="exp-card"><h3>2. Test in the game instance '+state(st.instance)+'</h3>'+
