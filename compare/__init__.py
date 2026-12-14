@@ -108,3 +108,82 @@ def order(rows: list[dict], plan: list[str] | None = None) -> list[dict]:
     pos = {i: n for n, i in enumerate(plan or [])}
     return sorted(rows, key=lambda r: (r["id"] not in pos, pos.get(r["id"], 0), r["layer"] is None, r["layer"] or 0,
                                        (r["system"], r["unit"]), r["output"] or 0, r["name"]))
+
+
+# ---- review: is each step in the plan worth moving to, and on what grounds?
+SETUP_RANK = {"self-contained": 0, "adjacent blocks": 1, "piped input": 2, "needs a network": 2, "multiblock": 3}
+UPKEEP_RANK = {"passive": 0, "rotation": 1, "power": 1, "fuel": 2, "manual": 3}
+AXES = ("output", "space", "moving", "setup", "upkeep")
+AXIS_WORD = {"output": ("more output", "less output"), "space": ("smaller", "bigger"), "moving": ("no moving parts", "has moving parts"),
+             "setup": ("simpler to set up", "harder to set up"), "upkeep": ("less to look after", "more to look after")}
+BEST_TAG = {"output": "most output", "space": "smallest", "moving": "no moving parts", "setup": "simplest setup", "upkeep": "set and forget"}
+
+
+def axes(r: dict) -> dict:
+    """Each axis as a number where lower is better (output is negated), or None when unknown."""
+    return {"output": -r["output"] if r.get("output") is not None else None,
+            "space": r.get("footprint") if r.get("footprint") is not None else None,
+            "moving": (1 if r["animated"] else 0) if r.get("animated") is not None else None,
+            "setup": SETUP_RANK.get(r.get("setup") or ""), "upkeep": UPKEEP_RANK.get(r.get("upkeep") or "")}
+
+
+def _cmp_axes(a: dict, b: dict, same_unit: bool) -> tuple[list[str], list[str]]:
+    """Axes where a is better than b, and where it is worse (lower is better)."""
+    better, worse = [], []
+    for k in AXES:
+        if k == "output" and not same_unit:
+            continue
+        x, y = a[k], b[k]
+        if x is None or y is None:
+            continue
+        if x < y:
+            better.append(k)
+        elif x > y:
+            worse.append(k)
+    return better, worse
+
+
+def review(rows: list[dict], plan: list[str]) -> None:
+    """Add to each row: grade (rank per axis within the group: good, mid, bad), best (what it leads the group on), and notes
+    on its place in the plan (level warn or info). Edits rows in place."""
+    ax = {r["id"]: axes(r) for r in rows}
+    for k in AXES:
+        groups: dict = {}
+        for r in rows:
+            if ax[r["id"]][k] is not None:
+                groups.setdefault((r["system"], r["unit"]) if k == "output" else "", []).append(r)
+        for rs in groups.values():
+            vals = sorted({ax[r["id"]][k] for r in rs})
+            for r in rs:
+                v = ax[r["id"]][k]
+                r.setdefault("grade", {})[k] = "good" if v == vals[0] and len(vals) > 1 else "bad" if v == vals[-1] and len(vals) > 1 else "mid"
+                if v == vals[0] and len(rs) > 1:
+                    r.setdefault("best", []).append(BEST_TAG[k])
+    pos = {i: n for n, i in enumerate(plan)}
+    planned = sorted((r for r in rows if r["id"] in pos), key=lambda r: pos[r["id"]])
+    for r in rows:
+        r.setdefault("grade", {})
+        r.setdefault("best", [])
+        r["notes"] = []
+        r["step"] = pos.get(r["id"])
+    for j, r in enumerate(planned):
+        for o in planned[:j]:
+            same = (o["system"], o["unit"]) == (r["system"], r["unit"])
+            better, worse = _cmp_axes(ax[r["id"]], ax[o["id"]], same)
+            known = [k for k in AXES if ax[r["id"]][k] is not None and ax[o["id"]][k] is not None and (k != "output" or same)]
+            if known and not better:
+                r["notes"].append({"level": "warn", "with": o["id"], "text": f"No reason to move on from {o['name']}: it is not "
+                                   + ", ".join(AXIS_WORD[k][0] for k in known) + "."})
+            elif better and worse:
+                r["notes"].append({"level": "info", "with": o["id"], "text": f"Against {o['name']}: "
+                                   + ", ".join(AXIS_WORD[k][0] for k in better) + "; but " + ", ".join(AXIS_WORD[k][1] for k in worse) + "."})
+            if o["layer"] is not None and r["layer"] is not None and r["layer"] < o["layer"]:
+                r["notes"].append({"level": "warn", "with": o["id"], "text": f"Players can build it before {o['name']} (layer {r['layer']} vs {o['layer']}). "
+                                   "Gate it later if this order matters."})
+        if r.get("used_in") == 0 and any(n["level"] == "warn" and n["text"].startswith("No reason") for n in r["notes"]):
+            r["notes"].append({"level": "warn", "with": "", "text": "Nothing uses it in a recipe either: a candidate to hide."})
+    for r in rows:
+        missing = [k for k in AXES if ax[r["id"]][k] is None]
+        r["missing"] = missing
+        r["verdict"] = ("warn" if any(n["level"] == "warn" for n in r["notes"]) else "info" if r["notes"] else
+                        "ok" if r["step"] is not None else "none")

@@ -671,6 +671,7 @@ class PackData:
             plan = [i for i in g.get("plan", []) if i in g["items"]]
             _cmp.flags(rows)
             _cmp.plan_flags(rows, plan)
+            _cmp.review(rows, plan)
             groups.append({"id": g["id"], "name": g["name"], "plan": plan, "rows": _cmp.order(rows, plan)})
         return {"has_data": True, "groups": groups, "setup_choices": _lib.SETUP, "upkeep_choices": _lib.UPKEEP}
 

@@ -624,6 +624,26 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .cmp-flag { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: var(--surface-300); }
 .f-tie { color: #e9a23b; } .f-no_gain { color: #e55; } .f-jump { color: #e9a23b; } .f-early { color: #e9a23b; } .f-no_step { color: #e55; } .f-unused { color: #e55; }
 .cmp-act { cursor: pointer; color: var(--ink-subtle); margin-left: 4px; font-size: 11px; } .cmp-act:hover { color: var(--ink); }
+.cc-wrap { display: grid; grid-template-columns: minmax(380px, 1.4fr) minmax(300px, 1fr); gap: 16px; padding: 12px; }
+.cc-head { font-weight: 600; font-size: 13px; margin: 0 0 6px 2px; }
+.cc-list { min-height: 120px; border: 1px dashed var(--line); border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.cc-list.drag-over { border-color: var(--accent, #6aa7ff); background: var(--surface-100); }
+.cc-empty { color: var(--ink-subtle); font-size: 12px; padding: 20px; text-align: center; }
+.cc { background: var(--surface-100); border: 1px solid var(--line); border-left: 5px solid #8a93aa; border-radius: 8px; padding: 8px 10px; cursor: grab; font-size: 12px; }
+.cc.v-ok { border-left-color: #4caf7a; } .cc.v-info { border-left-color: #e9a23b; } .cc.v-warn { border-left-color: #e55; }
+.cc.cc-drag { opacity: .4; } .cc.cc-gap { margin-top: 26px; }
+.cc-top { display: flex; align-items: baseline; gap: 6px; }
+.cc-step { background: var(--surface-300); border-radius: 10px; padding: 0 7px; font-weight: 700; }
+.cc-out { font-size: 16px; font-weight: 700; } .cc-unit { color: var(--ink-subtle); font-size: 11px; }
+.cc-axes { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; }
+.cc-ax { font-size: 10px; padding: 1px 7px; border-radius: 10px; background: var(--surface-300); color: var(--ink-subtle); }
+.cc-ax.g-good { background: #2e6b4a; color: #e6fff0; } .cc-ax.g-mid { background: #6b5a2e; color: #fff6e0; } .cc-ax.g-bad { background: #7a3030; color: #ffe8e8; }
+.cc-best { font-size: 10px; padding: 1px 7px; border-radius: 10px; border: 1px solid #4caf7a; color: #4caf7a; }
+.cc-note { margin-top: 6px; font-size: 11px; } .n-warn { color: #ff7b7b; } .n-info { color: #e9a23b; }
+.cc-more { margin-top: 8px; border-top: 1px dashed var(--line); padding-top: 6px; cursor: default; }
+.cc-form { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 8px 0; } .cc-form label { display: flex; gap: 4px; align-items: center; font-size: 11px; color: var(--ink-muted); }
+.cc-legend { padding: 0 14px 14px; font-size: 11px; color: var(--ink-subtle); } .cc-legend .cc-ax { margin: 0 2px; }
+.cc-changes { margin: 8px 12px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-100); font-size: 12px; }
 </style>
 </head>
 <body>
@@ -820,10 +840,12 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
     <div class="full-view" id="view-compare">
       <div class="board-toolbar"><b>Compare</b><span id="cmp-summary">Items that do one job, side by side, ordered by the layer they arrive at.</span></div>
       <div class="map-controls"><select id="cmp-group" onchange="loadCompare()"></select>
-        <button onclick="cmpNew()">New group</button> <button onclick="cmpDelete()">Delete group</button>
-        <button onclick="cmpSuggest('cobble')" title="Cobblegen Galore tiers and the Create cobblestone generator">Add cobble generators</button>
-        <button onclick="cmpSuggest('power')" title="Generators, dynamos, turbines, solar panels and similar">Add power generators</button>
-        <input id="cmp-add" list="cmp-add-list" placeholder="Add an item by name" onchange="cmpAdd(this)"><datalist id="cmp-add-list"></datalist></div>
+        <input id="cmp-add" list="cmp-add-list" placeholder="Add an item by name" onchange="cmpAdd(this)"><datalist id="cmp-add-list"></datalist>
+        <span style="flex:1"></span>
+        <label style="font-size:12px;display:flex;gap:4px;align-items:center;white-space:nowrap" title="Show every field as a table"><input type="checkbox" id="cmp-table" style="width:auto" onchange="loadCompare()">table</label>
+        <select onchange="cmpMenu(this)" title="More"><option value="">More…</option><option value="new">New group</option><option value="cobble">Add cobble generators</option>
+          <option value="power">Add power generators</option><option value="delete">Delete this group</option></select></div>
+      <div id="cmp-changes"></div>
       <div class="board-scroll"><div id="cmp-body"><div class="loading">Loading…</div></div></div>
     </div>
 
@@ -2165,7 +2187,8 @@ async function loadCompare(){
   sel.innerHTML=d.groups.map(g=>'<option value="'+esc(g.id)+'">'+esc(g.name)+' ('+g.rows.length+')</option>').join('');
   if(keep && d.groups.some(g=>g.id===keep)) sel.value=keep;
   const g=d.groups.find(x=>x.id===sel.value), el=document.getElementById('cmp-body');
-  if(!g){ el.innerHTML='<div class="board-empty" style="padding:24px">No groups yet. Make one with New group, or start from the two suggestions above.</div>'; return; }
+  if(!g){ el.innerHTML='<div class="board-empty" style="padding:24px">No groups yet. Pick More… then New group, or add the cobble or power generator suggestions.</div>'; return; }
+  if(!document.getElementById('cmp-table').checked){ cmpBoard(g,d,el); return; }
   const max={}; g.rows.forEach(r=>{ if(r.output!=null){ const k=r.system+'|'+r.unit; max[k]=Math.max(max[k]||0,r.output); } });
   const fl={tie:'tie',no_gain:'no gain',jump:'jump',early:'early',no_step:'no step',unused:'unused'};
   const opt=(list,v)=>'<option value=""></option>'+list.map(x=>'<option'+(x===v?' selected':'')+'>'+esc(x)+'</option>').join('');
@@ -2192,6 +2215,62 @@ async function loadCompare(){
       '<td><a class="cmp-act" onclick="cmpPost({group:\''+esc(g.id)+'\',remove:\''+ie+'\'})" title="Remove from group">✕</a></td></tr>';
   }).join('')+'</tbody></table>';
   document.getElementById('cmp-summary').textContent=g.rows.length+' items'+(g.plan.length?', '+g.plan.length+' in your plan (shown first, in your order)':'; add items to your plan to set the order players should meet them')+'. Hover a flag for why.';
+}
+function cmpMenu(sel){ const v=sel.value; sel.value=''; if(v==='new') cmpNew(); else if(v==='delete') cmpDelete(); else if(v) cmpSuggest(v); }
+const AX_LABEL={output:'Output',space:'Space',moving:'Moving parts',setup:'Setup',upkeep:'Upkeep'};
+const AX_TIP={output:'How much it makes',space:'Blocks one working setup takes',moving:'Animated parts (more render and server load)',setup:'self-contained → adjacent blocks → piped input or needs a network (rotation, power) → multiblock',upkeep:'passive → rotation or power → fuel → manual'};
+function cmpCard(r){
+  const ie=esc(r.id), warn=r.notes.find(n=>n.level==='warn'), info=r.notes.find(n=>n.level==='info');
+  const out=r.output!=null?'<span class="cc-out">'+(+r.output).toLocaleString()+'</span> <span class="cc-unit">'+esc(r.unit)+'</span>':'<span class="cc-unit">output ?</span>';
+  const dots=Object.keys(AX_LABEL).map(k=>'<span class="cc-ax g-'+(r.grade[k]||'none')+'" title="'+esc(AX_TIP[k]+(r.missing.includes(k)?' (not filled in)':''))+'">'+AX_LABEL[k]+'</span>').join('');
+  return '<div class="cc v-'+r.verdict+'" draggable="true" data-id="'+ie+'" onclick="cmpOpen(\''+ie+'\')">'+
+    '<div class="cc-top">'+(r.step!=null?'<span class="cc-step">'+(r.step+1)+'</span>':'')+'<b>'+esc(r.name)+'</b> <span class="mod-id">'+esc(r.mod)+(r.layer!=null?' · layer '+r.layer:'')+'</span><span style="flex:1"></span>'+out+'</div>'+
+    '<div class="cc-axes">'+dots+(r.best||[]).map(t=>'<span class="cc-best">'+esc(t)+'</span>').join('')+'</div>'+
+    (warn?'<div class="cc-note n-warn">⚠ '+esc(warn.text)+(r.notes.filter(n=>n.level==='warn').length>1?' (+'+(r.notes.filter(n=>n.level==='warn').length-1)+' more)':'')+'</div>':info?'<div class="cc-note n-info">'+esc(info.text)+'</div>':'')+
+    '<div class="cc-more" id="ccm-'+ie+'" style="display:none" onclick="event.stopPropagation()"></div></div>';
+}
+function cmpBoard(g,d,el){
+  const planned=g.rows.filter(r=>r.step!=null).sort((a,b)=>a.step-b.step), rest=g.rows.filter(r=>r.step==null);
+  el.innerHTML='<div class="cc-wrap"><div class="cc-col"><div class="cc-head">Your order <span class="mod-id">drag cards here, top is first</span></div>'+
+    '<div class="cc-list" id="cc-plan">'+(planned.map(cmpCard).join('')||'<div class="cc-empty">Drag a card here to start your order.</div>')+'</div></div>'+
+    '<div class="cc-col"><div class="cc-head">Not placed yet</div><div class="cc-list" id="cc-tray">'+(rest.map(cmpCard).join('')||'<div class="cc-empty">Everything is placed.</div>')+'</div></div></div>'+
+    '<div class="cc-legend">Pills: <span class="cc-ax g-good">best in group</span><span class="cc-ax g-mid">middle</span><span class="cc-ax g-bad">worst</span><span class="cc-ax g-none">not filled in</span> · card edge: <span class="n-warn">red needs a look</span>, <span class="n-info">amber is a trade-off</span>, <span style="color:#4caf7a">green fits</span>. Click a card to fill in what it needs.</div>';
+  document.getElementById('cmp-summary').textContent=g.rows.length+' items, '+planned.length+' in your order.';
+  el.querySelectorAll('.cc').forEach(c=>{ c.addEventListener('dragstart',e=>{ e.dataTransfer.setData('text/plain',c.dataset.id); c.classList.add('cc-drag'); }); c.addEventListener('dragend',()=>c.classList.remove('cc-drag')); });
+  const plan=document.getElementById('cc-plan'), tray=document.getElementById('cc-tray');
+  const slot=(e)=>{ const cs=[...plan.querySelectorAll('.cc:not(.cc-drag)')]; const i=cs.findIndex(c=>e.clientY<c.getBoundingClientRect().top+c.offsetHeight/2); return i<0?cs.length:i; };
+  plan.addEventListener('dragover',e=>{ e.preventDefault(); plan.classList.add('drag-over'); plan.querySelectorAll('.cc').forEach(c=>c.classList.remove('cc-gap')); const cs=[...plan.querySelectorAll('.cc:not(.cc-drag)')], i=slot(e); if(cs[i]) cs[i].classList.add('cc-gap'); });
+  plan.addEventListener('dragleave',e=>{ if(!plan.contains(e.relatedTarget)){ plan.classList.remove('drag-over'); plan.querySelectorAll('.cc').forEach(c=>c.classList.remove('cc-gap')); } });
+  plan.addEventListener('drop',e=>{ e.preventDefault(); const id=e.dataTransfer.getData('text/plain'); const order=[...plan.querySelectorAll('.cc:not(.cc-drag)')].map(c=>c.dataset.id).filter(x=>x!==id); order.splice(slot(e),0,id); cmpPlan(g,order); });
+  tray.addEventListener('dragover',e=>{ e.preventDefault(); tray.classList.add('drag-over'); });
+  tray.addEventListener('dragleave',e=>{ if(!tray.contains(e.relatedTarget)) tray.classList.remove('drag-over'); });
+  tray.addEventListener('drop',e=>{ e.preventDefault(); const id=e.dataTransfer.getData('text/plain'); cmpPlan(g,g.plan.filter(x=>x!==id)); });
+}
+async function cmpPlan(g,order){
+  const before={}; g.rows.forEach(r=>before[r.id]=new Set(r.notes.filter(n=>n.level==='warn').map(n=>n.text)));
+  await fetch('/api/compare/edit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({group:g.id,plan:order})});
+  await loadCompare();
+  const ng=_cmpData.groups.find(x=>x.id===g.id), news=[], gone=[];
+  ng.rows.forEach(r=>{ const now=new Set(r.notes.filter(n=>n.level==='warn').map(n=>n.text)); now.forEach(t=>{ if(!(before[r.id]||new Set()).has(t)) news.push([r.name,t]); }); (before[r.id]||new Set()).forEach(t=>{ if(!now.has(t)) gone.push([r.name,t]); }); });
+  const box=document.getElementById('cmp-changes');
+  box.innerHTML=(news.length||gone.length)?'<div class="cc-changes"><b>What this move changed</b> <a class="cmp-act" onclick="this.parentNode.remove()">close</a>'+
+    news.map(([n,t])=>'<div class="n-warn">⚠ <b>'+esc(n)+'</b>: '+esc(t)+'</div>').join('')+gone.map(([n,t])=>'<div style="color:#4caf7a">✓ <b>'+esc(n)+'</b>: no longer — '+esc(t)+'</div>').join('')+'</div>':'';
+}
+function cmpOpen(id){
+  const box=document.getElementById('ccm-'+id); if(!box) return;
+  if(box.style.display==='block'){ box.style.display='none'; return; }
+  const g=_cmpData.groups.find(x=>x.id===cmpGroup()), r=g.rows.find(x=>x.id===id), d=_cmpData, ie=esc(id);
+  const opt=(list,v)=>'<option value=""></option>'+list.map(x=>'<option'+(x===v?' selected':'')+'>'+esc(x)+'</option>').join('');
+  box.innerHTML=(r.notes.length?r.notes.map(n=>'<div class="n-'+n.level+'">'+(n.level==='warn'?'⚠ ':'')+esc(n.text)+'</div>').join(''):'<div class="mod-id">No notes.</div>')+
+    '<div class="cc-form">'+
+    '<label>Setup <select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'setup\',this.value)">'+opt(d.setup_choices,r.setup)+'</select></label>'+
+    '<label>Upkeep <select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'upkeep\',this.value)">'+opt(d.upkeep_choices,r.upkeep)+'</select></label>'+
+    '<label title="Blocks one working setup takes, including water, lava and output">Blocks <input class="cmp-in" size="3" value="'+(r.footprint==null?'':r.footprint)+'" onchange="cmpFact(\''+ie+'\',\'footprint\',this.value)"></label>'+
+    '<label>Moving parts <select class="cmp-in" onchange="cmpFact(\''+ie+'\',\'animated\',this.value)"><option value=""'+(r.animated==null?' selected':'')+'>?</option><option value="yes"'+(r.animated===true?' selected':'')+'>yes</option><option value="no"'+(r.animated===false?' selected':'')+'>no</option></select></label>'+
+    '<label>Output <span><input class="cmp-in" size="6" value="'+(r.output==null?'':r.output)+'" onchange="cmpSet(\''+ie+'\',this.parentNode)"> <input class="cmp-in" size="6" value="'+esc(r.unit)+'" placeholder="unit" onchange="cmpSet(\''+ie+'\',this.parentNode)"> <input class="cmp-in" size="4" value="'+esc(r.system)+'" placeholder="system" onchange="cmpSet(\''+ie+'\',this.parentNode)"></span></label>'+
+    '</div><div class="mod-id">Used in '+r.used_in+' recipes · costs '+esc(r.cost.join(', ')||'?')+(r.note?' · '+esc(r.note):'')+'</div>'+
+    '<div style="margin-top:6px"><a class="cmp-act" style="margin:0" onclick="goItem(\''+ie+'\')">Open item</a> · <a class="cmp-act" onclick="cmpPost({group:\''+esc(g.id)+'\',remove:\''+ie+'\'})">Remove from group</a></div>';
+  box.style.display='block';
 }
 function cmpMove(id,dir){
   const g=_cmpData.groups.find(x=>x.id===cmpGroup()); let p=[...g.plan]; const i=p.indexOf(id);

@@ -45,6 +45,26 @@ class T(unittest.TestCase):
         rows = [row("x", None, 1), row("y", 3, 1), row("z", 2, 1)]
         self.assertEqual([r["id"] for r in c.order(rows)], ["z", "y", "x"])
 
+    def test_review_tradeoffs_and_no_reason(self):
+        def mk(i, layer, out, fp, anim, setup, upkeep, used=0):
+            r = row(i, layer, out, unit="items/s", system="items")
+            r.update(footprint=fp, animated=anim, setup=setup, upkeep=upkeep, used_in=used)
+            return r
+        create = mk("create", 8, 40, 6, True, "multiblock", "rotation")
+        stone = mk("stone", 2, 2, 4, False, "adjacent blocks", "passive")
+        diamond = mk("diamond", 3, 64, 4, False, "adjacent blocks", "passive")
+        bad = mk("bad", 9, 1, 9, True, "multiblock", "fuel")
+        rows = [create, stone, diamond, bad]
+        c.review(rows, ["create", "stone", "diamond", "bad"])
+        self.assertEqual(stone["verdict"], "warn")           # built before create (layer 2 < 8)
+        self.assertTrue(any(n["level"] == "info" for n in stone["notes"]))   # smaller, no moving parts, but less output
+        self.assertTrue(any(n["text"].startswith("No reason") for n in bad["notes"]))
+        self.assertTrue(any("hide" in n["text"] for n in bad["notes"]))
+        self.assertIn("most output", diamond["best"])
+        self.assertEqual(diamond["grade"]["output"], "good")
+        self.assertEqual(bad["grade"]["space"], "bad")
+        self.assertEqual(create["verdict"], "ok")
+
 
 if __name__ == "__main__":
     unittest.main()

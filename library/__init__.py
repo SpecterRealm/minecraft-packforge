@@ -12,7 +12,7 @@ from pathlib import Path
 
 LINKS = ("curseforge", "modrinth", "github", "wiki", "issues")
 MOD_FIELDS = ("name", "license", "summary", "notes")
-SETUP = ("self-contained", "adjacent blocks", "piped input", "multiblock")
+SETUP = ("self-contained", "adjacent blocks", "piped input", "needs a network", "multiblock")
 UPKEEP = ("passive", "fuel", "power", "rotation", "manual")
 ITEM_FIELDS = ("setup", "upkeep", "footprint", "animated", "output", "unit", "system", "note")
 _ID = re.compile(r"^[a-z0-9_.-]+$")
