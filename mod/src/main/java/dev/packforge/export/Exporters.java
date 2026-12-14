@@ -86,7 +86,7 @@ public final class Exporters {
     public static List<String> wanted() {
         String auto = dev.packforge.Config.get("auto", "").trim();
         if (auto.isBlank()) return List.of();
-        return auto.equalsIgnoreCase("all") ? ids() : java.util.Arrays.stream(auto.split(",")).map(String::trim).filter(ALL::containsKey).toList();
+        return auto.equalsIgnoreCase("all") ? ALL.values().stream().filter(Exporter::auto).map(Exporter::id).toList() : java.util.Arrays.stream(auto.split(",")).map(String::trim).filter(ALL::containsKey).toList();
     }
 
     public static boolean has(String id) { return ALL.containsKey(id); }

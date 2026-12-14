@@ -62,3 +62,16 @@ Headless runs only have these folders when you pass `--with-config`.
 
 Trade lists are code, so the mod samples real villagers (48 per profession) and some rare trades can be missed. They are in `trades.json` but
 left out of the mod-diff columns for that reason.
+
+## Overnight
+
+    make headless-overnight EULA=1 JOBS=2
+
+Runs a baseline, then every mod in the folder on its own (one run per jar, with its required dependencies), then every pair of mods whose
+recipes use each other's items or tags (`--min-links 3` by default; in Liminal about 170 pairs with 3 or more shared recipes). It skips runs
+that already finished, so it can be stopped and started again. It uses `caffeinate` so the Mac stays awake. Runs take 15 to 40 seconds
+without trades; each server needs roughly 3 GB, so keep JOBS at 2 or 3. All pairs of 339 mods would be 57,000 runs, which is why only
+related pairs run. Results are in the Mod Impact page and `make headless-summary`.
+
+Villager trades are off by default (`trades=false`): map trades search for structures and froze a client for over 3 minutes. Turn them on
+with `--with-trades` for headless runs, or `/packforge dump trades` in game.

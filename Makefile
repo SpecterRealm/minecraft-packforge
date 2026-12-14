@@ -1,7 +1,7 @@
 PACK           ?= liminal
 AUTO           ?= all
 
-.PHONY: serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary
+.PHONY: serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
 
 serve:
 	@python3 server.py
@@ -57,3 +57,6 @@ headless-series:    ## baseline plus a run per mod (or cumulative, pairs, all): 
 
 headless-summary:   ## what each run captured and added
 	@python3 -m headless summary --pack "$(PACK)"
+
+headless-overnight: ## every mod alone, then the pairs whose recipes reference each other; keeps the Mac awake. make headless-overnight EULA=1 JOBS=2
+	@caffeinate -i python3 -m headless series --pack "$(PACK)" --mods all --mode related --jobs $(or $(JOBS),2) $(if $(CONFIG),--with-config,) $(if $(EULA),--accept-eula,)

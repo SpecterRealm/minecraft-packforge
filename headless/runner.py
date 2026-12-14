@@ -52,7 +52,7 @@ def server_command(base: Path, java: str) -> list[str]:
 
 
 def prepare(run_dir: Path, base: Path, jar_paths: list[str], packforge_jar: Path, config_from: Path | None, accept_eula: bool,
-            exit_after: bool = True) -> None:
+            exit_after: bool = True, port: int | None = None, trades: bool = False) -> None:
     if run_dir.exists():
         shutil.rmtree(run_dir)
     (run_dir / "mods").mkdir(parents=True)
@@ -64,8 +64,8 @@ def prepare(run_dir: Path, base: Path, jar_paths: list[str], packforge_jar: Path
                 shutil.copytree(config_from / sub, run_dir / sub, ignore=shutil.ignore_patterns("*.bak*", "packforge*"))
     (run_dir / "config").mkdir(exist_ok=True)
     (run_dir / "config" / "packforge.properties").write_text(
-        f"auto=all\nexit={'true' if exit_after else 'false'}\nserver.delay=40\n", encoding="utf-8")
-    (run_dir / "server.properties").write_text("".join(f"{k}={v}\n" for k, v in SERVER_PROPERTIES.items()), encoding="utf-8")
+        f"auto=all\nexit={'true' if exit_after else 'false'}\nserver.delay=40\ntrades={'true' if trades else 'false'}\n", encoding="utf-8")
+    (run_dir / "server.properties").write_text("".join(f"{k}={v}\n" for k, v in {**SERVER_PROPERTIES, **({"server-port": port, "query.port": port} if port else {})}.items()), encoding="utf-8")
     if accept_eula:
         (run_dir / "eula.txt").write_text("eula=true\n", encoding="utf-8")
     for name in ("libraries", "user_jvm_args.txt"):
@@ -123,7 +123,7 @@ def collect(run_dir: Path, dest: Path, meta: dict) -> None:
 
 def one_run(name: str, mod_ids: list[str], idx: dict, *, base: Path, runs_dir: Path, out_dir: Path, packforge_jar: Path,
             java: str, config_from: Path | None, accept_eula: bool, timeout: int = 900, command: list[str] | None = None,
-            parts: list[str] | None = None, sets: list[str] | None = None, control: str | None = None) -> dict:
+            parts: list[str] | None = None, sets: list[str] | None = None, control: str | None = None, port: int | None = None, trades: bool = False) -> dict:
     jar_paths, included, missing = jarmod.closure(mod_ids, idx)
     meta = {"name": name, "requested": mod_ids, "mods": included, "missing": missing, "parts": parts, "set": sets or [], "control": control}
     if missing:
@@ -131,7 +131,7 @@ def one_run(name: str, mod_ids: list[str], idx: dict, *, base: Path, runs_dir: P
         collect_failed(out_dir / name, meta)
         return meta
     run_dir = runs_dir / name
-    prepare(run_dir, base, jar_paths, packforge_jar, config_from, accept_eula)
+    prepare(run_dir, base, jar_paths, packforge_jar, config_from, accept_eula, port=port, trades=trades)
     if sets:
         meta["applied"] = overridemod.apply(run_dir, sets)
     res = run_server(run_dir, command or server_command(base, java), timeout)

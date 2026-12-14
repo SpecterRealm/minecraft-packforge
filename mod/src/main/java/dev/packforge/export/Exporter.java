@@ -7,6 +7,9 @@ public interface Exporter {
     /** Short name used in commands and {@code -Dpackforge.auto}; also the output file name ({@code <id>.json}). */
     String id();
 
+    /** Whether "auto=all" runs this one. Slow or risky exporters return false and run only when asked (or enabled in the settings). */
+    default boolean auto() { return true; }
+
     /** True once the data this exporter reads exists (for example, JEI has finished loading). */
     boolean ready();
 

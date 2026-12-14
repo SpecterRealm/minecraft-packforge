@@ -185,3 +185,29 @@ class LogTests(unittest.TestCase):
         self.assertEqual(r["by_mod"]["ae2"]["errors"], 1)
         self.assertEqual(r["recipe_errors"], {"ae2": 1})
         self.assertEqual(logs.analyze(Path("/nonexistent/x.log")), {})
+
+
+class RelatedTests(unittest.TestCase):
+    def test_pairs_come_from_recipes_that_use_another_mods_items(self):
+        from headless import related
+        recipes = {
+            "a:x": {"ingredients": [{"item": "b:gear"}, {"item": "minecraft:stick"}]},
+            "a:y": {"key": {"i": {"tag": "b:plates/iron"}}, "result": {"id": "a:y"}},
+            "b:z": {"ingredients": [{"item": "b:gear"}]},          # its own item: no link
+            "d:w": {"ingredients": [{"item": "a:thing"}]},          # one link only
+            "ghost:q": {"ingredients": [{"item": "a:thing"}]},      # not a mod in the set
+        }
+        self.assertEqual(related.pairs(recipes, {"a", "b", "d"}, min_links=2), [("a", "b", 2)])
+        self.assertEqual({(x, y) for x, y, _ in related.pairs(recipes, {"a", "b", "d"}, min_links=1)}, {("a", "b"), ("a", "d")})
+
+
+class PortTests(unittest.TestCase):
+    def test_prepare_sets_port_and_trades(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            base = t / "s"
+            base.mkdir()
+            j = make_jar(t, "a.jar", "a")
+            runner.prepare(t / "r", base, [str(j)], j, None, False, port=25601, trades=True)
+            self.assertIn("server-port=25601", (t / "r" / "server.properties").read_text())
+            self.assertIn("trades=true", (t / "r" / "config" / "packforge.properties").read_text())

@@ -24,6 +24,8 @@ public class TradesExporter implements Exporter {
     private static final int SAMPLES = 48;
 
     @Override public String id() { return "trades"; }
+    /** Slow: explorer-map trades search for structures and froze a client for minutes. Opt in with trades=true or /packforge dump trades. */
+    @Override public boolean auto() { return dev.packforge.Config.flag("trades"); }
     @Override public boolean ready() { return Server.get() != null && Server.get().overworld() != null; }
 
     private static String stack(ItemStack s) {

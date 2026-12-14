@@ -5,7 +5,7 @@
   python3 -m headless run     --pack liminal --name X --mods a,b [--with-config] --accept-eula
   python3 -m headless run     ... --set "config/x-common.toml:section.key=40" [--control NAME]   change a setting for this run
   python3 -m headless sweep   --pack liminal --mods a --sweep "config/x-common.toml:section.key=1|2|4" --with-config --accept-eula
-  python3 -m headless series  --pack liminal --mods a,b,c --mode each|cumulative|pairs|all --accept-eula
+  python3 -m headless series  --pack liminal --mods a,b,c|all --mode each|cumulative|pairs|related|all --jobs 2 --accept-eula
   python3 -m headless summary --pack liminal                                         what each run captured and added
 
 Mods are chosen by mod id; the jars they need are pulled in with their required dependencies. Every series starts with a
@@ -14,6 +14,7 @@ baseline run (just the Pack Forge mod) that the others are compared against.
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import glob
 import itertools
 import json
@@ -21,6 +22,8 @@ import os
 import re
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -68,6 +71,17 @@ def packforge_jar() -> Path:
     return found[-1]
 
 
+def primary_ids(idx: dict) -> list[str]:
+    """One mod id per jar (a jar can bundle several mods), skipping Pack Forge itself."""
+    seen, out = set(), []
+    for mid, m in sorted(idx.items()):
+        if m["jar"] in seen or mid == "packforge":
+            continue
+        seen.add(m["jar"])
+        out.append(mid)
+    return out
+
+
 def plan(mode: str, ids: list[str]) -> list[tuple[str, list[str], list[str] | None]]:
     """[(run name, mod ids, parts)] for a series, after the baseline."""
     if mode == "all":
@@ -95,6 +109,9 @@ def main(argv=None) -> int:
     ap.add_argument("--set", action="append", default=[], dest="sets", metavar="PATH:KEY=VALUE")
     ap.add_argument("--control", help="name of the run without the change, to compare against")
     ap.add_argument("--sweep", metavar="PATH:KEY=V1|V2|V3", help="one run per value, plus a control without the change")
+    ap.add_argument("--jobs", type=int, default=1, help="servers to run at the same time (each needs about 3 GB of memory)")
+    ap.add_argument("--min-links", type=int, default=3, help="mode related: recipes a pair must share to be run together")
+    ap.add_argument("--with-trades", action="store_true", help="also capture villager trades (slow)")
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument("--force", action="store_true", help="redo runs that already have a result")
     a = ap.parse_args(argv)
@@ -123,11 +140,25 @@ def main(argv=None) -> int:
         print(f"{len(idx)} mods")
         return 0
 
+    if not a.accept_eula:
+        raise SystemExit("✗ server runs need --accept-eula (it means you accept the Minecraft EULA, https://aka.ms/MinecraftEULA)")
     java = find_java(a.java)
     ids = [m for m in a.mods.split(",") if m]
     cfg = ref.mc_dir if a.with_config else None
+    if a.cmd == "series" and a.mods.strip() == "all":
+        ids = primary_ids(idx)                              # every mod in the folder, once per jar
     runs = [("baseline", [], None)] if a.cmd == "series" else []
-    runs += plan(a.mode, ids) if a.cmd == "series" else [(a.name or "run", ids, None)]
+    if a.cmd == "series" and a.mode == "related":
+        from headless import related
+        rec = ref.workspace_dir / "capture" / "mod" / "recipes.json"
+        try:
+            recipes = json.loads(rec.read_text(encoding="utf-8"))["data"]["recipes"]
+        except (OSError, ValueError, KeyError):
+            raise SystemExit("✗ mode related reads the full pack's recipes: collect one first (make mod-collect)")
+        found = related.pairs(recipes, set(ids), a.min_links)
+        runs += [(m, [m], None) for m in ids] + [(f"{x}+{y}", [x, y], [x, y]) for x, y, _ in found]
+    else:
+        runs += plan(a.mode, ids) if a.cmd == "series" else [(a.name or "run", ids, None)]
     extra: dict[str, dict] = {}
     if a.cmd == "sweep":
         if not a.sweep:
@@ -147,16 +178,45 @@ def main(argv=None) -> int:
         extra[runs[-1][0]] = {"sets": a.sets, "control": a.control}
     if a.cmd == "series" and a.mode == "all" and not ids:
         runs = [("baseline", [], None), ("all", sorted(m for m in idx if m != "packforge"), None)]
+    todo = []
     for name, mods, parts in runs:
         done = out / name / "run.json"
         if done.exists() and not a.force and json.loads(done.read_text()).get("ok"):
             print(f"· {name}: already captured")
             continue
-        print(f"▶ {name}: {', '.join(mods) or 'no other mods'}", flush=True)
-        meta = runner.one_run(name, mods, idx, base=BASE, runs_dir=RUNS, out_dir=out, packforge_jar=packforge_jar(), java=java,
-                              config_from=cfg, accept_eula=a.accept_eula, timeout=a.timeout, parts=parts,
-                              sets=extra.get(name, {}).get("sets"), control=extra.get(name, {}).get("control"))
-        print(("  ✓ " + str(meta.get("seconds")) + "s, " + str(len(meta["mods"])) + " mods") if meta.get("ok") else "  ✗ " + meta.get("problem", "failed"))
+        todo.append((name, mods, parts))
+    print(f"{len(todo)} runs to do, about {len(todo) * 30 // 60 // max(a.jobs, 1)} min at {a.jobs} at a time.", flush=True)
+    pf, lock, slots = packforge_jar(), threading.Lock(), list(range(max(a.jobs, 1)))
+
+    def work(item):
+        name, mods, parts = item
+        with lock:
+            slot = slots.pop()
+        try:
+            t0 = time.time()
+            meta = runner.one_run(name, mods, idx, base=BASE, runs_dir=RUNS, out_dir=out, packforge_jar=pf, java=java,
+                                  config_from=cfg, accept_eula=a.accept_eula, timeout=a.timeout, parts=parts,
+                                  sets=extra.get(name, {}).get("sets"), control=extra.get(name, {}).get("control"),
+                                  port=25600 + slot if a.jobs > 1 else None, trades=a.with_trades)
+            with lock:
+                print(f"{time.strftime('%H:%M:%S')} {'✓' if meta.get('ok') else '✗'} {name} ({int(time.time() - t0)}s)"
+                      + ("" if meta.get("ok") else " " + str(meta.get("problem", "failed"))), flush=True)
+            return meta
+        finally:
+            with lock:
+                slots.append(slot)
+
+    # the baseline (and a control) first and alone: everything else is compared against it
+    head = [t for t in todo if t[0] in ("baseline",) or t[0].endswith("-control")]
+    for t in head:
+        work(t)
+    rest = [t for t in todo if t not in head]
+    if a.jobs > 1:
+        with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+            list(pool.map(work, rest))
+    else:
+        for t in rest:
+            work(t)
     print(f"Done. See: python3 -m headless summary --pack {a.pack}")
     return 0
 
