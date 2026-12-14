@@ -1,7 +1,7 @@
 """packforge CLI:  python3 -m registry <command>
 
   instances            list packs, their repo, game instance and capture state
-  import [--pack P]    copy the pack repo's capture into Pack Forge's workspace (the repo is only read)
+  import [--pack P]    copy the pack repo's capture and quest book into Pack Forge's workspace (the repo is only read)
   icons [--pack P]     resolve every item's icon from the instance's jars into the workspace
   export [--pack P]    build the export package from the pack's edits (workspace only)
   deploy [--pack P]    copy the package's KubeJS script into the pack's instance (test in game); --remove undoes it
@@ -59,6 +59,11 @@ def cmd_import(reg, pack: str) -> int:
         if src.is_file():
             shutil.copyfile(src, p.capture_dir / name)
             print(f"✓ {src} → {p.capture_dir / name}")
+    if p.repo_quests_dir.is_dir():
+        if p.quests_dir.exists():
+            shutil.rmtree(p.quests_dir)
+        shutil.copytree(p.repo_quests_dir, p.quests_dir)
+        print(f"✓ {p.repo_quests_dir} → {p.quests_dir}")
     return 0
 
 

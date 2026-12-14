@@ -74,6 +74,10 @@ class PackRef:
         return self.workspace_dir / "milestones.json"
 
     @property
+    def quests_dir(self) -> Path:
+        return self.workspace_dir / "quests"
+
+    @property
     def export_dir(self) -> Path:
         return self.workspace_dir / "export"
 
@@ -81,6 +85,15 @@ class PackRef:
     @property
     def repo_capture_dir(self) -> Path:
         return self.pack_dir / "capture"
+
+    @property
+    def repo_quests_dir(self) -> Path:
+        return self.pack_dir / "config" / "ftbquests" / "quests"
+
+    @property
+    def repo_assets_dir(self) -> Path:
+        """Pack-supplied resources (quest backgrounds, chapter icons): kubejs/assets/<ns>/..."""
+        return self.pack_dir / "kubejs" / "assets"
 
     @property
     def repo_snapshot_path(self) -> Path:
@@ -213,6 +226,7 @@ def pack_status(p: PackRef) -> dict:
         "has_repo_snapshot": p.repo_snapshot_path.is_file(),
         "snapshot_mtime": snap.stat().st_mtime if snap.is_file() else None,
         "has_edits": p.edits_path.is_file(),
+        "has_quests": p.quests_dir.is_dir() or p.repo_quests_dir.is_dir(),
         "has_names": p.names_path.is_file(),
         "has_textures": p.textures_dir.is_dir(),
     }

@@ -20,6 +20,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packexport  # noqa: E402
+from quests import Book  # noqa: E402
 from edits import EditStore, new_recipe_id, validate_recipe  # noqa: E402
 from registry import PackRef, Registry, RegistryError, load_registry, pack_status  # noqa: E402
 
@@ -394,6 +395,50 @@ class PackData:
     # ------------------------------------------------------------------
     # Recipe edits (stored apart from the snapshot, see edits/)
     # ------------------------------------------------------------------
+
+    # ------------------------------------------------------------------
+    # Quest book (read from the workspace copy, else the pack repo's)
+    # ------------------------------------------------------------------
+
+    def book(self) -> Book | None:
+        if not hasattr(self, "_book"):
+            d = self.ref.quests_dir if self.ref.quests_dir.is_dir() else self.ref.repo_quests_dir
+            self._book = Book(d) if d.is_dir() else None
+        return self._book
+
+    def quest_tree(self) -> dict:
+        b = self.book()
+        if b is None:
+            return {"groups": [], "errors": [], "missing": True}
+        return {**b.tree(), "violations": self._violation_index()}
+
+    def _violation_index(self) -> dict:
+        out: dict[str, list[dict]] = {}
+        for v in self.violations.get("violations", []):
+            out.setdefault(f"{v.get('chapter')}:{v.get('quest')}", []).append(v)
+        return out
+
+    def quest_chapter(self, chapter_id: str) -> dict | None:
+        b = self.book()
+        ch = b.chapter(chapter_id) if b else None
+        if ch is None:
+            return None
+        viol = self._violation_index()
+        for q in ch["quests"]:
+            for t in (*q["tasks"], *q["rewards"]):
+                if t.get("item"):
+                    t["item_name"] = self.name_of(t["item"])
+            if not q["icon"]:
+                src = next((t for t in (*q["tasks"], *q["rewards"]) if t.get("item")), None)
+                if src:
+                    q["icon"] = {"item": src["item"]}
+            if not q["title"]:
+                first = next((t for t in q["tasks"] if t.get("item_name")), None)
+                q["title"] = first["item_name"] if first else (
+                    self.name_of(q["icon"]["item"]) if q["icon"] and q["icon"].get("item") else "Quest")
+                q["auto_title"] = True
+            q["violations"] = viol.get(f"{ch['filename']}:{q['id']}", [])
+        return ch
 
     def _rebuild(self):
         self._build_indexes()
@@ -887,6 +932,29 @@ def make_handler(state: ServerState):
 
             if path == "/api/packs":
                 self.send_json(state.packs())
+                return
+
+            if path == "/api/quests":
+                self.send_json(pack_data.quest_tree())
+                return
+
+            if path.startswith("/api/quests/chapter/"):
+                ch = pack_data.quest_chapter(urllib.parse.unquote(path[len("/api/quests/chapter/"):]))
+                if ch is None:
+                    self.send_error_json("chapter not found", 404)
+                else:
+                    self.send_json(ch)
+                return
+
+            if path.startswith("/packasset/"):
+                rel = urllib.parse.unquote(path[len("/packasset/"):])
+                root = pack_data.ref.repo_assets_dir.resolve()
+                target = (root / rel).resolve()
+                if root not in target.parents:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.serve_file(target)
                 return
 
             if path == "/api/export/status":
