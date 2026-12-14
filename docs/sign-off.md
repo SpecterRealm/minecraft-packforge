@@ -1,0 +1,53 @@
+# Waiting on Michael: things to check or decide
+
+A running list of what Pack Forge does now that Michael has not looked at or signed off on yet.
+Tick an item when it's checked, or write the decision next to it. New items go at the bottom of their section.
+Tickets hold the bigger work; this list is for decisions and checks.
+
+## Look at it and say yes or no
+
+- [ ] **Mods panel layout**: sections Mod pack, Categories, Add-ons, Integrations, Game support, Theme, Mod loader,
+      Game version, Power system, Problems. Is that the right order?
+- [ ] **Game support** holds API and Library, Bug Fixes, Map and Information, Performance, Server Utility and
+      Utility & QoL. Anything to move in or out?
+- [ ] **Theme tree**: Adventure / RPG, Cozy, Horror, Magic, Medieval / fantasy, Nature, Questing,
+      Tech (Modern tech, Sci-fi, Steampunk / industrial), Vanilla+. Which themes are missing? Should Magic have kinds too?
+- [ ] **Game version** allows ticking several versions. Keep it, or allow one at a time?
+- [ ] **Default sort** is Name A → Z with a flip button. OK?
+- [ ] **Mod page tabs**: Overview, Items, Works with, Settings, Links. Right tabs, right order?
+- [ ] **New top bar** (Minecraft, Mods, Items, Mod pack, with the pack's own bar under it). Does the grouping match
+      how you work?
+
+## Check that a rule gives the right answer
+
+- [ ] **Library or content**: a pack mod with fewer than 10 items counts as a library (left out of add-ons, listed
+      under "Libraries they need"). JEI, EMI, REI, Jade, The One Probe, KubeJS and CraftTweaker never count as libraries.
+      Spot-check the Libraries list.
+- [ ] **Building blocks only**: about 70% or more of its items are decoration and nothing else does a job.
+      Check Rechiseled, Macaw's and Chipped.
+- [ ] **Config setting → item**: a setting changes an item when the item's id appears whole in the setting's name.
+      Right for Haven; in Create a few are loose (the render distance for filters points at the Filter item).
+- [ ] **What a setting tunes** (Speed, Output, Storage, Power use, Reach, Cost, On/off): read from the mod's own
+      description first, then the setting's name. Spot-check a few mods.
+- [ ] **Recommended for this pack**: a library mod that is an add-on for, or has content for, a pack mod; its recipes
+      use pack items; or it adds a category the pack has little of. It must load here (right Minecraft, loader, needs met).
+- [ ] **Conflicts**: two mods tested together count as a conflict if they won't start, or log more than 2 errors
+      beyond what each logs alone. Only Create + Dimensional Manipulation shows up. Look at that one.
+- [ ] **Upgrade check**: 106 of 339 mods are not on Modrinth, so they don't count either way. Good enough until
+      the CurseForge check (PF-30)?
+
+## Check in the game, or run it yourself
+
+- [ ] **Apotheosis Stoneforming** makes cobblestone at layer 1 from sand (JEI shows no catalyst). What does it
+      really need?
+- [ ] **Haven Cobble Generators** come out at layer ~7, because each recipe takes a water bucket and a lava bucket
+      (buckets need iron). Galore is layer 3. Is that where you want them?
+- [ ] **Run `make review JAR=… EULA=1`** on a real mod you want to look at (you accept the Minecraft EULA).
+- [ ] **Haven license**: the jar says MIT, CurseForge says All Rights Reserved. Which one counts?
+- [ ] **Creative Cobble Gen** is in the cobble Compare group. Remove it?
+
+## Open design questions
+
+- [ ] **Where tweaks live**: start from the item, save as the pack's own override, and keep defaults in the library?
+      Write overrides into the pack repo, or keep them in Pack Forge until export? (PF-29)
+- [ ] **Pack wizard**: which questions come first? (PF-31)

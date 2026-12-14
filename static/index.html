@@ -676,6 +676,12 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .up-row summary{display:grid;grid-template-columns:70px 160px 120px 1fr;gap:10px;align-items:center;cursor:pointer}
 .up-bar{height:8px;background:#ffffff14;border-radius:4px;overflow:hidden}.up-bar i{display:block;height:100%;background:#4fbf8a}
 .up-list{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0 2px}
+.packbar{flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;height:38px;background:var(--surface-200);border-bottom:1px solid var(--line)}
+.packbar.hidden{display:none}.packbar-name{font-weight:600;font-size:12px;color:var(--ink-subtle)}
+.pk-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:14px}
+.pk-card{padding:14px;border:1px solid #ffffff22;border-radius:12px;cursor:pointer}.pk-card:hover{background:#ffffff0c}
+.pk-title{font-weight:600;opacity:.85}.pk-big{font-size:24px;font-weight:700;margin:6px 0}
+.mc-row{display:grid;grid-template-columns:170px 160px 130px 1fr;gap:10px;align-items:center}
 .mf-hdr{cursor:default;font-weight:600}
 .mf-tog{width:20px;text-align:center;font-weight:700;opacity:.8;cursor:pointer;border:1px solid #ffffff30;border-radius:4px;line-height:16px}
 .mf-sortlbl{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
@@ -714,6 +720,8 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
   <div class="topbar">
     <div class="topbar-brand">Pack Forge <span class="topbar-badge">prototype</span></div>
     <nav class="topbar-nav">
+      <div class="nav-group"><a id="nav-mc" class="nav-main" onclick="goView('mc')" title="Minecraft versions and mod loaders: what each supports">Minecraft</a></div>
+      <div class="nav-group"><a id="nav-mods" class="nav-main" onclick="goView('mods')" title="Every mod we know of: in your pack or kept in the library">Mods</a></div>
       <div class="nav-group has-menu">
         <a id="nav-browse" class="nav-main active" onclick="goSearch()" title="Every item: how it is made, what it is used for, where it drops">Items</a>
         <div class="nav-menu">
@@ -723,6 +731,16 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
           <a id="nav-gens" onclick="goView('gens')" title="Block generator output per tier, and what each tier costs">Generators</a>
         </div>
       </div>
+      <div class="nav-group"><a id="nav-pack" class="nav-main" onclick="goView('pack')" title="Your mod pack: its progression, quests, health and export">Mod pack</a></div>
+    </nav>
+    <select class="pack-select" id="pack-select" title="Switch pack" onchange="switchPack(this.value)"></select>
+    <span class="topbar-meta" id="meta-display"></span>
+  </div>
+
+  <div class="packbar hidden" id="packbar">
+    <span class="packbar-name" id="packbar-name"></span>
+    <nav class="topbar-nav">
+      <div class="nav-group"><a id="nav-pack-ov" class="nav-main" onclick="goView('pack')" title="The pack at a glance">Overview</a></div>
       <div class="nav-group has-menu">
         <a id="nav-tiers" class="nav-main" onclick="goView('tiers')" title="The phases of the game and the items that mark each one">Progression</a>
         <div class="nav-menu">
@@ -739,7 +757,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
         </div>
       </div>
       <div class="nav-group has-menu">
-        <a id="nav-mods" class="nav-main" onclick="goView('mods')" title="Every mod: what it adds, what it needs, what the pack loses without it">Mods</a>
+        <a id="nav-packmods" class="nav-main" onclick="goView('impact')" title="The pack's mods: what each adds alone and together">Its mods</a>
         <div class="nav-menu">
           <a id="nav-overlap" onclick="goView('overlap')" title="Which items several mods can make, and what each mod makes that no other does">Overlap</a>
           <a id="nav-impact" onclick="goView('impact')" title="What each mod adds on its own and together, from headless server runs">Mod Impact</a>
@@ -753,14 +771,12 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
           <a id="nav-issues" onclick="goView('issues')" title="Recipes that failed to load and other errors from the game log">Log Issues</a>
         </div>
       </div>
+      <div class="nav-group"><a id="nav-upgrade" class="nav-main" onclick="goView('upgrade')" title="Which mods have builds for newer Minecraft versions">Upgrade check</a></div>
       <div class="nav-group">
         <a id="nav-export" class="nav-main" onclick="goView('export')">Export<span class="nav-dot" id="export-dot" style="display:none"></span></a>
       </div>
     </nav>
-    <select class="pack-select" id="pack-select" title="Switch pack" onchange="switchPack(this.value)"></select>
-    <span class="topbar-meta" id="meta-display"></span>
   </div>
-
   <div class="body-wrap" id="body-wrap">
 
     <div class="sidebar" id="sidebar">
@@ -901,14 +917,15 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
               <option value="name">Name</option><option value="items">Items</option><option value="recipes">Recipes</option>
               <option value="used">Used by other mods' recipes</option><option value="needed">Mods that need it</option>
               <option value="errors">Log errors</option><option value="conflicts">Conflicts found in testing</option></select></label>
-            <button id="mods-dir" class="mf-dir" onclick="modsFlip()" title="Flip the order">A → Z</button>
-            <button class="mf-dir" onclick="modsUpgrade()" title="Which mods have builds for newer Minecraft versions">Should I upgrade?</button></div>
-          <div id="mods-upgrade"></div>
+            <button id="mods-dir" class="mf-dir" onclick="modsFlip()" title="Flip the order">A → Z</button></div>
           <div class="board-scroll"><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div></div>
         </div>
       </div>
     </div>
 
+    <div class="full-view" id="view-pack"><div class="board-scroll"><div id="pack-page" class="mod-page"></div></div></div>
+    <div class="full-view" id="view-upgrade"><div class="board-scroll"><div id="upgrade-page" class="mod-page"></div></div></div>
+    <div class="full-view" id="view-mc"><div class="board-scroll"><div id="mc-page" class="mod-page"></div></div></div>
     <div class="full-view" id="view-mod"><div class="board-scroll"><div id="mod-page" class="mod-page"></div></div></div>
 
     <div class="full-view" id="view-compare">
@@ -1184,12 +1201,13 @@ let _activeView='browse';
 
 function setNavActive(id) {
   document.querySelectorAll('.topbar-nav a').forEach(a=>a.classList.remove('active'));
+  const top=document.getElementById('nav-pack'); if(top) top.classList.toggle('active',PACK_VIEWS.has(_activeView));
   document.querySelectorAll('.nav-group').forEach(g=>g.classList.remove('group-active'));
   const el=document.getElementById(id); if(el) { el.classList.add('active'); const g=el.closest('.nav-group'); if(g) g.classList.add('group-active'); }
 }
 
 function goSearch() {
-  _activeView='browse';
+  _activeView='browse'; _packbar(false);
   document.getElementById('sidebar').classList.remove('hidden');
   document.getElementById('detail-wrap').classList.remove('hidden');
   document.querySelectorAll('.full-view').forEach(v=>v.classList.remove('active'));
@@ -1201,8 +1219,10 @@ function goSearch() {
   }
 }
 
+const PACK_VIEWS=new Set(['pack','upgrade','tiers','check','mach','compare','quests','qmap','qlist','health','issues','export','impact','overlap','cfg','keys']);
+function _packbar(on){ document.getElementById('packbar').classList.toggle('hidden',!on); if(on) document.getElementById('packbar-name').textContent=(document.getElementById('pack-select')||{}).value||''; }
 function goView(name) {
-  _activeView=name;
+  _activeView=name; _packbar(PACK_VIEWS.has(name));
   document.getElementById('sidebar').classList.add('hidden');
   document.getElementById('detail-wrap').classList.add('hidden');
   document.querySelectorAll('.full-view').forEach(v=>v.classList.remove('active'));
@@ -1217,6 +1237,9 @@ function goView(name) {
   if(name==='loot') loadLoot();
   if(name==='impact') loadImpact();
   if(name==='mods') loadMods();
+  if(name==='pack') loadPackPage();
+  if(name==='upgrade') loadUpgrade();
+  if(name==='mc') loadMc();
   if(name==='health') loadHealth();
   if(name==='overlap') loadOverlap();
   if(name==='compare') loadCompare();
@@ -1248,7 +1271,7 @@ function handleHash() {
   if(h==='mach'){ goView('mach'); return; }
   if(h==='check'){ goView('check'); return; }
   if(h==='tags'){ goView('tags'); return; }
-  if(['compare','overlap','health','mods','impact','cfg','issues','loot','gens','keys'].includes(h)){ goView(h); return; }
+  if(['compare','overlap','health','mods','impact','cfg','issues','loot','gens','keys','pack','upgrade','mc'].includes(h)){ goView(h); return; }
   if(h.startsWith('mod/')){ openModPage(decodeURIComponent(h.slice(4))); return; }
   if(h.startsWith('item/')){
     goSearch();
@@ -2591,7 +2614,7 @@ function modTile(m){
 async function openModPage(id){
   document.getElementById('sidebar').classList.add('hidden'); document.getElementById('detail-wrap').classList.add('hidden');
   document.querySelectorAll('.full-view').forEach(v=>v.classList.remove('active'));
-  document.getElementById('view-mod').classList.add('active'); setNavActive('nav-mods');
+  document.getElementById('view-mod').classList.add('active'); _activeView='mod'; _packbar(false); setNavActive('nav-mods');
   const el=document.getElementById('mod-page'); el.innerHTML='<div class="loading">Loading…</div>';
   const d=await api('/api/modpage/'+encodeURIComponent(id));
   const links=Object.entries(d.links||{}).map(([k,u])=>'<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(k)+'</a>').join(' · ');
@@ -2653,19 +2676,46 @@ async function openModPage(id){
     tabs.map(t=>'<div class="mp-pane" data-t="'+t[0]+'"'+(t[0]===cur?'':' hidden')+'>'+t[2]+'</div>').join('');
   if(d.in_pack&&d.items){ const r=await api('/api/modcards/'+encodeURIComponent(id)); const b=document.getElementById('mp-lose'); if(b&&r.has_data!==false) b.innerHTML='<b>If you removed it</b><div class="mp-lines"><div>'+r.cascade.length+' mods would have to go too</div><div>'+fmtN(r.recipes_own)+' of its recipes and '+fmtN(r.recipes_broken)+' recipes of other mods stop working</div><div>'+fmtN(r.stranded)+' items from other mods would have no way left to be made</div><div>'+fmtN(r.quests)+' quests name its items</div></div>'; }
 }
-async function modsUpgrade(){
-  const el=document.getElementById('mods-upgrade');
-  if(el.innerHTML){ el.innerHTML=''; return; }
+async function loadUpgrade(){
+  const el=document.getElementById('upgrade-page'); el.innerHTML='<div class="loading">Loading…</div>';
   const d=await api('/api/upgrade');
-  if(!d.has_data){ el.innerHTML='<div class="up-box">No upgrade check yet. Run <code>make upgrade-check</code> (asks Modrinth which of your jars have newer builds; metadata only).</div>'; return; }
+  if(!d.has_data){ el.innerHTML='<h2>Upgrade check</h2><div class="up-box">No upgrade check yet. Run <code>make upgrade-check</code>: it asks Modrinth which of your jars have newer builds (metadata only, nothing is downloaded).</div>'; return; }
   const pill=(m,c)=>'<a class="cat-pill sm" style="--c:'+c+'" onclick="location.hash=\'mod/'+esc(m.id)+'\'" title="'+m.items+' items'+(m.quests?', named in '+m.quests+' quest items':'')+(m.needed_by?', '+m.needed_by+' mods need it':'')+'">'+esc(m.name)+(m.items?' · '+m.items:'')+'</a>';
-  el.innerHTML='<div class="up-box"><div><b>Should I upgrade from Minecraft '+esc(d.current)+'?</b> <span class="mf-note">checked '+esc(d.checked)+' against Modrinth. '+d.unknown.length+' of '+d.mods+' mods are not on Modrinth (CurseForge only?), so they are not counted either way. Click a version for what you would lose.</span></div>'+
+  el.innerHTML='<h2>Should I upgrade from Minecraft '+esc(d.current)+'?</h2><div class="mf-note">Checked '+esc(d.checked)+' against Modrinth. '+d.unknown.length+' of '+d.mods+' mods are not on Modrinth (CurseForge only?), so they are not counted either way. Click a version for what you would lose.</div><div class="up-box">'+
     d.rows.map(r=>{ const all=r.lost.length+r.also.length;
       return '<details class="up-row"><summary><b>'+esc(r.mc)+'</b><span class="up-bar"><i style="width:'+Math.round(100*r.have/Math.max(1,d.mods-d.unknown.length))+'%"></i></span>'+
         '<span>'+r.have+' mods ready</span><span class="'+(all?'cfg-chg':'')+'">'+(all?all+' lost':'nothing lost')+(r.items_lost?' · '+fmtN(r.items_lost)+' items':'')+(r.quests_lost?' · '+r.quests_lost+' quest items':'')+'</span></summary>'+
         (r.lost.length?'<div class="up-list"><span class="mf-note">No build yet:</span> '+r.lost.map(m=>pill(m,'#e06060')).join(' ')+'</div>':'')+
         (r.also.length?'<div class="up-list"><span class="mf-note">Go too, because they need those:</span> '+r.also.map(m=>pill(m,'#e0a040')).join(' ')+'</div>':'')+'</details>'; }).join('')+
-    '<div class="mf-note">What each version adds to Minecraft itself is not here yet.</div></div>';
+    '</div><div class="mf-note">What each version adds to Minecraft itself is not here yet.</div>'+
+    '<details class="mp-sec"><summary><b>'+d.unknown.length+' mods not on Modrinth</b> <span class="mf-note">not counted either way</span></summary><div class="up-list">'+d.unknown.map(m=>'<a class="cat-pill sm" style="--c:#8a8f98" onclick="location.hash=\'mod/'+esc(m)+'\'">'+esc(m)+'</a>').join(' ')+'</div></details>';
+}
+async function loadPackPage(){
+  const el=document.getElementById('pack-page'); el.innerHTML='<div class="loading">Loading…</div>';
+  const d=await api('/api/packsummary'), I=d.issues||{}, U=d.upgrade;
+  const card=(view,title,big,sub,c)=>'<div class="pk-card" onclick="goView(\''+view+'\')"'+(c?' style="border-color:'+c+'"':'')+'><div class="pk-title">'+title+'</div><div class="pk-big">'+big+'</div><div class="mf-note">'+sub+'</div></div>';
+  el.innerHTML='<h2>'+esc(d.name)+'</h2><div class="mp-pills"><span class="cat-pill" style="--c:#4fbf8a">Minecraft '+esc(d.minecraft)+'</span>'+(d.loader?'<span class="cat-pill" style="--c:#6aa7ff">'+esc(d.loader)+' '+esc(d.loader_version)+'</span>':'')+'</div>'+
+    '<div class="pk-cards">'+
+    card('impact','Mods',fmtN(d.mods),'what each adds alone and together')+
+    card('tiers','Progression',fmtN(d.items)+' items','phases and the items that mark each')+
+    card('quests','Quests',fmtN(d.quests),'quests that name an item')+
+    card('health','Health',(I.high||0)+' high','· '+(I.medium||0)+' medium · '+(I.low||0)+' low',I.high?'#e06060':'')+
+    card('upgrade','Upgrade check',U&&U.best?U.best.mc:'—',U&&U.best?(U.best.have+' mods ready, '+U.best.lost+' lost (best of '+U.versions+' newer versions)'):'run make upgrade-check')+
+    card('export','Export','→','write changes to the pack')+'</div>'+
+    '<div class="mf-note" style="margin-top:12px">Change the pack at the top right. A wizard that starts a new pack from a few questions (version, loader, theme, pillar mods) is planned.</div>';
+}
+const LOADERS=[['NeoForge','Community fork of Forge (since 2023). Most of the big 1.21 content mods are here: Create, Mekanism, AE2, Ars Nouveau. The usual choice for large tech and magic packs.'],
+  ['Forge','The original loader. Most mods for 1.20.1 and older; few new mods target it for 1.21 and later.'],
+  ['Fabric','Light and quick to update to new Minecraft versions. Many small and performance mods (Sodium, Lithium); fewer large content mods.'],
+  ['Quilt','A fork of Fabric that runs most Fabric mods.'],
+  ['Vanilla','No loader: datapacks and resource packs only. Runs on any server, but no new blocks with their own code.']];
+async function loadMc(){
+  const el=document.getElementById('mc-page'); el.innerHTML='<div class="loading">Loading…</div>';
+  const d=await api('/api/minecraft'), maxL=Math.max(1,...d.versions.map(v=>v.library));
+  el.innerHTML='<h2>Minecraft</h2><div class="mf-note">Versions and mod loaders, from the mods Pack Forge knows about (the library) and, where checked, how many of your pack\'s '+d.pack_mods+' mods have a build.</div>'+
+    '<div class="mp-sec"><b>Mod loaders</b><div class="mp-lines2">'+LOADERS.map(([n,t])=>'<div class="mp-wrow"><span><b>'+n+'</b>'+(d.loaders[n]?' <span class="mf-note">'+d.loaders[n]+' library mods</span>':'')+'</span><div>'+esc(t)+'</div></div>').join('')+'</div></div>'+
+    '<div class="mp-sec"><b>Versions</b> <span class="mf-note">newest first. What each version adds to the game is not recorded yet.</span><div class="up-box">'+
+    d.versions.filter(v=>v.library||v.pack_ready!=null||v.current).map(v=>'<div class="up-row mc-row"><b>'+esc(v.mc)+(v.current?' <span class="cat-pill sm" style="--c:#4fbf8a">your pack</span>':'')+'</b><span class="up-bar"><i style="width:'+Math.round(100*v.library/maxL)+'%"></i></span><span title="Mods in the library whose jar says it runs on this version">'+v.library+' library jars say yes</span><span class="mf-note">'+(v.pack_ready!=null?v.pack_ready+' of your mods have a build (Modrinth)':'')+'</span></div>').join('')+'</div></div>';
 }
 function mpTab(t){ window._mpTab=t; document.querySelectorAll('.mp-tab').forEach(a=>a.classList.toggle('on',a.dataset.t===t)); document.querySelectorAll('.mp-pane').forEach(p=>p.hidden=p.dataset.t!==t); }
 function _linkLabel(k,u){

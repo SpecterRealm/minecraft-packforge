@@ -1122,6 +1122,48 @@ class PackData:
             self._cfg_index = idx
         return self._cfg_index.get(iid, [])
 
+    def pack_summary(self) -> dict:
+        """The pack at a glance: what it is built on and how big it is, plus the upgrade check's best newer version."""
+        mods = self._mod_list()
+        ver = {m["id"]: m.get("version", "") for m in mods}
+        loader = next((n for n in ("neoforge", "forge", "fabricloader", "quilt_loader") if n in ver), "")
+        content = [m for m in mods if m["id"] not in _cat.PLATFORM]
+        up = self.upgrade_report()
+        best = max(up.get("rows", []), key=lambda r: (r["have"], r["mc"]), default=None)
+        try:
+            issues = self.pack_issues()["summary"]
+        except Exception:                                   # a pack without a full capture still gets its summary
+            issues = {}
+        return {"name": self.meta.get("pack", self.pack), "minecraft": ver.get("minecraft") or self.meta.get("minecraft", ""),
+                "loader": {"neoforge": "NeoForge", "forge": "Forge", "fabricloader": "Fabric", "quilt_loader": "Quilt"}.get(loader, ""),
+                "loader_version": ver.get(loader, ""), "mods": len(content), "items": len(self.items), "recipes": len(self.recipes),
+                "quests": len({q["id"] for v in self._quest_items().values() for q in v}),
+                "issues": {k: issues.get(k, 0) for k in ("high", "medium", "low")},
+                "upgrade": {"checked": up.get("checked"), "best": best and {k: best[k] for k in ("mc", "have")} | {"lost": len(best["lost"]) + len(best["also"])},
+                            "versions": len(up.get("rows", []))} if up.get("has_data") else None}
+
+    def minecraft_overview(self) -> dict:
+        """Minecraft versions and mod loaders as the library sees them: how many mods we know of support each one."""
+        per_v, per_l = Counter(), Counter()
+        for mod in _lib.known(self.library_dir):
+            lib = _lib.load(self.library_dir, mod)
+            for v in (lib.get("versions") or {}).values():
+                rng = v.get("mc", "").replace(" ", "")
+                lo = re.match(r"[\[(]?([\d.]+)", rng)
+                major = lambda x: ".".join(x.split(".")[:2]) if x.startswith("1.") else x.split(".")[0]
+                for x in _mc_supports(rng):
+                    # "1.21.1 and up" is a claim, not a build: count it only within its own release line
+                    if re.search(r",[)\]]$", rng) and lo and major(x) != major(lo.group(1)):
+                        continue
+                    per_v[x] += 1
+                if v.get("loader"):
+                    per_l[v["loader"]] += 1
+        up = self.upgrade_report()
+        ready = {r["mc"]: r["have"] for r in up.get("rows", [])}
+        cur = self.meta.get("minecraft", "")
+        return {"current": cur, "versions": [{"mc": v, "library": per_v.get(v, 0), "pack_ready": ready.get(v), "current": v == cur} for v in MC_VERSIONS],
+                "loaders": dict(per_l), "pack_mods": len([m for m in self._mod_list() if m["id"] not in _cat.PLATFORM])}
+
     def upgrade_report(self) -> dict:
         """Should this pack move to a newer Minecraft? Per newer release: which mods have a build there (Modrinth, by jar
         hash), which do not (and the mods that need them, which go too), and which Modrinth does not know. Lost mods come
@@ -2470,6 +2512,12 @@ def make_handler(state: ServerState):
                 self.send_json({"tree": _cat.TREE, "ours": sorted(_cat.OURS), "definitions": _cat.DEFINITIONS, "themes": _cat.THEME_TREE,
                                 "support": _cat.SUPPORT,
                                 "versions": MC_VERSIONS})
+                return
+            if path == "/api/packsummary":
+                self.send_json(pack_data.pack_summary())
+                return
+            if path == "/api/minecraft":
+                self.send_json(pack_data.minecraft_overview())
                 return
             if path == "/api/upgrade":
                 self.send_json(pack_data.upgrade_report())
