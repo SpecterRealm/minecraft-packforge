@@ -25,6 +25,7 @@ from layering import load_config as _layers_config, raw_items as _raw_items
 from layering.depth import blocker as _blocker, compute_depths as _compute_depths, recipe_index as _recipe_index
 from layering.stations import StationMap as _StationMap, write_pack_table as _write_stations
 from layering import mapping as _mapping
+from layering.jei import runtime_recipes as _runtime_recipes
 from tierboard import MoveError, move_item
 from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
@@ -157,7 +158,7 @@ class PackData:
         self.hand_sources = _mapping.load_sources(self.ref.workspace_dir / "sources.json")
         for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses"):
             self.__dict__.pop(k, None)
-        depth = {i: d for i, d in _compute_depths(list(self.recipes.values()) + _mapping.source_recipes(self.hand_sources), self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}, stations=self.stations).items() if i in self.items}
+        depth = {i: d for i, d in _compute_depths(list(self.recipes.values()) + _runtime_recipes(self.ref.workspace_dir / "capture" / "mod" / "jei.json", set(self.items)) + _mapping.source_recipes(self.hand_sources), self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}, stations=self.stations).items() if i in self.items}
         top = max(depth.values(), default=0)
         self.layers: list[list[str]] = [sorted(i for i, d in depth.items() if d == n) for n in range(top + 1)]
         item_to_layer: dict[str, int] = depth
