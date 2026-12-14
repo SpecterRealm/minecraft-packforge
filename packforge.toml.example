@@ -1,0 +1,16 @@
+# Copy to packforge.toml (git-ignored) and edit. Without it, Pack Forge discovers packs in a cp-verdant checkout.
+# Lookup order: --config, $PACKFORGE_CONFIG, ./packforge.toml, <repo>/packforge.toml, ~/.config/packforge/packforge.toml
+
+[prism]
+root = "~/Library/Application Support/PrismLauncher"
+
+[[pack]]
+name     = "liminal"
+repo     = "~/Projects/specterrealm/minecraft-modpack-cp-verdant"
+path     = "packs/liminal"
+instance = "CP-Liminal-Dev"
+
+[[pack]]
+name     = "verdant"
+repo     = "~/Projects/specterrealm/minecraft-modpack-cp-verdant"
+instance = "CP-Verdant-Dev"

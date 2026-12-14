@@ -1,17 +1,12 @@
-PRISM_DATA     := $(HOME)/Library/Application Support/PrismLauncher
-PRISM_INSTANCE ?= CP-Liminal-Dev
-MODS_DIR       ?= $(PRISM_DATA)/instances/$(PRISM_INSTANCE)/minecraft/mods
-VERDANT_ROOT   ?= $(HOME)/Projects/specterrealm/minecraft-modpack-cp-verdant
 PACK           ?= liminal
-TEXTURES_OUT   ?= $(VERDANT_ROOT)/packs/$(PACK)/capture/textures
 
-.PHONY: serve textures lint test check
+.PHONY: serve textures lint test check instances names import export
 
 serve:
 	@python3 server.py
 
 textures:
-	@python3 extract_textures.py --mods-dir "$(MODS_DIR)" --out-dir "$(TEXTURES_OUT)"
+	@python3 -m registry icons --pack "$(PACK)"
 
 lint:
 	@bash scripts/lint.sh
@@ -20,3 +15,15 @@ test:
 	@bash scripts/test.sh
 
 check: lint test
+
+instances:
+	@python3 -m registry instances
+
+names:
+	@python3 -m registry names --pack "$(PACK)"
+
+import:
+	@python3 -m registry import --pack "$(PACK)"
+
+export:
+	@python3 -m registry export --pack "$(PACK)"

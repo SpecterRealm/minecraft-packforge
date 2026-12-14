@@ -1,11 +1,10 @@
 """Pack Forge local web GUI server.
 
 Usage:
-    python3 server.py [--pack liminal] [--port 7420] [--verdant-root PATH]
+    python3 server.py [--pack liminal] [--port 7420] [--config packforge.toml] [--verdant-root PATH]
 
-Reads capture data and milestones from a minecraft-modpack-cp-verdant checkout.
-Default location: ~/Projects/specterrealm/minecraft-modpack-cp-verdant
-Override: --verdant-root PATH  or  CP_VERDANT_ROOT=PATH env var
+Packs come from packforge.toml (see packforge.toml.example) or, without one, are discovered in a cp-verdant
+checkout (CP_VERDANT_ROOT, default ~/Projects/specterrealm/minecraft-modpack-cp-verdant).
 """
 from __future__ import annotations
 
@@ -19,6 +18,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import packexport  # noqa: E402
+from edits import EditStore, new_recipe_id, validate_recipe  # noqa: E402
+from registry import PackRef, Registry, RegistryError, load_registry, pack_status  # noqa: E402
+
 BRAND_DIR = Path(__file__).resolve().parent / "brand"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -29,19 +33,20 @@ _DEFAULT_VERDANT_ROOT = Path.home() / "Projects" / "specterrealm" / "minecraft-m
 # ---------------------------------------------------------------------------
 
 class PackData:
-    def __init__(self, pack: str, verdant_root: Path):
-        self.pack = pack
-        self.verdant_root = verdant_root
-        self.textures_dir = verdant_root / "packs" / pack / "capture" / "textures"
+    def __init__(self, ref: PackRef):
+        self.ref = ref
+        self.pack = ref.name
+        self.verdant_root = ref.repo
+        self.pack_dir = ref.pack_dir
+        self.textures_dir = ref.textures_dir
 
-        capture_path = verdant_root / "packs" / pack / "capture" / "current.json"
+        capture_path = ref.snapshot_path
         if not capture_path.exists():
-            print(f"ERROR: capture not found at {capture_path}", file=sys.stderr)
-            print(f"To create it:", file=sys.stderr)
-            print(f"  make capture-install PACK={pack}  (in cp-verdant repo)", file=sys.stderr)
-            print(f"  (open the game and a throwaway world)", file=sys.stderr)
-            print(f"  make capture-finish PACK={pack}", file=sys.stderr)
-            sys.exit(1)
+            if ref.repo_snapshot_path.exists():
+                raise FileNotFoundError(
+                    f"capture not imported yet. Run: python3 -m registry import --pack {ref.name}")
+            raise FileNotFoundError(
+                f"capture not found at {capture_path}. Run: python3 -m registry capture-hint --pack {ref.name}")
 
         print(f"Loading {capture_path} ...", end=" ", flush=True)
         with open(capture_path) as f:
@@ -51,6 +56,10 @@ class PackData:
         self.meta = snap.get("meta", {})
         self.items: dict[str, dict] = snap.get("items", {})
         self.recipes: dict[str, dict] = snap.get("recipes", {})
+        # Captured recipes stay available so an edit can be reverted; edits are applied over them.
+        self.original_recipes: dict[str, dict] = dict(self.recipes)
+        self.edit_store = EditStore(ref.edits_path)
+        self.edit_store.apply(self.recipes)
         self.tags: dict[str, Any] = snap.get("tags", {})
         self.sources: dict[str, Any] = snap.get("sources", {})
 
@@ -60,7 +69,14 @@ class PackData:
             with open(milestones_path) as f:
                 self.milestones = json.load(f)
 
-        violations_path = verdant_root / "packs" / pack / "capture" / "tier-violations.json"
+        self.names: dict[str, str] = {}
+        if ref.names_path.exists():
+            with open(ref.names_path) as f:
+                self.names = json.load(f)
+
+        violations_path = ref.capture_dir / "tier-violations.json"
+        if not violations_path.exists():
+            violations_path = ref.repo_capture_dir / "tier-violations.json"
         self.violations: dict = {}
         if violations_path.exists():
             with open(violations_path) as f:
@@ -109,7 +125,8 @@ class PackData:
         # {id_lower: id, name_lower: id, mod_lower: id}
         self._search_tokens: list[tuple[str, str, str, str]] = []
         for item_id in self.items:
-            mod, name = _display_name(item_id)
+            mod = _display_name(item_id)[0]
+            name = self.name_of(item_id)
             tok = f"{item_id.lower()} {name.lower()} {mod.lower()}"
             self._search_tokens.append((item_id, mod, name, tok))
 
@@ -249,7 +266,8 @@ class PackData:
 
     def _item_summary(self, item_id: str) -> dict:
         item = self.items.get(item_id, {})
-        mod, name = _display_name(item_id)
+        mod = _display_name(item_id)[0]
+        name = self.name_of(item_id)
         result = {
             "id": item_id,
             "name": name,
@@ -272,15 +290,18 @@ class PackData:
         summary["tags"] = self.item_to_tags.get(item_id, [])[:30]
 
         made_by = []
-        for recipe_id in self.recipes_by_result.get(item_id, [])[:20]:
-            made_by.append(_recipe_summary(recipe_id, self.recipes[recipe_id]))
+        for recipe_id in self.recipes_by_result.get(item_id, [])[:100]:
+            made_by.append(_recipe_summary(recipe_id, self.recipes[recipe_id], self.name_of))
         summary["made_by"] = made_by
+        summary["deleted_recipes"] = [
+            rid for rid, e in self.edit_store.recipes.items()
+            if e["op"] == "delete" and _recipe_result_id(self.original_recipes.get(rid, {})) == item_id]
 
         used_in_ids = self.recipes_using_item.get(item_id, [])[:50]
         used_in = []
         for recipe_id in used_in_ids:
             recipe = self.recipes[recipe_id]
-            used_in.append(_recipe_summary(recipe_id, recipe))
+            used_in.append(_recipe_summary(recipe_id, recipe, self.name_of))
         summary["used_in"] = used_in
         return summary
 
@@ -289,7 +310,7 @@ class PackData:
         visited: set[str] = set()
 
         def expand(iid: str, depth: int) -> dict:
-            _, name = _display_name(iid)
+            name = self.name_of(iid)
             node: dict = {
                 "id": iid,
                 "name": name,
@@ -333,7 +354,7 @@ class PackData:
                 if iid in seen or iid not in self.items:
                     return
                 seen.add(iid)
-                _, name = _display_name(iid)
+                name = self.name_of(iid)
                 item = self.items[iid]
                 col_items.append({
                     "id": iid,
@@ -370,16 +391,157 @@ class PackData:
             "layer_count": len(self.layers),
         }
 
+    # ------------------------------------------------------------------
+    # Recipe edits (stored apart from the snapshot, see edits/)
+    # ------------------------------------------------------------------
+
+    def _rebuild(self):
+        self._build_indexes()
+        self._compute_layers()
+
+    def save_recipe(self, recipe_id: str, recipe: dict) -> str | None:
+        if recipe_id not in self.recipes:
+            return f"unknown recipe {recipe_id}"
+        if (err := validate_recipe(recipe)):
+            return err
+        op = "add" if self.edit_store.op(recipe_id) == "add" or recipe_id not in self.original_recipes else "replace"
+        self.edit_store.set(recipe_id, op, recipe)
+        self.edit_store.save()
+        self.recipes[recipe_id] = recipe
+        self._rebuild()
+        return None
+
+    def add_recipe(self, recipe: dict) -> tuple[str | None, str | None]:
+        """-> (new recipe id, error)"""
+        if (err := validate_recipe(recipe)):
+            return None, err
+        rid = new_recipe_id(recipe["result"]["id"], set(self.recipes) | set(self.original_recipes))
+        self.edit_store.set(rid, "add", recipe)
+        self.edit_store.save()
+        self.recipes[rid] = recipe
+        self._rebuild()
+        return rid, None
+
+    def delete_recipe(self, recipe_id: str) -> str | None:
+        if recipe_id not in self.recipes:
+            return f"unknown recipe {recipe_id}"
+        if recipe_id in self.original_recipes:
+            self.edit_store.set(recipe_id, "delete")
+        else:
+            self.edit_store.revert(recipe_id)
+        self.edit_store.save()
+        del self.recipes[recipe_id]
+        self._rebuild()
+        return None
+
+    def revert_recipe(self, recipe_id: str) -> str | None:
+        if not self.edit_store.revert(recipe_id):
+            return f"{recipe_id} has no edit to revert"
+        self.edit_store.save()
+        if recipe_id in self.original_recipes:
+            self.recipes[recipe_id] = self.original_recipes[recipe_id]
+        else:
+            self.recipes.pop(recipe_id, None)
+        self._rebuild()
+        return None
+
+    # ------------------------------------------------------------------
+    # Export (package in the workspace; deploy and repo import are separate, deliberate actions)
+    # ------------------------------------------------------------------
+
+    def _repo_target(self) -> Path | None:
+        try:
+            return packexport.repo_target(self.ref.importer, self.ref.pack_dir)
+        except packexport.ExportError:
+            return None
+
+    def export_status(self) -> dict:
+        st = packexport.status(self.edit_store.recipes, self.ref.export_dir, self.ref.mc_dir, self._repo_target())
+        st["importer"] = self.ref.importer
+        st["instance_name"] = self.ref.instance
+        st["changes"] = [{"id": i, "op": e["op"], "result": _recipe_result_id(e.get("recipe") or self.original_recipes.get(i, {})),
+                          "name": self.name_of(_recipe_result_id(e.get("recipe") or self.original_recipes.get(i, {})) or "")}
+                         for i, e in sorted(self.edit_store.recipes.items())]
+        st["workspace"] = str(self.ref.workspace_dir)
+        return st
+
+    def export_action(self, action: str, body: dict) -> dict:
+        ref = self.ref
+        if action == "build":
+            m = packexport.build_export(ref.name, self.edit_store.recipes, ref.export_dir, self.meta)
+            return {"ok": True, "counts": m["counts"], "dir": str(ref.export_dir)}
+        if action == "deploy":
+            if not ref.mc_dir:
+                raise packexport.ExportError("this pack has no game instance configured")
+            if body.get("undeploy"):
+                return {"ok": True, "removed": packexport.undeploy(ref.mc_dir)}
+            return {"ok": True, "path": str(packexport.deploy(ref.export_dir, ref.mc_dir))}
+        if action == "repo-import":
+            return packexport.repo_import(ref.export_dir, ref.importer, ref.pack_dir, confirm=bool(body.get("confirm")))
+        raise packexport.ExportError(f"unknown export action '{action}'")
+
+    def recipe_view(self, recipe_id: str) -> dict | None:
+        """The recipe plus what a renderer needs: real names for every item it mentions, the first members of
+        each tag it mentions, and the station(s) its type needs (analysis/stations.json)."""
+        recipe = self.recipes.get(recipe_id)
+        if recipe is None and self.edit_store.op(recipe_id) == "delete":
+            recipe = self.original_recipes.get(recipe_id)      # retired: still viewable, can be restored
+        if recipe is None:
+            return None
+        ids: set[str] = set()
+        tags: set[str] = set()
+
+        def walk(node, key=None):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if k == "tag" and isinstance(v, str):
+                        tags.add(v.lstrip("#"))
+                    elif k in ("item", "id") and isinstance(v, str):
+                        ids.add(v)
+                    else:
+                        walk(v, k)
+            elif isinstance(node, list):
+                for v in node:
+                    walk(v, key)
+            elif isinstance(node, str) and key in ("result", "output", "ingredient", "ingredients"):
+                ids.add(node)
+
+        walk(recipe)
+        tag_members = {t: self.tag_to_items.get(t, [])[:24] for t in tags}
+        for members in tag_members.values():
+            ids.update(members)
+        rtype = recipe.get("type", "")
+        stations = _station_table().get(rtype if ":" in rtype else "minecraft:" + rtype)
+        for alt in stations or []:
+            for sid in (alt if isinstance(alt, list) else [alt]):
+                if isinstance(sid, str) and ":" in sid and not sid.startswith("#") and "*" not in sid:
+                    ids.add(sid)
+        return {"id": recipe_id, **recipe, "_view": {
+            "edited": self.edit_store.op(recipe_id),
+            "editable": _bare_type(rtype) in ("crafting_shaped", "crafting_shapeless"),
+            "names": {i: self.name_of(i) for i in ids if ":" in i},
+            "tags": {t: {"count": len(self.tag_to_items.get(t, [])), "members": m}
+                     for t, m in tag_members.items()},
+            "station": stations,
+        }}
+
+    def name_of(self, item_id: str) -> str:
+        """Real lang name when names.json has it, else the name derived from the id."""
+        return self.names.get(item_id) or _display_name(item_id)[1]
+
     def milestones_path(self) -> Path:
-        """packs/<pack>/milestones/<pack>.json in cp-verdant (PF-4); the old tools/cp-analysis/milestones/
-        path is read while a checkout still has it there."""
-        new = self.verdant_root / "packs" / self.pack / "milestones" / f"{self.pack}.json"
-        old = self.verdant_root / "tools" / "cp-analysis" / "milestones" / f"{self.pack}.json"
-        return old if old.exists() and not new.exists() else new
+        """Pack Forge's own copy (workspace). Until the first save it is read from the pack repo."""
+        if self.ref.milestones_path.exists():
+            return self.ref.milestones_path
+        for p in self.ref.repo_milestones_paths:
+            if p.exists():
+                return p
+        return self.ref.milestones_path
 
     def save_milestones(self):
-        milestones_path = self.milestones_path()
-        with open(milestones_path, "w") as f:
+        path = self.ref.milestones_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "w") as f:
             json.dump(self.milestones, f, indent=2)
             f.write("\n")
 
@@ -411,8 +573,7 @@ class PackData:
             count = r.get("count", 1)
         if not item_id:
             return None
-        name = (self.items.get(item_id) or {}).get("name") or \
-               item_id.split(":")[-1].replace("_", " ").title()
+        name = self.name_of(item_id)
         return {"id": item_id, "name": name, "count": count}
 
     def _match_shaped(self, grid: list, recipe: dict) -> bool:
@@ -529,9 +690,27 @@ def _recipe_satisfiable(recipe: dict, reachable: set, item_tags: dict) -> bool:
     return all(iid in reachable for iid in ids)
 
 
-def _recipe_summary(recipe_id: str, recipe: dict) -> dict:
+def _bare_type(t: str) -> str:
+    return t.split(":")[-1]
+
+
+_STATIONS: dict | None = None
+
+
+def _station_table() -> dict:
+    global _STATIONS
+    if _STATIONS is None:
+        try:
+            _STATIONS = json.loads((Path(__file__).resolve().parent / "analysis" / "stations.json")
+                                   .read_text()).get("recipe_types", {})
+        except (OSError, ValueError):
+            _STATIONS = {}
+    return _STATIONS
+
+
+def _recipe_summary(recipe_id: str, recipe: dict, name_of=lambda i: _display_name(i)[1]) -> dict:
     result_id = _recipe_result_id(recipe)
-    _, result_name = _display_name(result_id or "?")
+    result_name = name_of(result_id or "?")
     return {
         "id": recipe_id,
         "type": recipe.get("type", "?"),
@@ -616,7 +795,32 @@ MIME = {
 }
 
 
-def make_handler(pack_data: PackData):
+class ServerState:
+    """The registry plus the pack currently being served; packs load on first use and stay cached."""
+
+    def __init__(self, registry: Registry, current: str):
+        self.registry = registry
+        self._cache: dict[str, PackData] = {}
+        self.current_name = current
+        self.select(current)
+
+    def select(self, name: str) -> PackData:
+        ref = self.registry.get(name)
+        if name not in self._cache:
+            self._cache[name] = PackData(ref)
+        self.current_name = name
+        return self._cache[name]
+
+    @property
+    def current(self) -> PackData:
+        return self._cache[self.current_name]
+
+    def packs(self) -> dict:
+        return {"current": self.current_name, "source": self.registry.source,
+                "packs": [pack_status(p) for p in self.registry.packs]}
+
+
+def make_handler(state: ServerState):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             pass  # quiet
@@ -648,6 +852,7 @@ def make_handler(pack_data: PackData):
             self.wfile.write(data)
 
         def do_GET(self):
+            pack_data = state.current
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             qs = urllib.parse.parse_qs(parsed.query)
@@ -671,13 +876,27 @@ def make_handler(pack_data: PackData):
                 return
 
             if path.startswith("/textures/"):
-                rel = path[len("/textures/"):]
-                self.serve_file(pack_data.textures_dir / rel)
+                rel = urllib.parse.unquote(path[len("/textures/"):])
+                target = (pack_data.textures_dir / rel).resolve()
+                if pack_data.textures_dir.resolve() not in target.parents:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.serve_file(target)
+                return
+
+            if path == "/api/packs":
+                self.send_json(state.packs())
+                return
+
+            if path == "/api/export/status":
+                self.send_json(pack_data.export_status())
                 return
 
             if path == "/api/meta":
                 self.send_json({
                     "pack": pack_data.pack,
+                    "names": len(pack_data.names),
                     "pack_display": pack_data.meta.get("pack", pack_data.pack),
                     "minecraft": pack_data.meta.get("minecraft", "?"),
                     "date": pack_data.meta.get("date", "?"),
@@ -715,11 +934,11 @@ def make_handler(pack_data: PackData):
 
             if path.startswith("/api/recipe/") and not path.startswith("/api/recipe-tree/"):
                 recipe_id = urllib.parse.unquote(path[len("/api/recipe/"):])
-                recipe = pack_data.recipes.get(recipe_id)
-                if recipe is None:
+                view = pack_data.recipe_view(recipe_id)
+                if view is None:
                     self.send_error_json(f"Recipe not found: {recipe_id}", 404)
                     return
-                self.send_json({"id": recipe_id, **recipe})
+                self.send_json(view)
                 return
 
             if path.startswith("/api/recipe-tree/"):
@@ -763,10 +982,22 @@ def make_handler(pack_data: PackData):
             self.end_headers()
 
         def do_POST(self):
+            pack_data = state.current
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
             length = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(length)) if length else {}
+
+            if path == "/api/pack":
+                try:
+                    state.select(body.get("name", ""))
+                except RegistryError as e:
+                    self.send_error_json(str(e), 404)
+                except FileNotFoundError as e:
+                    self.send_error_json(str(e), 409)
+                else:
+                    self.send_json({"ok": True, "current": state.current_name})
+                return
 
             if path == "/api/tiers/move":
                 item_id = body.get("item")
@@ -792,6 +1023,29 @@ def make_handler(pack_data: PackData):
                 self.send_json({"ok": True, "item": item_id, "tier": tier_id})
                 return
 
+            if path in ("/api/recipe/save", "/api/recipe/add", "/api/recipe/delete", "/api/recipe/revert"):
+                rid = body.get("id")
+                if path == "/api/recipe/add":
+                    rid, err = pack_data.add_recipe(body.get("recipe"))
+                elif path == "/api/recipe/save":
+                    err = pack_data.save_recipe(rid, body.get("recipe"))
+                elif path == "/api/recipe/delete":
+                    err = pack_data.delete_recipe(rid)
+                else:
+                    err = pack_data.revert_recipe(rid)
+                if err:
+                    self.send_error_json(err, 400)
+                else:
+                    self.send_json({"ok": True, "id": rid})
+                return
+
+            if path.startswith("/api/export/"):
+                try:
+                    self.send_json(pack_data.export_action(path[len("/api/export/"):], body))
+                except packexport.ExportError as e:
+                    self.send_error_json(str(e), 400)
+                return
+
             if path == "/api/craft":
                 grid = body.get("grid", [None] * 9)  # 9 slots, item IDs or None
                 result = pack_data.match_craft(grid)
@@ -810,35 +1064,44 @@ def make_handler(pack_data: PackData):
 
 def main():
     ap = argparse.ArgumentParser(description="Pack Forge local web GUI")
-    ap.add_argument("--pack", default="liminal", help="Pack name (default: liminal)")
+    ap.add_argument("--pack", default=None, help="Pack to open first (default: liminal, else the first found)")
     ap.add_argument("--port", type=int, default=7420, help="Port (default: 7420)")
-    ap.add_argument(
-        "--verdant-root",
-        default=os.environ.get("CP_VERDANT_ROOT", str(_DEFAULT_VERDANT_ROOT)),
-        metavar="PATH",
-        help="Path to minecraft-modpack-cp-verdant checkout "
-             "(default: ~/Projects/specterrealm/minecraft-modpack-cp-verdant; "
-             "env: CP_VERDANT_ROOT)",
-    )
+    ap.add_argument("--config", default=None, metavar="PATH",
+                    help="packforge.toml (default: $PACKFORGE_CONFIG, ./packforge.toml, ~/.config/packforge/)")
+    ap.add_argument("--verdant-root", default=None, metavar="PATH",
+                    help="Skip packforge.toml and discover packs in this cp-verdant checkout "
+                         "(env CP_VERDANT_ROOT is used when there is no config)")
     args = ap.parse_args()
 
-    verdant_root = Path(args.verdant_root).expanduser().resolve()
-    if not verdant_root.is_dir():
-        print(f"ERROR: verdant root not found: {verdant_root}", file=sys.stderr)
-        print("Set --verdant-root or CP_VERDANT_ROOT to the cp-verdant checkout path.",
-              file=sys.stderr)
+    try:
+        reg = load_registry(args.config, Path(args.verdant_root).expanduser().resolve()
+                            if args.verdant_root else None)
+    except RegistryError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(1)
+    if not reg.packs:
+        print("ERROR: no packs found. Create packforge.toml (see packforge.toml.example) or set "
+              "CP_VERDANT_ROOT to a cp-verdant checkout.", file=sys.stderr)
         sys.exit(1)
 
-    data = PackData(args.pack, verdant_root)
-    handler = make_handler(data)
-    server = HTTPServer(("127.0.0.1", args.port), handler)
+    names = [p.name for p in reg.packs]
+    wanted = args.pack or ("liminal" if "liminal" in names else names[0])
+    try:
+        state = ServerState(reg, wanted)
+    except (RegistryError, FileNotFoundError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        sys.exit(1)
+
+    data = state.current
+    server = HTTPServer(("127.0.0.1", args.port), make_handler(state))
     url = f"http://localhost:{args.port}"
     tex_count = sum(1 for _ in data.textures_dir.rglob("*.png")) if data.textures_dir.is_dir() else 0
     print(f"\nPack Forge running at {url}")
-    print(f"  Pack: {data.meta.get('pack', args.pack)} ({args.pack})")
-    print(f"  Items: {len(data.items):,}  Recipes: {len(data.recipes):,}")
+    print(f"  Pack: {data.meta.get('pack', wanted)} ({wanted}); registry: {reg.source}")
+    print(f"  Items: {len(data.items):,}  Recipes: {len(data.recipes):,}  "
+          f"Names: {len(data.names):,}" + ("" if data.names else " — run 'python3 -m registry names'"))
     print(f"  Textures: {tex_count:,}" + (" — run 'make textures' to populate" if not tex_count else ""))
-    print(f"  cp-verdant: {verdant_root}")
+    print(f"  Packs available: {', '.join(names)}")
     print(f"  Press Ctrl+C to stop.\n")
     try:
         server.serve_forever()
