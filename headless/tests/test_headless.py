@@ -235,3 +235,18 @@ class OwnTests(unittest.TestCase):
         self.assertEqual(impact.own_contribution(runs["lib"], runs, keys([])), (None, [], []))
         runs.pop("lib")
         self.assertEqual(impact.own_contribution(runs["addon"], runs, keys([]))[2], ["lib"])
+
+
+class ClassRetryTests(unittest.TestCase):
+    def test_missing_class_maps_to_the_jar_that_holds_it(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            j = make_jar(t, "lib.jar", "lib")
+            with zipfile.ZipFile(j, "a") as z:
+                z.writestr("dev/lib/api/Thing.class", b"x")
+            idx = jars.index(t)
+            self.assertEqual(jars.mod_with_class(idx, "dev.lib.api.Thing"), "lib")
+            self.assertIsNone(jars.mod_with_class(idx, "dev.other.Missing"))
+            log = t / "server.log"
+            log.write_text("Caused by: java.lang.ClassNotFoundException: dev.lib.api.Thing\n")
+            self.assertEqual(runner.needed_from_log(log, idx, ["addon"]), ["lib"])

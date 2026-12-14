@@ -82,3 +82,24 @@ def closure(wanted: list[str], idx: dict[str, dict], side: str = "SERVER") -> tu
                 todo.append(d["id"])
     jars = sorted({idx[m]["jar"] for m in have})
     return jars, sorted(have), sorted(m for m in missing if m not in wanted or m not in idx)
+
+
+_CLASS_CACHE: dict = {}
+
+
+def mod_with_class(idx: dict, cls: str) -> str | None:
+    """The mod whose jar holds this class (a dotted name), or None. Reads each jar's entry list once."""
+    entry = cls.split("$")[0].replace(".", "/") + ".class"
+    if entry.startswith(("java/", "javax/", "net/minecraft/", "com/mojang/", "net/neoforged/")):
+        return None
+    for mid, m in idx.items():
+        jar = m["jar"]
+        if jar not in _CLASS_CACHE:
+            try:
+                with zipfile.ZipFile(jar) as z:
+                    _CLASS_CACHE[jar] = set(z.namelist())
+            except (OSError, zipfile.BadZipFile):
+                _CLASS_CACHE[jar] = set()
+        if entry in _CLASS_CACHE[jar]:
+            return mid
+    return None

@@ -125,6 +125,9 @@ def collect(run_dir: Path, dest: Path, meta: dict) -> None:
 NEEDS = (re.compile(r"Mod ID: '([^']+)', Requested by"), re.compile(r"Mod \S+ requires ([a-z0-9_.-]+) "))
 
 
+CLASSES = re.compile(r"ClassNotFoundException: ([\w.$]+)")
+
+
 def needed_from_log(log: Path, idx: dict, have: list[str]) -> list[str]:
     """Mods the server said it was missing (and that are in the folder), so a failed run can be retried with them."""
     try:
@@ -132,6 +135,10 @@ def needed_from_log(log: Path, idx: dict, have: list[str]) -> list[str]:
     except OSError:
         return []
     found = []
+    for cls in dict.fromkeys(CLASSES.findall(text)):         # an undeclared dependency shows up as a class that cannot be found
+        mod = jarmod.mod_with_class(idx, cls)
+        if mod and mod not in have and mod not in found:
+            found.append(mod)
     for rx in NEEDS:
         for m in rx.finditer(text):
             if m.group(1) in idx and m.group(1) not in have and m.group(1) not in found:
