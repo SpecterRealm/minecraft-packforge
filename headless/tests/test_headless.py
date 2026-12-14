@@ -221,3 +221,17 @@ class RetryTests(unittest.TestCase):
             log.write_text("Missing or unsupported mandatory dependencies:\n\tMod ID: 'patchouli', Requested by: 'ars_caelum', Expected range: '[1.21,)', Actual version: '[MISSING]'\n"
                            "[FATAL] Mod ars_caelum requires ghost 1.0 or above\n")
             self.assertEqual(runner.needed_from_log(log, {"patchouli": {}, "ars_caelum": {}}, ["ars_caelum"]), ["patchouli"])
+
+
+class OwnTests(unittest.TestCase):
+    def test_own_contribution_subtracts_what_dependencies_add_alone(self):
+        keys = lambda items: {"items": set(items), "recipes": set()}
+        runs = {
+            "lib": {"meta": {"requested": ["lib"], "mods": ["lib"], "ok": True}, "keys": keys(["lib:a", "lib:b"])},
+            "addon": {"meta": {"requested": ["addon"], "mods": ["addon", "lib"], "ok": True}, "keys": keys(["lib:a", "lib:b", "addon:x"])},
+        }
+        own, deps, missing = impact.own_contribution(runs["addon"], runs, keys([]))
+        self.assertEqual((own["items"], deps, missing), (1, ["lib"], []))
+        self.assertEqual(impact.own_contribution(runs["lib"], runs, keys([])), (None, [], []))
+        runs.pop("lib")
+        self.assertEqual(impact.own_contribution(runs["addon"], runs, keys([]))[2], ["lib"])

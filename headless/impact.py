@@ -54,6 +54,26 @@ def versus(run: dict[str, set], control: dict[str, set]) -> dict[str, dict]:
     return out
 
 
+def own_contribution(r: dict, runs: dict, base: dict) -> tuple[dict | None, list[str], list[str]]:
+    """What a single-mod run adds beyond its dependencies: its additions minus what each dependency adds alone.
+    Returns (counts or None when it is not a single-mod run or has no dependencies, dependencies, dependencies without a run)."""
+    req = r["meta"].get("requested") or []
+    mods = r["meta"].get("mods") or []
+    if len(req) != 1 or len(mods) < 2:
+        return None, [], []
+    by_req = {(x["meta"].get("requested") or [None])[0]: x for x in runs.values() if len(x["meta"].get("requested") or []) == 1}
+    deps = [m for m in mods if m != req[0]]
+    have = [by_req[m] for m in deps if m in by_req and by_req[m]["meta"].get("ok")]
+    missing = [m for m in deps if m not in by_req or not by_req[m]["meta"].get("ok")]
+    own = {}
+    for c, ids in r["keys"].items():
+        covered = set(base.get(c, set()))
+        for d in have:
+            covered |= d["keys"].get(c, set())
+        own[c] = len(ids - covered)
+    return own, deps, missing
+
+
 def summarize(runs_dir: Path) -> dict:
     """Reads every run under runs_dir (each a folder with run.json and the capture files). The run named baseline is the reference."""
     runs = {}
@@ -67,10 +87,12 @@ def summarize(runs_dir: Path) -> dict:
     rows = []
     for name, r in runs.items():
         add = added(r["keys"], base)
+        own, deps, dmiss = own_contribution(r, runs, base)
         rows.append({"name": name, "mods": r["meta"].get("requested", r["meta"].get("mods", [])), "ok": r["meta"].get("ok"),
                      "problem": r["meta"].get("problem", ""), "total": {c: len(v) for c, v in r["keys"].items()},
                      "added": {c: len(v) for c, v in add.items()},
                      "log": logs.analyze(runs_dir / name / "server.log", set(r["meta"].get("mods", [])) | {"minecraft", "neoforge"}),
+                     "own": own, "deps": deps, "deps_missing": dmiss,
                      "set": r["meta"].get("set", []), "control": r["meta"].get("control"),
                      "versus": versus(r["keys"], runs[r["meta"]["control"]]["keys"]) if r["meta"].get("control") in runs else {}})
     inter = []
