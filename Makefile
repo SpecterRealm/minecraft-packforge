@@ -1,4 +1,5 @@
 PACK           ?= liminal
+AUTO           ?= jei,keybindings
 
 .PHONY: serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove
 
@@ -33,7 +34,7 @@ mod-build:
 	@python3 mod/modctl.py build
 
 mod-install:        ## copy the jar into the pack's dev instance (EXIT=1 quits the game when the dump is done)
-	@python3 mod/modctl.py install --pack "$(PACK)" --auto "$(or $(AUTO),jei,keybindings)" $(if $(EXIT),--exit,)
+	@python3 mod/modctl.py install --pack "$(PACK)" --auto "$(AUTO)" $(if $(EXIT),--exit,)
 
 mod-collect:
 	@python3 mod/modctl.py collect --pack "$(PACK)"
