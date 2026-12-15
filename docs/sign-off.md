@@ -143,3 +143,6 @@ Tickets hold the bigger work; this list is for decisions and checks.
 - [ ] **Where tweaks live**: start from the item, save as the pack's own override, and keep defaults in the library?
       Write overrides into the pack repo, or keep them in Pack Forge until export? (PF-29)
 - [ ] **Pack wizard**: which questions come first? (PF-31)
+- [ ] **Left rail per section** (Minecraft, Mods, Modpack): section name at the top, its pages and sub-pages below, a page's own tabs listed under its name. Width 230px for all three. Does the phase board still have enough room?
+- [ ] **Mods page size**: 4 columns by 10 rows (40 mods a page), pager above and below the list, wrapping from the last page to the first. Right size on your screen?
+- [ ] **Icon tile colours** in `docs/design/icon-request.md`: which token colour each section, loader and category tile gets. Change any before sending it to Claude Design.

@@ -591,6 +591,8 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .picker-icon-letter { font: 700 12px var(--font-sans); text-transform: uppercase; }
 
 .mod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; padding: 12px; }
+#mods-list { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mods-pager{display:flex;align-items:center;justify-content:flex-end;gap:6px;padding:4px 12px}.mods-pager:empty{display:none}
 .mod-card { background: var(--surface-100); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; cursor: pointer; font-size: 12px; }
 .mod-card:hover { border-color: var(--line-control); }
 .mod-card-head { font-size: 13px; }
@@ -676,8 +678,21 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .up-row summary{display:grid;grid-template-columns:70px 160px 120px 1fr;gap:10px;align-items:center;cursor:pointer}
 .up-bar{height:8px;background:#ffffff14;border-radius:4px;overflow:hidden}.up-bar i{display:block;height:100%;background:#4fbf8a}
 .up-list{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0 2px}
-.packbar{flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;height:38px;background:var(--surface-200);border-bottom:1px solid var(--line)}
-.packbar.hidden{display:none}.packbar-name{font-weight:600;font-size:12px;color:var(--ink-subtle)}
+.sec-rail{flex:none;width:230px;display:flex;flex-direction:column;overflow-y:auto;background:var(--surface-100);border-right:1px solid var(--line);padding:12px 8px}
+.sec-rail.hidden{display:none}
+.rail-head{display:flex;align-items:center;gap:8px;padding:2px 6px 12px;margin-bottom:6px;border-bottom:1px solid var(--line);cursor:pointer}
+.rail-logo{width:32px;height:32px;border-radius:6px;object-fit:cover;flex:none;background:var(--surface-300)}
+.rail-icon{width:32px;height:32px;border-radius:6px;flex:none;display:flex;align-items:center;justify-content:center;font:700 14px var(--font-sans);color:#fff;background:var(--c,#6aa7ff)}
+.sec-nav .rail-sub a .mf-note{margin-left:auto;font-weight:400}
+.sec-rail .mods-side{width:auto;overflow:visible;border:none;padding:8px 2px 0;margin-top:6px;border-top:1px solid var(--line)}
+.rail-name{font-weight:600;font-size:13px;line-height:1.25;color:var(--ink)}
+.sec-nav{display:flex;flex-direction:column;gap:1px}
+.rail-group{display:flex;flex-direction:column;margin-bottom:4px}
+.sec-nav a{display:flex;align-items:center;color:var(--ink-muted);text-decoration:none;font:600 12px/16px var(--font-sans);padding:6px 8px;border-radius:4px;cursor:pointer}
+.sec-nav a:hover{color:var(--ink);background:var(--surface-200)}
+.sec-nav a.active{color:var(--ink);background:var(--surface-300)}
+.sec-nav .rail-sub a{font-weight:500;padding:4px 8px 4px 20px}
+.rail-group.group-active > .nav-main:not(.active){color:var(--ink)}
 .pk-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:14px}
 .pk-card{padding:14px;border:1px solid #ffffff22;border-radius:12px;cursor:pointer}.pk-card:hover{background:#ffffff0c}
 .pk-title{font-weight:600;opacity:.85}.pk-big{font-size:24px;font-weight:700;margin:6px 0}
@@ -798,19 +813,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
   <div class="topbar">
     <div class="topbar-brand">Pack Forge <span class="topbar-badge">prototype</span></div>
     <nav class="topbar-nav">
-      <div class="nav-group has-menu"><a id="nav-mc" class="nav-main" onclick="goView('mc')" title="Minecraft versions and mod loaders: what each supports">Minecraft</a>
-        <div class="nav-menu">
-          <a onclick="location.hash='mc'" title="Releases, loaders and what each release added">Versions and loaders</a>
-          <div class="nav-menu-h">In the game</div>
-          <a onclick="location.hash='mc/all/entity_type'">Mobs and entities</a>
-          <a onclick="location.hash='mc/all/item'">Items</a>
-          <a onclick="location.hash='mc/all/block'">Blocks</a>
-          <a onclick="location.hash='mc/all/worldgen%2Fbiome'">Biomes</a>
-          <a onclick="location.hash='mc/all/worldgen%2Fstructure'">Structures</a>
-          <a onclick="location.hash='mc/all/enchantment'">Enchantments</a>
-          <a onclick="location.hash='mc/all/mob_effect'">Effects</a>
-          <a onclick="location.hash='mc/all/advancement'">Advancements</a>
-        </div></div>
+      <div class="nav-group"><a id="nav-mc" class="nav-main" onclick="location.hash='mc'" title="Minecraft versions and mod loaders: what each supports">Minecraft</a></div>
       <div class="nav-group"><a id="nav-mods" class="nav-main" onclick="goView('mods')" title="Every mod we know of: in your pack or kept in the library">Mods</a></div>
       <div class="nav-group has-menu">
         <a id="nav-browse" class="nav-main active" onclick="goSearch()" title="Your pack's items: change how each is made, see what it is used for and where it drops">Recipe editor</a>
@@ -827,47 +830,63 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
     <span class="topbar-meta" id="meta-display"></span>
   </div>
 
-  <div class="packbar hidden" id="packbar">
-    <span class="packbar-name" id="packbar-name"></span>
-    <nav class="topbar-nav">
-      <div class="nav-group"><a id="nav-pack-ov" class="nav-main" onclick="goView('pack')" title="The pack at a glance">Overview</a></div>
-      <div class="nav-group has-menu">
-        <a id="nav-tiers" class="nav-main" onclick="goView('tiers')" title="The phases of the game and the items that mark each one">Progression</a>
-        <div class="nav-menu">
-          <a id="nav-check" onclick="goView('check')" title="Items that sit in a phase earlier than what makes them">Tier Check</a>
-          <a id="nav-mach" onclick="goView('mach')" title="The machine or station each kind of recipe is made in">Machines</a>
-          <a id="nav-compare" onclick="goView('compare')" title="Put items that do one job side by side, ordered by when they arrive">Compare</a>
-        </div>
-      </div>
-      <div class="nav-group has-menu">
-        <a id="nav-quests" class="nav-main" onclick="goView('quests')" title="Quest chapters and quests">Quests</a>
-        <div class="nav-menu">
-          <a id="nav-qmap" onclick="goView('qmap')" title="Quests laid out as a map">Quest Map</a>
-          <a id="nav-qlist" onclick="goView('qlist')" title="Every quest in a list">Quest List</a>
-        </div>
-      </div>
-      <div class="nav-group has-menu">
-        <a id="nav-packmods" class="nav-main" onclick="goView('impact')" title="The pack's mods: what each adds alone and together">Its mods</a>
-        <div class="nav-menu">
-          <a id="nav-overlap" onclick="goView('overlap')" title="Which items several mods can make, and what each mod makes that no other does">Overlap</a>
-          <a id="nav-impact" onclick="goView('impact')" title="What each mod adds on its own and together, from headless server runs">Mod Impact</a>
-          <a id="nav-cfg" onclick="goView('cfg')" title="Every setting in the pack's config files: what can be tuned without a script">Configs</a>
-          <a id="nav-keys" onclick="goView('keys')" title="Every key binding in the pack, who owns it, and which ones fight over a key">Key Bindings</a>
-        </div>
-      </div>
-      <div class="nav-group">
-        <a id="nav-health" class="nav-main" onclick="goView('health')" title="Everything wrong with the pack that the captured data can show, worst first">Health<span class="nav-count" id="health-count"></span></a>
-        <div class="nav-menu">
-          <a id="nav-issues" onclick="goView('issues')" title="Recipes that failed to load and other errors from the game log">Log Issues</a>
-        </div>
-      </div>
-      <div class="nav-group"><a id="nav-upgrade" class="nav-main" onclick="goView('upgrade')" title="Which mods have builds for newer Minecraft versions">Upgrade check</a></div>
-      <div class="nav-group">
-        <a id="nav-export" class="nav-main" onclick="goView('export')">Export<span class="nav-dot" id="export-dot" style="display:none"></span></a>
-      </div>
-    </nav>
-  </div>
   <div class="body-wrap" id="body-wrap">
+    <aside class="sec-rail hidden" id="mc-rail">
+      <div class="rail-head" onclick="location.hash='mc'" title="Releases, loaders and what each release added"><span class="rail-icon" style="--c:#4fbf8a">M</span><span class="rail-name">Minecraft</span></div>
+      <nav class="sec-nav">
+        <div class="rail-group" id="mc-ver-group"><a id="nav-mc-ver" class="nav-main" onclick="location.hash='mc'" title="Releases, loaders and what each release added">Versions and loaders</a></div>
+        <div class="rail-group" id="mc-page-group" style="display:none"><a id="nav-mc-cur" class="nav-main" onclick="mpTab(this.nextElementSibling.querySelector('a').dataset.t)"></a><div class="rail-sub" id="mc-page-tabs"></div></div>
+        <div class="rail-group" id="mc-game-group"><a id="nav-mc-game" class="nav-main" onclick="location.hash='mc/all/entity_type'" title="Plain Minecraft's own things, from the game's data">In the game</a>
+          <div class="rail-sub" id="mc-rail-kinds"></div></div>
+      </nav>
+    </aside>
+    <aside class="sec-rail hidden" id="mods-rail">
+      <div class="rail-head" onclick="location.hash='mods'" title="Every mod we know of: in your pack or kept in the library"><span class="rail-icon" style="--c:#c58cff">M</span><span class="rail-name">Mods</span></div>
+      <nav class="sec-nav">
+        <div class="rail-group"><a id="nav-mods-all" class="nav-main" onclick="location.hash='mods'" title="Every mod we know of">All mods</a></div>
+        <div class="rail-group" id="mod-rail-group" style="display:none"><a id="nav-mod-cur" class="nav-main"></a>
+          <div class="rail-sub" id="mod-rail-tabs"></div></div>
+      </nav>
+      <aside class="mods-side" id="mods-side"></aside>
+    </aside>
+    <aside class="sec-rail hidden" id="packbar">
+      <div class="rail-head" onclick="goView('pack')" title="The pack at a glance"><img class="rail-logo" id="rail-logo" alt="" style="display:none"><span class="rail-name" id="packbar-name"></span></div>
+      <nav class="sec-nav">
+        <div class="rail-group"><a id="nav-pack-ov" class="nav-main" onclick="goView('pack')" title="The pack at a glance">Overview</a></div>
+        <div class="rail-group">
+          <a id="nav-tiers" class="nav-main" onclick="goView('tiers')" title="The phases of the game and the items that mark each one">Progression</a>
+          <div class="rail-sub">
+            <a id="nav-check" onclick="goView('check')" title="Items that sit in a phase earlier than what makes them">Tier Check</a>
+            <a id="nav-mach" onclick="goView('mach')" title="The machine or station each kind of recipe is made in">Machines</a>
+            <a id="nav-compare" onclick="goView('compare')" title="Put items that do one job side by side, ordered by when they arrive">Compare</a>
+          </div>
+        </div>
+        <div class="rail-group">
+          <a id="nav-quests" class="nav-main" onclick="goView('quests')" title="Quest chapters and quests">Quests</a>
+          <div class="rail-sub">
+            <a id="nav-qmap" onclick="goView('qmap')" title="Quests laid out as a map">Quest Map</a>
+            <a id="nav-qlist" onclick="goView('qlist')" title="Every quest in a list">Quest List</a>
+          </div>
+        </div>
+        <div class="rail-group">
+          <a id="nav-packmods" class="nav-main" onclick="goView('impact')" title="The pack's mods: what each adds alone and together">Its mods</a>
+          <div class="rail-sub">
+            <a id="nav-overlap" onclick="goView('overlap')" title="Which items several mods can make, and what each mod makes that no other does">Overlap</a>
+            <a id="nav-impact" onclick="goView('impact')" title="What each mod adds on its own and together, from headless server runs">Mod Impact</a>
+            <a id="nav-cfg" onclick="goView('cfg')" title="Every setting in the pack's config files: what can be tuned without a script">Configs</a>
+            <a id="nav-keys" onclick="goView('keys')" title="Every key binding in the pack, who owns it, and which ones fight over a key">Key Bindings</a>
+          </div>
+        </div>
+        <div class="rail-group">
+          <a id="nav-health" class="nav-main" onclick="goView('health')" title="Everything wrong with the pack that the captured data can show, worst first">Health<span class="nav-count" id="health-count"></span></a>
+          <div class="rail-sub">
+            <a id="nav-issues" onclick="goView('issues')" title="Recipes that failed to load and other errors from the game log">Log Issues</a>
+          </div>
+        </div>
+        <div class="rail-group"><a id="nav-upgrade" class="nav-main" onclick="goView('upgrade')" title="Which mods have builds for newer Minecraft versions">Upgrade check</a></div>
+        <div class="rail-group"><a id="nav-export" class="nav-main" onclick="goView('export')">Export<span class="nav-dot" id="export-dot" style="display:none"></span></a></div>
+      </nav>
+    </aside>
 
     <div class="sidebar" id="sidebar">
       <div class="sidebar-filters">
@@ -1000,7 +1019,6 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
     <div class="full-view" id="view-mods">
       <div class="board-toolbar"><b>Mods</b><span id="mods-summary">What each mod adds, needs, and what the pack would lose without it.</span></div>
       <div class="mods-layout">
-        <aside class="mods-side" id="mods-side"></aside>
         <div class="mods-main">
           <div class="map-controls"><input id="mods-q" type="search" placeholder="Search mods" oninput="modsFilter()">
             <label class="mf-sortlbl">Sort by <select id="mods-sort" onchange="modsFilter()" title="Order the mods">
@@ -1008,7 +1026,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
               <option value="used">Used by other mods' recipes</option><option value="needed">Mods that need it</option>
               <option value="errors">Log errors</option><option value="conflicts">Conflicts found in testing</option></select></label>
             <button id="mods-dir" class="mf-dir" onclick="modsFlip()" title="Flip the order">A → Z</button></div>
-          <div class="board-scroll"><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div></div>
+          <div class="board-scroll" id="mods-scroll"><div class="mods-pager" id="mods-pager-top"></div><div id="mods-list" class="mod-grid"><div class="loading">Loading…</div></div><div class="mods-pager" id="mods-pager-bottom"></div></div>
         </div>
       </div>
     </div>
@@ -1302,14 +1320,16 @@ api('/api/tags').then(d=>{
 let _activeView='browse';
 
 function setNavActive(id) {
-  document.querySelectorAll('.topbar-nav a').forEach(a=>a.classList.remove('active'));
+  document.querySelectorAll('.topbar-nav a, .sec-nav a').forEach(a=>a.classList.remove('active'));
   const top=document.getElementById('nav-pack'); if(top) top.classList.toggle('active',PACK_VIEWS.has(_activeView));
-  document.querySelectorAll('.nav-group').forEach(g=>g.classList.remove('group-active'));
-  const el=document.getElementById(id); if(el) { el.classList.add('active'); const g=el.closest('.nav-group'); if(g) g.classList.add('group-active'); }
+  document.querySelectorAll('.nav-group, .rail-group').forEach(g=>g.classList.remove('group-active'));
+  const el=document.getElementById(id); if(el) { el.classList.add('active'); const g=el.closest('.nav-group, .rail-group'); if(g) g.classList.add('group-active'); }
+  if(id==='nav-pack') document.getElementById('nav-pack-ov').classList.add('active');
+  if(_activeView==='mods'){ const m=document.getElementById('nav-mods-all'); m.classList.add('active'); m.closest('.rail-group').classList.add('group-active'); }
 }
 
 function goSearch() {
-  _activeView='browse'; _packbar(false);
+  _activeView='browse'; _rails('browse');
   document.getElementById('sidebar').classList.remove('hidden');
   document.getElementById('detail-wrap').classList.remove('hidden');
   document.querySelectorAll('.full-view').forEach(v=>v.classList.remove('active'));
@@ -1323,9 +1343,35 @@ function goSearch() {
 
 let _mcSub='';
 const PACK_VIEWS=new Set(['pack','upgrade','tiers','check','mach','compare','quests','qmap','qlist','health','issues','export','impact','overlap','cfg','keys']);
-function _packbar(on){ document.getElementById('packbar').classList.toggle('hidden',!on); if(on) document.getElementById('packbar-name').textContent=(document.getElementById('pack-select')||{}).value||''; }
+// Each top section (Minecraft, Mods, Modpack) has the same left rail: its name, its pages and their sub-pages.
+const _MC_KINDS=[['entity_type','Mobs and entities'],['item','Items'],['block','Blocks'],['worldgen/biome','Biomes'],['worldgen/structure','Structures'],['enchantment','Enchantments'],['mob_effect','Effects'],['advancement','Advancements']];
+let _mcRailFilled=false;
+function _mcRailKinds(kinds){ document.getElementById('mc-rail-kinds').innerHTML=kinds.map(k=>'<a id="nav-mck-'+esc(k.kind.replace(/\W/g,'_'))+'" onclick="location.hash=\'mc/all/'+encodeURIComponent(k.kind)+'\'">'+esc(k.label)+(k.count!=null?'<span class="mf-note">'+k.count+'</span>':'')+'</a>').join(''); }
+function _mcRailActive(sub){ sub=sub||''; let id='nav-mc-ver';
+  const m=sub.match(/^(?:all|t)\/([^/]+(?:%2F[^/]+)?)/i); if(m) id='nav-mck-'+decodeURIComponent(m[1]).replace(/\W/g,'_');
+  document.querySelectorAll('#mc-rail a').forEach(a=>a.classList.remove('active')); document.querySelectorAll('#mc-rail .rail-group').forEach(g=>g.classList.remove('group-active'));
+  const el=document.getElementById(id)||document.getElementById('nav-mc-game'); el.classList.add('active'); const g=el.closest('.rail-group'); if(g) g.classList.add('group-active'); }
+// A Minecraft release or thing page puts its tabs in the rail, under its own name: tabs are [key, label, count, extra onclick].
+function _mcRailPage(title,tabs,after){ const g=document.getElementById('mc-page-group');
+  if(!title){ g.style.display='none'; return; }
+  document.getElementById(after).after(g); g.style.display=''; g.classList.add('group-active');
+  document.getElementById('nav-mc-cur').textContent=title;
+  document.getElementById('mc-page-tabs').innerHTML=tabs.map((t,n)=>'<a class="rail-tab'+(n?'':' active')+'" data-t="'+t[0]+'" onclick="mpTab(\''+t[0]+'\')'+(t[3]?';'+esc(t[3]):'')+'">'+esc(t[1])+(t[2]!=null?'<span class="mf-note">'+t[2]+'</span>':'')+'</a>').join(''); }
+function _rails(view){
+  document.getElementById('mc-rail').classList.toggle('hidden',view!=='mc');
+  document.getElementById('mods-rail').classList.toggle('hidden',view!=='mods'&&view!=='mod');
+  document.getElementById('mods-side').style.display=view==='mods'?'':'none';
+  if(view!=='mod') document.getElementById('mod-rail-group').style.display='none';
+  if(view==='mc'&&!_mcRailFilled){ _mcRailFilled=true; _mcRailKinds(_MC_KINDS.map(([kind,label])=>({kind,label})));
+    api('/api/minecraft/catalog?kind=instrument').then(d=>{ if(d.kinds){ _mcRailKinds(d.kinds); _mcRailActive(location.hash.slice(4)); } }).catch(()=>{}); }
+  _packbar(PACK_VIEWS.has(view)); }
+let _railFilled=false;
+function _packbar(on){ document.getElementById('packbar').classList.toggle('hidden',!on); if(!on||_railFilled) return; _railFilled=true;
+  document.getElementById('packbar-name').textContent=(document.getElementById('pack-select')||{}).value||'';
+  api('/api/packprofile').then(P=>{ if(P.name) document.getElementById('packbar-name').textContent=P.name;
+    const img=document.getElementById('rail-logo'); if(P.art&&P.art.logo){ img.src=P.art.logo; img.style.display=''; } }).catch(()=>{}); }
 function goView(name) {
-  _activeView=name; _packbar(PACK_VIEWS.has(name));
+  _activeView=name; _rails(name);
   document.getElementById('sidebar').classList.add('hidden');
   document.getElementById('detail-wrap').classList.add('hidden');
   document.querySelectorAll('.full-view').forEach(v=>v.classList.remove('active'));
@@ -1342,7 +1388,7 @@ function goView(name) {
   if(name==='mods') loadMods();
   if(name==='pack') loadPackPage();
   if(name==='upgrade') loadUpgrade();
-  if(name==='mc') loadMc(_mcSub||''); _mcSub='';
+  if(name==='mc'){ _mcRailActive(_mcSub); loadMc(_mcSub||''); } _mcSub='';
   if(name==='health') loadHealth();
   if(name==='overlap') loadOverlap();
   if(name==='compare') loadCompare();
@@ -2586,7 +2632,7 @@ let _modsAll=null,_modsLib=[],_modsMeta=null;
 const _modsSel={where:new Set(),cat:new Set(),tie:new Set(),theme:new Set(),loader:new Set(),mc:new Set(),power:new Set(),problem:new Set()};
 let _modsAsc=true; const _modsOpen=new Set();
 function modsFlip(){ _modsAsc=!_modsAsc; modsFilter(); }
-function modsOpen(p){ if(_modsOpen.has(p)) _modsOpen.delete(p); else { _modsOpen.add(p); _mfRevealKey=p; } modsFilter(); }
+function modsOpen(p){ if(_modsOpen.has(p)) _modsOpen.delete(p); else { _modsOpen.add(p); _mfRevealKey=p; } _modsKeepPage=true; modsFilter(); }
 // sections remember open/closed; opening one (or a group in it) scrolls the panel so as much of it shows as fits
 const _modsSec={}, _modsFind={}; let _mfRevealKey=null;
 function modsSec(el){ _modsSec[el.dataset.k]=el.open; if(el.open) _mfReveal(el); }
@@ -2596,7 +2642,7 @@ function _mfReveal(el){
   let d=0; if(r.height>pr.height-20||r.top<pr.top) d=r.top-pr.top-6; else if(r.bottom>pr.bottom) d=r.bottom-pr.bottom+6;
   if(d) P.scrollBy({top:d,behavior:'smooth'});
 }
-function modsFind(k,el){ _modsFind[k]=el.value; const pos=el.selectionStart; modsFilter(); const n=document.querySelector('#mods-side input[data-find="'+k+'"]'); if(n){ n.focus(); n.setSelectionRange(pos,pos); } }
+function modsFind(k,el){ _modsFind[k]=el.value; const pos=el.selectionStart; _modsKeepPage=true; modsFilter(); const n=document.querySelector('#mods-side input[data-find="'+k+'"]'); if(n){ n.focus(); n.setSelectionRange(pos,pos); } }
 const _mcMajor=v=>v.startsWith('1.')?v.split('.').slice(0,2).join('.'):v.split('.')[0]+'.x';
 const _recommended=m=>m.lib&&(m.recommend||{}).why&&m.recommend.why.length&&!(m.recommend.blocked||[]).length;
 async function loadMods(){
@@ -2698,8 +2744,17 @@ function modsFilter(){
   const list=all.filter(m=>_modsMatch(m)).sort((a,b)=>{const x=val(a),y=val(b); return (x<y?-1:x>y?1:0)*dir;});
   document.getElementById('mods-dir').textContent=sort==='name'?(_modsAsc?'A → Z':'Z → A'):(_modsAsc?'Low → high':'High → low');
   document.getElementById('mods-summary').textContent=list.length+' mods. Tick boxes on the left to narrow down; click a mod to open its page.';
-  document.getElementById('mods-list').innerHTML=list.map(modTile).join('')||'<div class="board-empty" style="padding:24px">No mods match.</div>';
+  _modsList=list; if(!_modsKeepPage) _modsPage=0; _modsKeepPage=false; _modsRender();
 }
+// 4 columns by 10 rows a page. The pager wraps: next on the last page goes to the first, and back.
+const _MODS_PER=40; let _modsList=[], _modsPage=0, _modsKeepPage=false;
+function _modsRender(){
+  const list=_modsList, n=Math.max(1,Math.ceil(list.length/_MODS_PER)), p=Math.min(_modsPage,n-1), a=p*_MODS_PER;
+  document.getElementById('mods-list').innerHTML=list.slice(a,a+_MODS_PER).map(modTile).join('')||'<div class="board-empty" style="padding:24px">No mods match.</div>';
+  const bar=n<2?'':'<a class="mc-pg" onclick="modsPage(-1,this)" title="Previous page">‹</a><span class="mf-note">'+(a+1)+'–'+Math.min(list.length,a+_MODS_PER)+' of '+list.length+' · page '+(p+1)+' of '+n+'</span><a class="mc-pg" onclick="modsPage(1,this)" title="Next page">›</a>';
+  document.getElementById('mods-pager-top').innerHTML=bar; document.getElementById('mods-pager-bottom').innerHTML=bar; }
+function modsPage(step,a){ const n=Math.max(1,Math.ceil(_modsList.length/_MODS_PER)); _modsPage=(_modsPage+step+n)%n; _modsRender();
+  if(a&&a.closest('#mods-pager-bottom')) document.getElementById('mods-scroll').scrollTop=0; }
 function _modLogo(m,cls){
   const init=(m.name||m.id).replace(/[^A-Za-z0-9]/g,'').slice(0,2).toUpperCase();
   return m.logo?'<img class="'+cls+'" loading="lazy" src="/api/library/logo/'+esc(m.id)+'.png" alt="">':'<div class="'+cls+' mod-logo-txt">'+esc(init)+'</div>';
@@ -2725,9 +2780,10 @@ function modTile(m){
 async function openModPage(id){
   document.getElementById('sidebar').classList.add('hidden'); document.getElementById('detail-wrap').classList.add('hidden');
   document.querySelectorAll('.full-view').forEach(v=>v.classList.remove('active'));
-  document.getElementById('view-mod').classList.add('active'); _activeView='mod'; _packbar(false); setNavActive('nav-mods');
+  document.getElementById('view-mod').classList.add('active'); _activeView='mod'; _rails('mod'); setNavActive('nav-mods');
   const el=document.getElementById('mod-page'); el.innerHTML='<div class="loading">Loading…</div>';
   const d=await api('/api/modpage/'+encodeURIComponent(id));
+  { const c=document.getElementById('nav-mod-cur'); c.textContent=d.name||id; c.onclick=()=>mpTab('ov'); const g=document.getElementById('mod-rail-group'); g.style.display=''; g.classList.add('group-active'); }
   const links=Object.entries(d.links||{}).map(([k,u])=>'<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(k)+'</a>').join(' · ');
   const themes=(d.themes||[]);
   if(window._mpId!==id){ window._mpId=id; window._mpTab='ov'; }
@@ -2783,7 +2839,9 @@ async function openModPage(id){
   const tabs=[['ov','Overview',ov],['items','Items'+(d.items||(d.review||{}).items?' '+fmtN(d.items||d.review.items):''),it||'<div class="mp-sec mf-note">No items.</div>'],['with','Works with',wk],['cfg','Settings'+(opts?' '+opts:''),st],['links','Links'+(lk.length?' '+lk.length:''),lt]];
   window._mpCfg=d.configs||[]; window._mpNames=d.item_names||{}; window._mpReview=!!d.review;
   const cur=(window._mpTab&&tabs.some(t=>t[0]===window._mpTab))?window._mpTab:'ov';
-  el.innerHTML=head+'<div class="mp-tabs">'+tabs.map(t=>'<a class="mp-tab'+(t[0]===cur?' on':'')+'" onclick="mpTab(\''+t[0]+'\')" data-t="'+t[0]+'">'+t[1]+'</a>').join('')+'</div>'+
+  // The mod's tabs live in the Mods rail, under the mod's name.
+  document.getElementById('mod-rail-tabs').innerHTML=tabs.map(t=>{ const m=t[1].match(/^(.*?) ([\d.,]+k?)$/); return '<a class="rail-tab'+(t[0]===cur?' active':'')+'" onclick="mpTab(\''+t[0]+'\')" data-t="'+t[0]+'">'+(m?esc(m[1])+'<span class="mf-note">'+m[2]+'</span>':t[1])+'</a>'; }).join('');
+  el.innerHTML=head+
     tabs.map(t=>'<div class="mp-pane" data-t="'+t[0]+'"'+(t[0]===cur?'':' hidden')+'>'+t[2]+'</div>').join('');
   if(d.in_pack&&d.items){ const r=await api('/api/modcards/'+encodeURIComponent(id)); const b=document.getElementById('mp-lose'); if(b&&r.has_data!==false) b.innerHTML='<b>If you removed it</b><div class="mp-lines"><div>'+r.cascade.length+' mods would have to go too</div><div>'+fmtN(r.recipes_own)+' of its recipes and '+fmtN(r.recipes_broken)+' recipes of other mods stop working</div><div>'+fmtN(r.stranded)+' items from other mods would have no way left to be made</div><div>'+fmtN(r.quests)+' quests name its items</div></div>'; }
 }
@@ -2875,6 +2933,7 @@ function _mcPicker(a,b){
   return '<div class="mc-cmp">Compare <select id="mc-a">'+opts(a)+'</select> with <select id="mc-b">'+opts(b)+'</select> <button onclick="location.hash=\'mc/compare/\'+document.getElementById(\'mc-a\').value+\'/\'+document.getElementById(\'mc-b\').value">Show the difference</button></div>';
 }
 async function loadMc(sub){
+  _mcRailPage(null);
   const el=document.getElementById('mc-page'); el.innerHTML='<div class="loading">Loading…</div>';
   const d=await _mcLoad();
   if(!(d.releases||[]).length){ el.innerHTML='<h2>Minecraft</h2><div class="up-box">No version lists yet. Run <code>make mc-fetch</code> (Mojang\'s release list and each loader\'s, metadata only).</div>'; return; }
@@ -2924,6 +2983,7 @@ function mcVersion(el,mc){
     const mine=v.packs.filter(p=>p.mine!==false), nAdd=v.changes?v.changes.shown.reduce((n,k)=>n+k.added.length,0):0;
     const other=v.next||v.previous||v.mc;
     const cmp='<span class="mc-cmp">Compare '+esc(v.mc)+' with <select id="mc-with">'+v.releases.map(r=>'<option'+(r===other?' selected':'')+'>'+esc(r)+'</option>').join('')+'</select> <button onclick="location.hash=\'mc/compare/'+esc(v.mc)+'/\'+document.getElementById(\'mc-with\').value">Compare</button></span>';
+    _mcRailPage('Minecraft '+v.mc,[['says','What Mojang says'],['added','What it added',v.changes?nAdd:null],['mods','Mods',v.mods.length],['packs','Modpacks',v.packs.length]],'mc-ver-group');
     el.innerHTML='<div class="mp-head"><div><h2>Minecraft '+esc(v.mc)+'</h2><div class="mod-id">released '+esc(v.date)+(v.notes?' · '+esc(v.notes.title):'')+'</div></div><a class="mp-back" onclick="location.hash=\'mc\'">← Minecraft</a></div>'+
       '<div class="mc-nav">'+(v.previous?'<a class="mc-pg" onclick="location.hash=\'mc/v/'+esc(v.previous)+'\'">← '+esc(v.previous)+'</a>':'<span></span>')+cmp+(v.next?'<a class="mc-pg" onclick="location.hash=\'mc/v/'+esc(v.next)+'\'">'+esc(v.next)+' →</a>':'<span></span>')+'</div>'+
       _mcSummary(v.notes)+
@@ -2932,7 +2992,6 @@ function mcVersion(el,mc){
         '<div class="mc-stat"><div class="mc-stat-h">Modpacks on it</div><div class="mc-stat-n">'+v.packs.length+' <span class="mc-stat-sub">/ '+mine.length+' yours</span></div></div>'+
         '<div class="mc-stat"><div class="mc-stat-h">Mods we know of</div><div class="mc-stat-n">'+v.mods.length+'</div><div class="mf-note">library mods whose jar says it runs here</div></div></div>'+
       '<div class="mc-findbar"><input class="mf-find" placeholder="Find on this page: a mob, block, feature…" oninput="mcFind(this.value)"><span class="mf-note" id="mc-find-n"></span></div>'+
-      '<div class="mp-tabs">'+[['says','What Mojang says'],['added','What it added'+(v.changes?' ('+nAdd+')':'')],['mods','Mods ('+v.mods.length+')'],['packs','Modpacks ('+v.packs.length+')']].map((t,n)=>'<a class="mp-tab'+(n?'':' on')+'" data-t="'+t[0]+'" onclick="mpTab(\''+t[0]+'\')">'+t[1]+'</a>').join('')+'</div>'+
       '<div class="mp-pane" data-t="says"><div class="mf-note">Names of mobs, blocks, items and biomes are links to their own page. '+_linkPill(v.wiki,'Minecraft Wiki')+'</div>'+_mcNotes(v.notes)+'</div>'+
       '<div class="mp-pane" data-t="added" hidden><div class="mf-note">'+(v.changes?'From the game itself: '+esc(v.mc)+' against '+esc(v.previous)+'. Click one for its history.':'Not scanned yet (make mc-registries).')+'</div>'+_mcChanges(v.changes)+'</div>'+
       '<div class="mp-pane" data-t="mods" hidden><input class="mf-find" style="max-width:300px" placeholder="Find a mod…" oninput="const q=this.value.toLowerCase();this.nextElementSibling.querySelectorAll(\'a\').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(q))"><div class="pill-wrap">'+v.mods.map(m=>'<a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'mod/'+esc(m.id)+'\'">'+esc(m.name)+'</a>').join('')+'</div></div>'+
@@ -2952,7 +3011,6 @@ function mcCatalog(el,kind){
     const c=_KIND_C[kind]||'#8a8f98', cur=d.things.filter(t=>!t.gone_after), gone=d.things.filter(t=>t.gone_after), pack=new Set(d.in_pack);
     const lines=[...new Set(d.scanned.map(_mcLine))].reverse();
     el.innerHTML='<div class="mp-head"><div><h2>In the game: '+esc(d.label)+'</h2><div class="mf-note">Plain Minecraft '+esc(d.newest)+', from the game\'s own data. Mods\' things live on the Items and Mods pages.</div></div><a class="mp-back" onclick="location.hash=\'mc\'">← Minecraft</a></div>'+
-      '<div class="pill-wrap" style="margin:10px 0">'+d.kinds.map(k=>'<a class="pill-btn'+(k.kind===kind?' sel':'')+'" style="--c:'+(_KIND_C[k.kind]||'#8a8f98')+'" onclick="location.hash=\'mc/all/'+encodeURIComponent(k.kind)+'\'">'+esc(k.label)+' <span class="mf-note">'+k.count+'</span></a>').join('')+'</div>'+
       '<div class="mc-findbar"><input class="mf-find" id="cat-find" placeholder="Find a '+esc(d.label.toLowerCase())+' name…" value="'+esc(_catQ)+'" oninput="_catQ=this.value;catFilter()">'+
       '<select id="cat-since" onchange="catFilter()"><option value="">any release</option>'+lines.map(l=>'<option value="'+esc(l)+'">new in '+esc(l)+'</option>').join('')+'</select><span class="mf-note" id="cat-n"></span></div>'+
       '<div id="cat-list">'+(()=>{ const groups={}; cur.forEach(t=>{ const g=t.group||(/[a-z]/i.test(t.name[0])?t.name[0].toUpperCase():'#'); (groups[g]=groups[g]||[]).push(t); });
@@ -3016,13 +3074,12 @@ function mcThing(el,kind,id){
     const c=_KIND_C[kind]||'#8a8f98', first=t.history.find(h=>h.has), now=t.history[t.history.length-1], src=t.source||{};
     const srcBadge='<a class="pill-btn" style="--c:'+(src.vanilla?'#4fbf8a':'#6aa7ff')+'" title="where it comes from" onclick="location.hash=\''+(src.vanilla?'mc':'mod/'+esc(src.mod))+'\'">'+(src.vanilla?'⛏ ':'')+esc(src.name||'')+'</a>';
     const pic=['item','block'].includes(kind)||(kind==='entity_type'&&!t.egg)?_craftImg(t.id,64):'';
+    _mcRailPage(t.name,[['ov','Overview'],...(t.in_pack&&['item','block'].includes(kind)?[['rec','Recipes',null,"thRecipes('"+t.id+"')"]]:[]),['packs','Modpacks',(t.packs||[]).length]],'mc-game-group');
     el.innerHTML='<div class="mp-head"><div class="th-head"><span class="th-big" style="--c:'+c+'">'+pic+'<b'+(pic?' style="display:none"':'')+'>'+esc(t.name[0])+'</b></span><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+' <a class="copy-btn" title="Copy the id (to use in game commands, configs or recipes)" onclick="copyText(\''+esc(t.id)+'\',this)">copy</a></div><div class="pill-wrap" style="margin-top:6px">'+srcBadge+(t.in_pack?'<a class="pill-btn" style="--c:#4fbf8a" title="Open your modpack" onclick="openPack(\''+esc(t.pack)+'\')">★ in '+esc(t.pack)+'</a>':'')+'</div></div></div>'+back+'</div>'+
       (!now?'':
       '<div class="mc-strip" style="grid-template-columns:1fr 1fr 1fr"><div class="mc-stat"><div class="mc-stat-h">Kind</div><a class="pill-btn" style="--c:'+c+'" onclick="location.hash=\'mc/all/'+encodeURIComponent(kind)+'\'">All '+esc(t.label.toLowerCase())+' →</a></div>'+
       '<div class="mc-stat"><div class="mc-stat-h">First seen</div><div class="mc-stat-n">'+esc(first?first.mc:'—')+'</div><div class="mf-note">'+(first&&first.mc===t.oldest?'already in the oldest scanned release, so it may be older':'')+'</div></div>'+
       '<div class="mc-stat"><div class="mc-stat-h">In the newest scanned ('+esc(now.mc)+')</div><div class="mc-stat-n">'+(now.has?'Yes':'Removed')+'</div>'+'</div></div>')+
-      '<div class="mp-tabs"><a class="mp-tab on" data-t="ov" onclick="mpTab(\'ov\')">Overview</a>'+(t.in_pack&&['item','block'].includes(kind)?'<a class="mp-tab" data-t="rec" onclick="mpTab(\'rec\');thRecipes(\''+esc(t.id)+'\')">Recipes</a>':'')+
-        '<a class="mp-tab" data-t="packs" onclick="mpTab(\'packs\')">Modpacks ('+(t.packs||[]).length+')</a></div>'+
       '<div class="mp-pane" data-t="ov">'+
       ((t.info||[]).length?'<div class="mc-summary" style="border-left-color:#ffd34d;background:#ffd34d12"><div class="mf-note" style="margin-bottom:4px">ⓘ In-game info (JEI)</div>'+t.info.map(u=>'<p>'+esc(u)+'</p>').join('')+'</div>':'')+
       ((t.usage||[]).length?'<div class="mc-summary">'+t.usage.map(u=>'<p>'+esc(u)+'</p>').join('')+'</div>':'')+
@@ -3081,7 +3138,7 @@ function mcLoader(el,name){
     '<div class="mp-sec"><b>Minecraft releases it has builds for</b> <span class="mf-note">'+rs.length+'; dashed = test builds only</span>'+
     '<div class="mp-lines2">'+Object.entries(lines).map(([ln,r])=>'<div class="mp-wrow"><span><b>'+esc(ln)+'</b> <span class="mf-note">'+r.length+'</span></span><div>'+r.map(x=>'<a class="cat-pill sm'+((x.loaders[name]||{}).stable===false?' beta':'')+'" style="--c:'+l.color+'" onclick="location.hash=\'mc/v/'+esc(x.mc)+'\'">'+esc(x.mc)+'</a>').join(' ')+'</div></div>').join('')+'</div></div>';
 }
-function mpTab(t){ window._mpTab=t; document.querySelectorAll('.mp-tab').forEach(a=>a.classList.toggle('on',a.dataset.t===t)); document.querySelectorAll('.mp-pane').forEach(p=>p.hidden=p.dataset.t!==t); }
+function mpTab(t){ window._mpTab=t; document.querySelectorAll('.mp-tab').forEach(a=>a.classList.toggle('on',a.dataset.t===t)); document.querySelectorAll('.rail-tab').forEach(a=>a.classList.toggle('active',a.dataset.t===t)); document.querySelectorAll('.mp-pane').forEach(p=>p.hidden=p.dataset.t!==t); }
 function _linkLabel(k,u){
   const known={curseforge:'CurseForge',modrinth:'Modrinth',github:'GitHub',wiki:'Wiki',issues:'Issues',home:'Home page'};
   if(known[k]) return known[k];

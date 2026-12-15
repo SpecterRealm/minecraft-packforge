@@ -934,9 +934,7 @@ class PackData:
         if not mods:
             return {"has_data": False}
         if "_mod_counts" not in self.__dict__:
-            items_by, recipes_by, used_by = Counter(), Counter(), {}
-            for iid, it in self.items.items():
-                items_by[it.get("mod", iid.split(":")[0])] += 1
+            items_by, recipes_by, used_by = self._items_per_mod(), Counter(), {}
             for rid in self.recipes:
                 recipes_by[rid.split(":", 1)[0]] += 1
             for iid, rids in self.recipes_using_item.items():
@@ -1078,8 +1076,14 @@ class PackData:
         if mod in _cat.PLATFORM or re.search(r"(api|core)$|^lib|lib$|library$|^(architectury|cloth_config|curios|geckolib|kotlinfor\w*)$", mod):
             return True
         if mod in self._pack_mod_ids():                   # in the pack: few items of its own means it is there for other mods
-            return sum(1 for i, it in self.items.items() if it.get("mod", i.split(":")[0]) == mod) < 10
+            return self._items_per_mod().get(mod, 0) < 10
         return False
+
+    def _items_per_mod(self) -> Counter:
+        """How many items each mod adds to the pack, counted once (the mod list asks this ~1,600 times per load)."""
+        if "_items_by_mod" not in self.__dict__:
+            self._items_by_mod = Counter(it.get("mod", i.split(":")[0]) for i, it in self.items.items())
+        return self._items_by_mod
 
     def _name(self, mod: str) -> str:
         if "_names_by_mod" not in self.__dict__:
@@ -2794,6 +2798,7 @@ def warm_steps(pd: "PackData") -> list:
         ("compare data", lambda: pd._cmp_data()),
         ("block generators", lambda: pd._cmp_suggest("cobble")),
         ("item categories", lambda: pd.categories()),
+        ("mod list", lambda: pd.mod_cards("", "name")),
         ("item page", lambda: any_item and pd.get_item_detail(any_item)),
     ]
 
