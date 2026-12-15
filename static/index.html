@@ -717,6 +717,9 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .jei-outs{display:grid;grid-template-columns:repeat(auto-fill,40px);gap:2px;justify-content:center}
 .jei-slot{position:relative;width:40px;height:40px;background:#8b8b8b;border:2px solid #373737;border-right-color:#fff;border-bottom-color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .jei-mach{display:flex;gap:2px;align-items:center;margin-top:4px}.jei-mach .jei-slot{width:28px;height:28px}.jei-mach .jei-slot img{width:20px;height:20px}.jei-mach .mf-note{margin:0 4px}
+.pk-hero{height:180px;border-radius:12px;background:center/cover no-repeat;margin-bottom:-40px;mask-image:linear-gradient(#000 55%,transparent)}
+.pk-head{display:flex;gap:16px;align-items:flex-end;position:relative;margin-bottom:12px}.pk-logo{width:96px;height:96px;border-radius:16px;object-fit:cover;border:2px solid #ffffff30;background:#111}
+.copy-btn{font:11px var(--font-sans,system-ui);margin-left:6px;padding:1px 8px;border-radius:10px;border:1px solid #6aa7ff80;color:#9cc4ff;cursor:pointer}.copy-btn.copied{border-color:#4fbf8a;color:#4fbf8a}
 .th-rec-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}.th-pager{display:flex;gap:6px;align-items:center}.mc-pg.off{opacity:.35;pointer-events:none}
 .jei-slot[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);white-space:pre;background:#100010f0;color:#fff;border:2px solid #2a0f5c;border-radius:4px;padding:4px 8px;font:12px/1.4 var(--font-sans,system-ui);z-index:20;pointer-events:none}
 .jei-slot:hover{background:#a8a8ff}.jei-slot i{position:absolute;right:1px;bottom:0;font:700 9px/1 var(--font-mono);color:#fff;text-shadow:1px 1px 0 #000;font-style:normal}
@@ -2225,6 +2228,10 @@ function renderOrgNode(node,isRoot) {
   '</div>';
 }
 
+function copyText(text,btn){
+  navigator.clipboard.writeText(text).then(()=>{ const was=btn.textContent; btn.textContent='copied!'; btn.classList.add('copied');
+    setTimeout(()=>{btn.textContent=was; btn.classList.remove('copied');},1800); }).catch(()=>{});
+}
 function copyItemId() {
   const id=document.getElementById('item-header-id').textContent;
   if(!id||id==='—') return;
@@ -2794,9 +2801,15 @@ async function loadUpgrade(){
 }
 async function loadPackPage(){
   const el=document.getElementById('pack-page'); el.innerHTML='<div class="loading">Loading…</div>';
-  const d=await api('/api/packsummary'), I=d.issues||{}, U=d.upgrade;
+  const [d,P]=await Promise.all([api('/api/packsummary'),api('/api/packprofile').catch(()=>({links:[],art:{},about:[]}))]), I=d.issues||{}, U=d.upgrade;
+  const LC={curseforge:'#f16436',modrinth:'#1bd96a',site:'#6aa7ff',source:'#8a8f98',discord:'#7289da'};
   const card=(view,title,big,sub,c)=>'<div class="pk-card" onclick="goView(\''+view+'\')"'+(c?' style="border-color:'+c+'"':'')+'><div class="pk-title">'+title+'</div><div class="pk-big">'+big+'</div><div class="mf-note">'+sub+'</div></div>';
-  el.innerHTML='<h2>'+esc(d.name)+'</h2><div class="mp-pills"><span class="cat-pill" style="--c:#4fbf8a">Minecraft '+esc(d.minecraft)+'</span>'+(d.loader?'<span class="cat-pill" style="--c:#6aa7ff">'+esc(d.loader)+' '+esc(d.loader_version)+'</span>':'')+'</div>'+
+  el.innerHTML=(P.art.hero?'<div class="pk-hero" style="background-image:url('+P.art.hero+')"></div>':'')+
+    '<div class="pk-head">'+(P.art.logo?'<img class="pk-logo" src="'+P.art.logo+'" alt="">':'')+'<div><h2>'+esc(P.name||d.name)+'</h2>'+
+    (P.author?'<div class="mf-note">by <b>'+esc(P.author)+'</b>'+(P.version?' · version '+esc(P.version):'')+'</div>':'')+
+    '<div class="mp-pills"><span class="cat-pill" style="--c:#4fbf8a">Minecraft '+esc(d.minecraft)+'</span>'+(d.loader?'<span class="cat-pill" style="--c:#6aa7ff">'+esc(d.loader)+' '+esc(d.loader_version)+'</span>':'')+'</div>'+
+    (P.links.length?'<div class="pill-wrap" style="margin-top:8px">'+P.links.map(l=>'<a class="pill-btn" style="--c:'+(LC[l.kind]||'#8a8f98')+'" href="'+esc(l.url)+'" target="_blank" rel="noopener" title="'+esc(l.url)+'">'+esc(l.label)+' ↗</a>').join('')+'</div>':'')+'</div></div>'+
+    (P.tagline||P.about.length?'<div class="mc-summary">'+(P.tagline?'<p><b>'+esc(P.tagline)+'</b></p>':'')+P.about.map(a=>'<p>'+esc(a)+'</p>').join('')+(P.status?'<p class="mf-note">Status: '+esc(P.status)+'</p>':'')+'</div>':'')+
     '<div class="pk-cards">'+
     card('impact','Mods',fmtN(d.mods),'what each adds alone and together')+
     card('tiers','Progression',fmtN(d.items)+' items','phases and the items that mark each')+
@@ -3001,7 +3014,7 @@ function mcThing(el,kind,id){
     const c=_KIND_C[kind]||'#8a8f98', first=t.history.find(h=>h.has), now=t.history[t.history.length-1], src=t.source||{};
     const srcBadge='<a class="pill-btn" style="--c:'+(src.vanilla?'#4fbf8a':'#6aa7ff')+'" title="where it comes from" onclick="location.hash=\''+(src.vanilla?'mc':'mod/'+esc(src.mod))+'\'">'+(src.vanilla?'⛏ ':'')+esc(src.name||'')+'</a>';
     const pic=['item','block'].includes(kind)||(kind==='entity_type'&&!t.egg)?_craftImg(t.id,64):'';
-    el.innerHTML='<div class="mp-head"><div class="th-head"><span class="th-big" style="--c:'+c+'">'+pic+'<b'+(pic?' style="display:none"':'')+'>'+esc(t.name[0])+'</b></span><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+'</div><div class="pill-wrap" style="margin-top:6px">'+srcBadge+(t.in_pack?'<span class="pill-btn" style="--c:#4fbf8a;cursor:default" title="in your pack">★ in '+esc(t.pack)+'</span>':'')+'</div></div></div>'+back+'</div>'+
+    el.innerHTML='<div class="mp-head"><div class="th-head"><span class="th-big" style="--c:'+c+'">'+pic+'<b'+(pic?' style="display:none"':'')+'>'+esc(t.name[0])+'</b></span><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+' <a class="copy-btn" title="Copy the id (to use in game commands, configs or recipes)" onclick="copyText(\''+esc(t.id)+'\',this)">copy</a></div><div class="pill-wrap" style="margin-top:6px">'+srcBadge+(t.in_pack?'<a class="pill-btn" style="--c:#4fbf8a" title="Open your modpack" onclick="openPack(\''+esc(t.pack)+'\')">★ in '+esc(t.pack)+'</a>':'')+'</div></div></div>'+back+'</div>'+
       (!now?'':
       '<div class="mc-strip" style="grid-template-columns:1fr 1fr 1fr"><div class="mc-stat"><div class="mc-stat-h">Kind</div><a class="pill-btn" style="--c:'+c+'" onclick="location.hash=\'mc/all/'+encodeURIComponent(kind)+'\'">All '+esc(t.label.toLowerCase())+' →</a></div>'+
       '<div class="mc-stat"><div class="mc-stat-h">First seen</div><div class="mc-stat-n">'+esc(first?first.mc:'—')+'</div><div class="mf-note">'+(first&&first.mc===t.oldest?'already in the oldest scanned release, so it may be older':'')+'</div></div>'+

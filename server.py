@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 import re
+import tomllib
 import sys
 import urllib.parse
 from collections import Counter, defaultdict
@@ -1153,6 +1154,59 @@ class PackData:
                 "issues": {k: issues.get(k, 0) for k in ("high", "medium", "low")},
                 "upgrade": {"checked": up.get("checked"), "best": best and {k: best[k] for k in ("mc", "have")} | {"lost": len(best["lost"]) + len(best["also"])},
                             "versions": len(up.get("rows", []))} if up.get("has_data") else None}
+
+    def pack_profile(self) -> dict:
+        """What a modpack page on CurseForge shows: its art, who made it, a short blurb and where to find it. Read from the
+        pack's own repo (pack.toml, README.md, site/assets), never written."""
+        d = self.pack_dir
+        try:
+            toml = tomllib.loads((d / "pack.toml").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            toml = {}
+        try:
+            readme = (d / "README.md").read_text(encoding="utf-8")
+        except OSError:
+            readme = ""
+        paras = [p.strip() for p in re.split(r"\n\s*\n", readme) if p.strip()]
+        plain = lambda t: re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", t).replace("**", "").replace("`", "")
+        tagline = next((plain(p) for p in paras if not p.startswith(("#", "**Loader", "**Series", "**Status", "**CurseForge", "*(", "```", "|", "-", "1."))), "")
+        about = []
+        m = re.search(r"^## What this is\s*\n(.*?)(?=^## |\Z)", readme, re.S | re.M)
+        if m:
+            about = [plain(p.strip()) for p in re.split(r"\n\s*\n", m.group(1)) if p.strip()]
+        status = re.search(r"\*\*Status:\*\*\s*(.+)", readme)
+        links, seen = [], set()
+        def add(kind, label, url):
+            if url not in seen and kind not in {k for k, *_ in links}:
+                seen.add(url); links.append((kind, label, url))
+        for url in re.findall(r"https?://[^\s)\"'<>]+", readme + " " + self._read(d / "site" / "index.html")):
+            url = url.rstrip(".,")
+            if re.search(r"curseforge\.com/minecraft/modpacks/", url):
+                add("curseforge", "CurseForge", url)
+            elif re.search(r"modrinth\.com/modpack/", url):
+                add("modrinth", "Modrinth", url)
+            elif re.search(r"\.github\.io/.+/$", url) or re.search(r"\.github\.io/[^/]+/" + re.escape(self.pack) + "/?$", url):
+                add("site", "Website", url)
+            elif re.search(r"github\.com/[^/]+/[^/]+/tree/[^/]+/packs/" + re.escape(self.pack) + "/?$", url):
+                add("source", "Source code", url)
+            elif re.search(r"discord\.(gg|com)/", url):
+                add("discord", "Discord", url)
+        art = {}
+        for key, names in (("logo", ["logo.png", "icon-512.png"]), ("hero", [f"hero-{self.pack}.png", "hero.png"]),
+                           ("card", [f"card-{self.pack}.png", "card.png"])):
+            f = next((n for n in names if (d / "site" / "assets" / n).is_file()), None)
+            if f:
+                art[key] = "/packart/" + f
+        return {"name": toml.get("name") or self.pack, "author": toml.get("author", ""), "version": toml.get("version", ""),
+                "tagline": tagline, "about": about, "status": plain(status.group(1)) if status else "",
+                "links": [{"kind": k, "label": l, "url": u} for k, l, u in links], "art": art}
+
+    @staticmethod
+    def _read(f: Path) -> str:
+        try:
+            return f.read_text(encoding="utf-8")
+        except OSError:
+            return ""
 
     def _lib_claims(self) -> dict[str, set]:
         """{mod: Minecraft versions its library jars say they run on}. "1.21.1 and up" counts only within its own line."""
@@ -2741,6 +2795,20 @@ def make_handler(state: ServerState):
             if path.startswith("/brand/"):
                 rel = path[len("/brand/"):]
                 self.serve_file(BRAND_DIR / rel)
+                return
+
+            if path.startswith("/packart/"):
+                art = (pack_data.pack_dir / "site" / "assets").resolve()
+                target = (art / urllib.parse.unquote(path[len("/packart/"):])).resolve()
+                if art not in target.parents or target.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                self.serve_file(target)
+                return
+
+            if path == "/api/packprofile":
+                self.send_json(pack_data.pack_profile())
                 return
 
             if path.startswith("/textures/"):

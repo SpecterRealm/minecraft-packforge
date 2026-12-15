@@ -96,6 +96,10 @@ Tickets hold the bigger work; this list is for decisions and checks.
 - [ ] **Recipe pager** sits top-right beside the find box and never moves; slot tooltips show at once.
 - [ ] **Modpack names are buttons** (item and version Modpacks tabs): yours opens its Modpack page, switching to it
       first if another pack is open; packs only scanned to learn from have no page yet, so they stay plain text.
+- [ ] **Modpack page like CurseForge's**: banner, logo, "by <author> · version", links (CurseForge, Modrinth, Website,
+      Source code, Discord, whichever the pack's README or site names), the README's tagline and "What this is", and
+      its status. Read from the pack's repo (pack.toml, README.md, site/assets), never written.
+- [ ] **Copy button** beside every game thing's id; the "★ in <pack>" chip opens the modpack.
 - [ ] **Crafting grids always 3×3** (the label still says "fits 2×2"), so cards line up; recipe arrows wrap around.
 - [ ] **Spawn eggs**: a mob page shows its egg and the recipes in your pack that make it, with a warning when none do
       (creative only); an egg's page links back to its mob. Groups by "has an egg" for now.
