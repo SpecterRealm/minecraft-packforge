@@ -55,6 +55,9 @@ Tickets hold the bigger work; this list is for decisions and checks.
 
 ## Open design questions
 
+- [ ] **Recipe editor**: the top bar's old "Items" (your pack's items and their recipes) is now "Recipe editor";
+      Minecraft ▾ In the game is the place to browse things. Where should Tags, Mapping, Loot and Generators live
+      (still under Recipe editor for now)?
 - [ ] **Top bar order and names**: today Minecraft ▾ · Mods · Items ▾ · Modpack. Minecraft ▾ now holds Versions and
       loaders plus "In the game" (mobs, items, blocks, biomes… of plain Minecraft). Items ▾ is still your pack's items
       (vanilla plus mods). Keep these apart, or merge into one "Things" page that shows vanilla and mod things together?

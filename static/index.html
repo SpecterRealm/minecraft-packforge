@@ -710,6 +710,8 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .mc-miss{display:none!important}
 .mc-pages{display:flex;gap:6px;justify-content:flex-end;padding:6px 12px}.mc-pg{padding:3px 10px;border-radius:999px;border:1px solid #ffffff33;cursor:pointer;font-size:12px}.mc-pg.on{background:#6aa7ff33;border-color:#6aa7ff}
 .mc-stat-sub{font-size:13px;font-weight:400;opacity:.75}
+.th-head{display:flex;gap:14px;align-items:center}.th-big{width:72px;height:72px;flex:none;border-radius:12px;background:color-mix(in srgb,var(--c) 15%,#00000040);border:2px solid var(--c);display:flex;align-items:center;justify-content:center}
+.th-big b{font-size:34px;color:var(--c)}
 .th-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:6px 0}
 .th-tile{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer;background:color-mix(in srgb,var(--c) 10%,#1d2026);border:1px solid #ffffff14;border-left:4px solid var(--c);color:#e8e8e8;text-decoration:none;min-height:44px}
 .th-tile:hover{background:color-mix(in srgb,var(--c) 25%,#1d2026)}.th-tile[hidden]{display:none}
@@ -797,7 +799,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
         </div></div>
       <div class="nav-group"><a id="nav-mods" class="nav-main" onclick="goView('mods')" title="Every mod we know of: in your pack or kept in the library">Mods</a></div>
       <div class="nav-group has-menu">
-        <a id="nav-browse" class="nav-main active" onclick="goSearch()" title="Every item: how it is made, what it is used for, where it drops">Items</a>
+        <a id="nav-browse" class="nav-main active" onclick="goSearch()" title="Your pack's items: change how each is made, see what it is used for and where it drops">Recipe editor</a>
         <div class="nav-menu">
           <a id="nav-tags" onclick="goView('tags')" title="Item tags and what is in them">Tags</a>
           <a id="nav-map" onclick="goView('map')" title="Items nobody has said how to make yet, most useful to fix first">Mapping</a>
@@ -2785,7 +2787,7 @@ let _mcData=null;
 const _idName=id=>id.split(':').pop().split('/').pop().replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
 const _KIND_C={entity_type:'#e0a040',item:'#6aa7ff',block:'#b98a5a','worldgen/biome':'#4fbf8a','worldgen/structure':'#9a8cff',enchantment:'#c77dff',mob_effect:'#ff8fb1',potion:'#ff8fb1',
   trim_pattern:'#5fd0d0',trim_material:'#5fd0d0',painting_variant:'#f0c060',jukebox_song:'#f0c060',banner_pattern:'#f0c060',instrument:'#f0c060',wolf_variant:'#e0a040',recipe:'#8fbf60',advancement:'#ffd34d'};
-function _tile(kind,id,o){ o=o||{}; const icon=o.icon||(kind==='item'||kind==='block'?id:null), name=o.name||_idName(id);
+function _tile(kind,id,o){ o=o||{}; const icon=o.icon||(kind==='item'||kind==='block'||kind==='entity_type'?id:null), name=o.name||_idName(id);
   return '<a class="th-tile'+(o.gone?' gone':'')+'" style="--c:'+(_KIND_C[kind]||'#8a8f98')+'" data-n="'+esc(name.toLowerCase())+'" data-l="'+esc(o.line||'')+'" title="'+esc(id)+'" onclick="location.hash=\'mc/t/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id)+'\'">'+
     '<span class="th-ic">'+(icon?_craftImg(icon,28):'')+'<b'+(icon?' style="display:none"':'')+'>'+esc(name[0]||'?')+'</b></span><span class="th-txt"><span class="th-name">'+(o.gone?'− ':'')+esc(name)+'</span>'+
     (o.tag||o.star?'<span class="th-tag">'+(o.tag?esc(o.tag):'')+(o.star?' ★ in your pack':'')+'</span>':'')+'</span></a>'; }
@@ -2933,7 +2935,8 @@ function mcThing(el,kind,id){
     const back='<a class="mp-back" onclick="history.back()">← Back</a>';
     if(!t.has_data){ el.innerHTML=back+'<h2>'+esc(id)+'</h2><div class="mf-note">No scanned release has it.</div>'; return; }
     const c=_KIND_C[kind]||'#8a8f98', first=t.history.find(h=>h.has), now=t.history[t.history.length-1];
-    el.innerHTML='<div class="mp-head"><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+'</div></div>'+back+'</div>'+
+    const pic=['item','block','entity_type'].includes(kind)?_craftImg(t.id,64):'';
+    el.innerHTML='<div class="mp-head"><div class="th-head"><span class="th-big" style="--c:'+c+'">'+pic+'<b'+(pic?' style="display:none"':'')+'>'+esc(t.name[0])+'</b></span><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+'</div></div></div>'+back+'</div>'+
       '<div class="mc-strip" style="grid-template-columns:1fr 1fr 1fr"><div class="mc-stat"><div class="mc-stat-h">Kind</div><a class="pill-btn" style="--c:'+c+'" onclick="location.hash=\'mc/all/'+encodeURIComponent(kind)+'\'">All '+esc(t.label.toLowerCase())+' →</a></div>'+
       '<div class="mc-stat"><div class="mc-stat-h">First seen</div><div class="mc-stat-n">'+esc(first?first.mc:'—')+'</div><div class="mf-note">'+(first&&first.mc===t.oldest?'already in the oldest scanned release, so it may be older':'')+'</div></div>'+
       '<div class="mc-stat"><div class="mc-stat-h">In the newest scanned ('+esc(now.mc)+')</div><div class="mc-stat-n">'+(now.has?'Yes':'Removed')+'</div>'+(t.in_pack?'<a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'item/'+esc(t.id)+'\'">Open in your pack</a>':'')+'</div></div>'+
