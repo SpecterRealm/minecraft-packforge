@@ -1,6 +1,6 @@
 # Pack Forge
 
-Local web GUI for browsing a Colony Protocol modpack: search 27k items, explore recipe trees, check tier assignments, and audit quests. Design: CP-641.
+Local web GUI for building Minecraft modpacks: browse every item, recipe, mod and quest in a pack, see what each Minecraft release added, check progression and health, and export changes. Deterministic, from captured game data; no AI at edit time. Design decisions waiting for sign-off: [docs/sign-off.md](docs/sign-off.md).
 
 ## Running
 
@@ -18,6 +18,24 @@ make textures PACK=liminal    # item icons, resolved through the mods' models
 python3 -m registry capture-hint --pack liminal   # capture commands with the instance path filled in
 python3 server.py --pack liminal --config packforge.toml
 ```
+
+## Pages
+
+- **Minecraft ▾**: release lines from 1.20 on (loaders, mods, modpacks), a page per release (Mojang's notes with links, what it added, compare two releases), and catalogs of everything in the game (mobs, items, blocks, biomes, enchantments…). See [docs/minecraft-data.md](docs/minecraft-data.md).
+- **Item pages** (`#mc/t/item/<id>`, any pack item opens one): JEI's info text, a usage summary, machines it needs, enchantments it takes, tags, JEI-style recipe cards (one per machine and input, every drop with its chance), and the modpacks that have it. Enchantment pages say what each does and what takes it.
+- **Mods**: a card per mod, overlap, what the pack loses without it. **Recipe editor**: edit, add and retire recipes.
+- **Modpack**: the pack's banner, author, links and blurb (read from its repo), then progression, quests, health, upgrade check and export.
+
+## The game mod
+
+`mod/` is a NeoForge 1.21.1 mod that stays in a pack's dev instance and records what the running game knows (recipes, JEI categories, machines and info pages, items, tags, loot, enchantments, configs, key bindings…). Runbook: [docs/jei-dump.md](docs/jei-dump.md), [docs/headless.md](docs/headless.md).
+
+```
+make mod-build && make mod-install PACK=liminal   # then join a world; "Capture done" in chat
+make mod-collect PACK=liminal                     # copy the capture into workspace/liminal/capture/mod/
+```
+
+Restart `make serve` after a collect.
 
 ## Where things live
 
@@ -47,6 +65,12 @@ Getting changes out is two separate, deliberate steps, both on the **Export** ta
 - `analysis/` — the analysis engine (item graph, tiers, layers, lanes, purpose, load report); see `analysis/README.md`
 - `capture/` — the capture tool (headless server or in-instance exporter → schema 3 snapshot); runbook `docs/capture.md`
 - `snapshot_diff/` — diff two schema 3 snapshots; runbook `docs/snapshot-diff.md`
+- `mcmeta/` — Minecraft releases, loaders, Mojang's patch notes and each release's registries; `docs/minecraft-data.md`
+- `mod/` — the Pack Forge game mod (Java, Gradle); `headless/` — dedicated-server captures, one mod at a time
+- `library/` — the mod library shared across packs (`workspace/library/`)
+- `layering/`, `compare/`, `overlap/`, `modcards/`, `packissues/`, `categories/` — the views' analysis
+- `loot/`, `configs/`, `keybindings/`, `generators/`, `quests/`, `questlayout/`, `tierboard/` — readers for each capture file
+- `tests/` — the web server's own tests; every package has its own `tests/`
 
 The tool code lives here; the pack data it reads (milestones, mod assignment, quests, snapshots) stays in cp-verdant (PF-4).
 
@@ -56,4 +80,6 @@ Prototype (scope 1 of 5). Layer numbers are a rough BFS approximation; CP-642 is
 
 ## CI
 
-`make check` runs the lint gate and unit tests, as `.woodpecker/checks.yaml` does on every pull request. Releases: tag `v<semver>` on `main`. See [docs/ci.md](docs/ci.md).
+`make check` runs the lint gate (Python compiles, shell parses, the page's JS parses, Woodpecker escaping) and every package's unit tests. Nothing checks the pages in a browser or the design rules yet (PF-37).
+
+CI runs the same on every pull request (`.woodpecker/checks.yaml`). Releases: tag `v<semver>` on `main`. See [docs/ci.md](docs/ci.md).
