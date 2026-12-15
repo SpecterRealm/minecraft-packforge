@@ -49,8 +49,11 @@ def render_script(edits: dict[str, dict]) -> str:
     return "\n".join(out) + "\n"
 
 
-def build_export(pack: str, edits: dict[str, dict], export_dir: Path, snapshot_meta: dict | None = None) -> dict:
-    """Write the package; returns the manifest. Replaces whatever was in export_dir."""
+def build_export(pack: str, edits: dict[str, dict], export_dir: Path, snapshot_meta: dict | None = None,
+                 extra_files: dict[str, bytes] | None = None) -> dict:
+    """Write the package; returns the manifest. Replaces whatever was in export_dir.
+    extra_files: {path under the pack's game folder: bytes}, such as kubejs/data/<ns>/loot_table/<path>.json."""
+    extra_files = extra_files or {}
     if export_dir.exists():
         shutil.rmtree(export_dir)
     (export_dir / SCRIPT_REL).parent.mkdir(parents=True)
@@ -58,6 +61,9 @@ def build_export(pack: str, edits: dict[str, dict], export_dir: Path, snapshot_m
     script_bytes = render_script(edits).encode()
     (export_dir / "recipes.json").write_bytes(recipes_bytes)
     (export_dir / SCRIPT_REL).write_bytes(script_bytes)
+    for rel, data in extra_files.items():
+        (export_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        (export_dir / rel).write_bytes(data)
     counts = {op: sum(1 for e in edits.values() if e["op"] == op) for op in ("replace", "add", "delete")}
     meta = snapshot_meta or {}
     manifest = {
@@ -66,7 +72,9 @@ def build_export(pack: str, edits: dict[str, dict], export_dir: Path, snapshot_m
         "generated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "built_from_capture": {k: meta.get(k) for k in ("date", "minecraft", "neoforge", "mod_list_hash")},
         "counts": counts,
-        "files": {"recipes.json": _sha(recipes_bytes), str(SCRIPT_REL): _sha(script_bytes)},
+        "files": {"recipes.json": _sha(recipes_bytes), str(SCRIPT_REL): _sha(script_bytes),
+                  **{rel: _sha(d) for rel, d in sorted(extra_files.items())}},
+        "data_files": sorted(extra_files),
         "changes": [{"id": i, "op": e["op"],
                      "result": (e.get("recipe") or {}).get("result", {}).get("id")} for i, e in sorted(edits.items())],
     }
@@ -85,15 +93,20 @@ def _file_state(dest: Path, expected_sha: str | None) -> str:
     return "current" if expected_sha and _sha(dest.read_bytes()) == expected_sha else "stale"
 
 
-def status(edits: dict[str, dict], export_dir: Path, mc_dir: Path | None, repo_target: Path | None) -> dict:
+def status(edits: dict[str, dict], export_dir: Path, mc_dir: Path | None, repo_target: Path | None,
+           extra_files: dict[str, bytes] | None = None) -> dict:
     """What a UI needs: is the package current with the edits, and is it in the instance / the repo."""
     m = read_manifest(export_dir)
     cur_recipes = (json.dumps(edits, indent=2, sort_keys=True) + "\n").encode()
     built = bool(m)
-    current = built and m["files"].get("recipes.json") == _sha(cur_recipes)
+    extra_files = extra_files or {}
+    current = built and m["files"].get("recipes.json") == _sha(cur_recipes) \
+        and sorted(m.get("data_files", [])) == sorted(extra_files) \
+        and all(m["files"].get(rel) == _sha(d) for rel, d in extra_files.items())
     script_sha = (m or {}).get("files", {}).get(str(SCRIPT_REL))
     return {
         "edit_count": len(edits),
+        "data_files": sorted(extra_files),
         "counts": {op: sum(1 for e in edits.values() if e["op"] == op) for op in ("replace", "add", "delete")},
         "built": built,
         "package_current": bool(current),
@@ -113,15 +126,24 @@ def deploy(export_dir: Path, mc_dir: Path) -> Path:
     dest = mc_dir / "kubejs" / "server_scripts" / SCRIPT_NAME
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(export_dir / SCRIPT_REL, dest)
+    for rel in (read_manifest(export_dir) or {}).get("data_files", []):
+        (mc_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(export_dir / rel, mc_dir / rel)
     return dest
 
 
-def undeploy(mc_dir: Path) -> bool:
+def undeploy(mc_dir: Path, export_dir: Path | None = None) -> bool:
+    removed = False
+    for rel in ((read_manifest(export_dir) or {}).get("data_files", []) if export_dir else []):
+        f = mc_dir / rel
+        if f.is_file():
+            f.unlink()
+            removed = True
     dest = mc_dir / "kubejs" / "server_scripts" / SCRIPT_NAME
     if dest.is_file():
         dest.unlink()
-        return True
-    return False
+        removed = True
+    return removed
 
 
 # ── repo import: one adapter per repo layout ─────────────────────────────────
@@ -144,9 +166,13 @@ def repo_import(export_dir: Path, adapter: str, pack_dir: Path, confirm: bool) -
     if not read_manifest(export_dir):
         raise ExportError("nothing exported yet; build the export first")
     target = repo_target(adapter, pack_dir)
-    plan = {"adapter": adapter, "target": str(target), "exists": target.is_file(), "applied": False}
+    plan = {"adapter": adapter, "target": str(target), "exists": target.is_file(), "applied": False,
+            "data_files": read_manifest(export_dir).get("data_files", [])}
     if confirm:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(export_dir / SCRIPT_REL, target)
+        for rel in read_manifest(export_dir).get("data_files", []):
+            (pack_dir / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(export_dir / rel, pack_dir / rel)
         plan["applied"] = True
     return plan

@@ -47,6 +47,7 @@ class PackRef:
     instance: str | None = None
     workspace_dir: Path = DEFAULT_WORKSPACE / "unnamed"
     importer: str = "cp-verdant"        # how an export is put into the pack's repo (packexport.ADAPTERS)
+    mine: bool = True                   # false: someone else's pack, kept to learn from (mine = false in the registry)
 
     # Pack Forge's own data
     @property
@@ -158,7 +159,7 @@ def parse(data: dict, base: Path, source: str) -> Registry:
         else:
             mc_dir = None
         packs.append(PackRef(name, repo_p, pack_dir, mc_dir, instance, ws_root / name,
-                             raw.get("importer", "cp-verdant")))
+                             raw.get("importer", "cp-verdant"), bool(raw.get("mine", True))))
     return Registry(packs, prism_root, source, ws_root)
 
 
