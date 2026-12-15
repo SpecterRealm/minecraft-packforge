@@ -1258,6 +1258,18 @@ api('/api/packs').then(d=>{
   if(d.packs.length<2) sel.style.display='none';
 }).catch(()=>{});
 
+// A modpack named in a list: yours opens its Modpack page (switching to it first); one only scanned has no page yet.
+function _packBtn(p){
+  if(p.mine===false) return '<b title="scanned to learn from: it has no page of its own yet">'+esc(p.name)+'</b>';
+  return '<a class="pill-btn" style="--c:#4fbf8a" title="Open this modpack" onclick="openPack(\''+esc(p.name)+'\')">'+esc(p.name)+' →</a>';
+}
+async function openPack(name){
+  const cur=document.getElementById('pack-select').value;
+  if(cur===name){ goView('pack'); return; }
+  const r=await fetch('/api/pack',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+  if(!r.ok){ alert((await r.json().catch(()=>({error:'switch failed'}))).error); return; }
+  location.hash='pack'; location.reload();
+}
 async function switchPack(name){
   const r=await fetch('/api/pack',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
   if(r.ok){ location.reload(); return; }
@@ -2909,7 +2921,7 @@ function mcVersion(el,mc){
       '<div class="mp-pane" data-t="says"><div class="mf-note">Names of mobs, blocks, items and biomes are links to their own page. '+_linkPill(v.wiki,'Minecraft Wiki')+'</div>'+_mcNotes(v.notes)+'</div>'+
       '<div class="mp-pane" data-t="added" hidden><div class="mf-note">'+(v.changes?'From the game itself: '+esc(v.mc)+' against '+esc(v.previous)+'. Click one for its history.':'Not scanned yet (make mc-registries).')+'</div>'+_mcChanges(v.changes)+'</div>'+
       '<div class="mp-pane" data-t="mods" hidden><input class="mf-find" style="max-width:300px" placeholder="Find a mod…" oninput="const q=this.value.toLowerCase();this.nextElementSibling.querySelectorAll(\'a\').forEach(a=>a.hidden=!a.textContent.toLowerCase().includes(q))"><div class="pill-wrap">'+v.mods.map(m=>'<a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'mod/'+esc(m.id)+'\'">'+esc(m.name)+'</a>').join('')+'</div></div>'+
-      '<div class="mp-pane" data-t="packs" hidden>'+(v.packs.length?'<div class="mp-lines">'+v.packs.map(p=>'<div class="mc-chg"><b>'+esc(p.name)+'</b><span>'+esc(p.loader||'')+'</span><span class="cat-pill sm" style="--c:'+(p.mine!==false?'#4fbf8a':'#8a8f98')+'">'+(p.mine!==false?'yours':'scanned to learn from')+'</span></div>').join('')+'</div>':'<div class="mf-note">No modpack Pack Forge knows of is on '+esc(v.mc)+'.</div>')+'</div>';
+      '<div class="mp-pane" data-t="packs" hidden>'+(v.packs.length?'<div class="mp-lines">'+v.packs.map(p=>'<div class="mc-chg">'+_packBtn(p)+'<span>'+esc(p.loader||'')+'</span><span class="cat-pill sm" style="--c:'+(p.mine!==false?'#4fbf8a':'#8a8f98')+'">'+(p.mine!==false?'yours':'scanned to learn from')+'</span></div>').join('')+'</div>':'<div class="mf-note">No modpack Pack Forge knows of is on '+esc(v.mc)+'.</div>')+'</div>';
   });
 }
 function _histCells(hist,c){
@@ -3024,7 +3036,7 @@ function mcThing(el,kind,id){
         (e.notes.length?'<div class="mf-note">What Mojang said:</div><div class="mp-lines">'+e.notes.map(n=>'<div>'+esc(n)+'</div>').join('')+'</div>':'<div class="mf-note">Mojang\'s notes for '+esc(e.mc)+' do not mention it by name.</div>')+'</div></div>').join('')+'</div></div>':
         (now?'<div class="mf-note">No change across the scanned releases.</div>':''))+'</div>'+
       '<div class="mp-pane" data-t="rec" hidden><div id="th-rec" class="loading">Loading recipes…</div></div>'+
-      '<div class="mp-pane" data-t="packs" hidden>'+((t.packs||[]).length?'<div class="mp-lines">'+t.packs.map(p=>'<div class="mc-chg"><b>'+esc(p.name)+'</b><span>'+esc((p.mc||'')+' '+(p.loader||''))+'</span><span class="cat-pill sm" style="--c:'+(p.mine!==false?'#4fbf8a':'#8a8f98')+'">'+(p.mine!==false?'yours':'scanned to learn from')+'</span></div>').join('')+'</div>':'<div class="mf-note">No modpack Pack Forge knows of has it.</div>')+'</div>';
+      '<div class="mp-pane" data-t="packs" hidden>'+((t.packs||[]).length?'<div class="mp-lines">'+t.packs.map(p=>'<div class="mc-chg">'+_packBtn(p)+'<span>'+esc((p.mc||'')+' '+(p.loader||''))+'</span><span class="cat-pill sm" style="--c:'+(p.mine!==false?'#4fbf8a':'#8a8f98')+'">'+(p.mine!==false?'yours':'scanned to learn from')+'</span></div>').join('')+'</div>':'<div class="mf-note">No modpack Pack Forge knows of has it.</div>')+'</div>';
   });
 }
 function mcCompare(el,a,b){

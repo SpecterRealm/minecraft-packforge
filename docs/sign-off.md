@@ -94,6 +94,8 @@ Tickets hold the bigger work; this list is for decisions and checks.
       Vanilla descriptions are Pack Forge's own one-liners; mod ones need a ".desc" text from the game (new exporter).
 - [ ] **JEI info text** ("Meshes are used in sieves…"): the exporter now captures it; shows once you re-capture.
 - [ ] **Recipe pager** sits top-right beside the find box and never moves; slot tooltips show at once.
+- [ ] **Modpack names are buttons** (item and version Modpacks tabs): yours opens its Modpack page, switching to it
+      first if another pack is open; packs only scanned to learn from have no page yet, so they stay plain text.
 - [ ] **Crafting grids always 3×3** (the label still says "fits 2×2"), so cards line up; recipe arrows wrap around.
 - [ ] **Spawn eggs**: a mob page shows its egg and the recipes in your pack that make it, with a warning when none do
       (creative only); an egg's page links back to its mob. Groups by "has an egg" for now.
