@@ -285,9 +285,17 @@ def load_registries(lib: Path, mc: str) -> dict | None:
         return None
 
 
+_NOTES_CACHE: dict = {}
+
+
 def load_notes(lib: Path, mc: str) -> dict | None:
+    """A release's patch notes, cached by file and mtime like load_registries. Callers share the dict: read only."""
+    f = lib / "minecraft" / "notes" / f"{mc}.json"
     try:
-        return json.loads((lib / "minecraft" / "notes" / f"{mc}.json").read_text(encoding="utf-8"))
+        key = (str(f), f.stat().st_mtime)
+        if key not in _NOTES_CACHE:
+            _NOTES_CACHE[key] = json.loads(f.read_text(encoding="utf-8"))
+        return _NOTES_CACHE[key]
     except (OSError, ValueError):
         return None
 
@@ -354,15 +362,98 @@ def link_text(text: str, idx: dict, rx) -> list:
     return out
 
 
+_LINKED_CACHE: dict = {}
+
+
 def linked_notes(notes: dict | None, reg: dict | None, added: dict | None = None) -> dict | None:
-    """Patch notes with each heading and line split into text and links to the game things it names."""
+    """Patch notes with each heading and line split into text and links to the game things it names. Linking runs a
+    regex of every game name over every line (half a second for a big release), so the result is kept for as long as
+    the same notes and registries are loaded (both come from mtime caches, so a changed file is a new object)."""
     if not notes or not reg:
         return notes
+    key = (id(notes), id(reg), json.dumps(added, sort_keys=True) if added else "")
+    hit = _LINKED_CACHE.get(key)
+    if hit is not None and hit[0] is notes and hit[1] is reg:
+        return hit[2]
+    out = _linked_notes(notes, reg, added)
+    _LINKED_CACHE[key] = (notes, reg, out)
+    return out
+
+
+_WORD = re.compile(r"\w")
+_WORD_RUN = re.compile(r"\w+")
+
+
+def _is_word(text: str, i: int) -> bool:
+    return 0 <= i < len(text) and _WORD.match(text, i) is not None
+
+
+def link_text_fast(text: str, idx: dict, by_first: dict) -> list:
+    """link_text without the regex of every name: at each word start, try only the names that begin with that word,
+    longest first. Same result as link_text (checked against every release's notes in the tests)."""
+    out, pos, i, n = [], 0, 0, len(text)
+    while i < n:
+        m = _WORD_RUN.search(text, i)
+        if not m:
+            break
+        p, w = m.start(), m.group(0).lower()
+        end = None
+        for cand in (by_first.get(w, ()), by_first.get(w[:-1], ()) if w.endswith("s") else ()):
+            for name in cand:
+                e = p + len(name)
+                if text[p:e].lower() != name:
+                    continue
+                if e < n and text[e] in "sS" and _is_word(text, e - 1) != _is_word(text, e + 1):
+                    end = e + 1
+                elif _is_word(text, e - 1) != _is_word(text, e):
+                    end = e
+                if end is not None:
+                    break
+            if end is not None:
+                break
+        if end is None:
+            i = m.end()
+            continue
+        word = text[p:end]
+        i = end
+        if not word[:1].isupper():
+            continue
+        key = word.lower()
+        hit = idx.get(key) or idx.get(key[:-1] if key.endswith("s") else key)
+        if not hit:
+            continue
+        if p > pos:
+            out.append(text[pos:p])
+        out.append([word, *hit])
+        pos = end
+    if pos < len(text):
+        out.append(text[pos:])
+    return out
+
+
+def name_starts(idx: dict) -> dict | None:
+    """{first word: [names starting with it, longest first]} for link_text_fast; None when a name does not start with
+    a word character (link_text_fast assumes every match starts at a word), so the caller falls back to the regex."""
+    by_first: dict[str, list[str]] = {}
+    for name in sorted(idx, key=len, reverse=True):
+        m = _WORD_RUN.match(name)
+        if not m:
+            return None
+        by_first.setdefault(m.group(0), []).append(name)
+    return by_first
+
+
+def _linked_notes(notes: dict, reg: dict, added: dict | None) -> dict:
     idx = name_index(reg, added)
-    names = sorted(idx, key=len, reverse=True)
-    rx = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in names) + r")s?\b", re.I)
-    secs = [{**s, "hseg": link_text(s["heading"], idx, rx) if s["heading"] else [],
-             "segs": [link_text(t, idx, rx) for t in s["items"]]} for s in notes["sections"]]
+    by_first = name_starts(idx)
+    if by_first is None:
+        names = sorted(idx, key=len, reverse=True)
+        rx = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in names) + r")s?\b", re.I)
+        link = lambda t: link_text(t, idx, rx)
+    else:
+        link = lambda t: link_text_fast(t, idx, by_first)
+    secs = [{**s, "hseg": link(s["heading"]) if s["heading"] else [],
+             "segs": [link(t) for t in s["items"]]} for s in notes["sections"]]
     return {**notes, "sections": secs}
 
 

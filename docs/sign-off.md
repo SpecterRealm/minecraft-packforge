@@ -24,6 +24,10 @@ Tickets hold the bigger work; this list is for decisions and checks.
       in the line but not all, faded = no builds. Clear enough until real loader icons?
 - [ ] **Release-line cards**: each line (26.x, 1.21.x …) shows its loaders rolled up, the most library mods on any
       release in it, your packs on it, and a short "why look" line worked out from that data. Right things to show?
+- [ ] **Icons load as you scroll** (speed work): long grids (the Items and Blocks catalogs) fetch icons only near the
+      screen, so a fast scroll shows blank squares for a moment. OK, or load them all up front (slower page)?
+- [ ] **Icons cached for 10 minutes** (speed work): after `make textures` the browser can show old icons for up to
+      10 minutes (a hard reload fixes it at once). Fine, or shorter?
 
 ## Check that a rule gives the right answer
 

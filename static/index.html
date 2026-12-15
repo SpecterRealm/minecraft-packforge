@@ -730,7 +730,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .th-tile.gone{border-left-style:dashed;opacity:.75}.th-tile.gone .th-name{text-decoration:line-through}
 .th-ic{flex:none;width:32px;height:32px;border-radius:6px;background:#00000040;display:flex;align-items:center;justify-content:center}.th-ic b{color:var(--c);font-size:16px}
 .th-txt{display:flex;flex-direction:column;min-width:0}.th-name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.th-tag{font-size:11px;opacity:.7}
-.cat-group{margin:14px 0}.cat-group[hidden]{display:none}.cat-gh{font-size:15px;font-weight:700;padding:4px 0;border-bottom:1px solid #ffffff1f;margin-bottom:6px}
+.cat-group{margin:14px 0;content-visibility:auto;contain-intrinsic-size:auto 600px}.cat-group[hidden]{display:none}.cat-gh{font-size:15px;font-weight:700;padding:4px 0;border-bottom:1px solid #ffffff1f;margin-bottom:6px}
 .cat-jump{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0;position:sticky;top:0;background:#16181c;padding:6px 0;z-index:2}
 .mc-egg{display:grid;grid-template-columns:240px 1fr;gap:12px;align-items:start;margin-top:6px}
 .pill-btn.sel{background:color-mix(in srgb,var(--c) 70%,transparent);font-weight:700}.pill-btn[hidden]{display:none}
@@ -2031,7 +2031,7 @@ function _craftImg(id,size) {
   if(!id) return '';
   const url=_texUrl(id);
   if(!url) return '';
-  return '<img src="'+url+'" width="'+size+'" height="'+size+'" alt="" '+
+  return '<img src="'+url+'" width="'+size+'" height="'+size+'" alt="" loading="lazy" decoding="async" '+
     'style="object-fit:cover;object-position:top;image-rendering:pixelated" '+
     'onerror="this.style.display=\'none\';this.nextSibling&&(this.nextSibling.style.display=\'\')">';
 }
