@@ -2986,6 +2986,7 @@ function mcThing(el,kind,id){
         (e.notes.length?'<div class="mf-note">What Mojang said:</div><div class="mp-lines">'+e.notes.map(n=>'<div>'+esc(n)+'</div>').join('')+'</div>':'<div class="mf-note">Mojang\'s notes for '+esc(e.mc)+' do not mention it by name.</div>')+'</div></div>').join('')+'</div></div>':
         (now?'<div class="mf-note">No change across the scanned releases.</div>':''))+'</div>'+
       '<div class="mp-pane" data-t="rec" hidden><div id="th-rec" class="loading">Loading recipes…</div></div>';
+    if(!now&&t.in_pack){ mpTab('rec'); thRecipes(t.id); }   // a mod's item has little else to show, so open on its recipes
   });
 }
 function mcCompare(el,a,b){
