@@ -119,6 +119,9 @@ def collect(run_dir: Path, dest: Path, meta: dict) -> None:
         shutil.copyfile(f, dest / f.name)
     if (run_dir / "server.log").exists():
         shutil.copyfile(run_dir / "server.log", dest / "server.log")
+    for f in (run_dir / "crash-reports").glob("*.txt"):
+        (dest / "crash-reports").mkdir(exist_ok=True)
+        shutil.copyfile(f, dest / "crash-reports" / f.name)
     (dest / "run.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
 
@@ -172,6 +175,10 @@ def one_run(name: str, mod_ids: list[str], idx: dict, *, base: Path, runs_dir: P
     if not accept_eula and not res["ok"]:
         meta["problem"] += " (the server needs the EULA accepted: pass --accept-eula)"
     collect(run_dir, out_dir / name, meta)
+    if res["ok"]:
+        # The scratch server folder (copied jars, a generated world: ~25 MB a run) is never read again once its capture
+        # is collected. A failed run keeps it, to look at.
+        shutil.rmtree(run_dir, ignore_errors=True)
     return meta
 
 
