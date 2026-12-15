@@ -144,6 +144,27 @@ class RunnerTests(unittest.TestCase):
             self.assertFalse(meta["ok"])
             self.assertIn("ghost", meta["problem"])
 
+    def test_one_run_removes_its_scratch_folder_only_when_it_worked(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            (t / "s" / "libraries").mkdir(parents=True)
+            j = make_jar(t, "a.jar", "a")
+            idx = jars.index(t)
+            ok = t / "ok.sh"
+            ok.write_text("#!/bin/sh\nmkdir -p packforge\necho '{}' > packforge/items.json\necho '{}' > packforge/done.json\n")
+            bad = t / "bad.sh"
+            bad.write_text("#!/bin/sh\nmkdir -p crash-reports\necho boom > crash-reports/crash-1.txt\nexit 1\n")
+            for f in (ok, bad):
+                f.chmod(f.stat().st_mode | stat.S_IEXEC)
+            kw = dict(base=t / "s", runs_dir=t / "runs", out_dir=t / "out", packforge_jar=j, java="java", config_from=None,
+                      accept_eula=True, timeout=30)
+            self.assertTrue(runner.one_run("good", ["a"], idx, command=[str(ok)], **kw)["ok"])
+            self.assertFalse((t / "runs" / "good").exists())
+            self.assertTrue((t / "out" / "good" / "items.json").is_file())
+            self.assertFalse(runner.one_run("broken", ["a"], idx, command=[str(bad)], **kw)["ok"])
+            self.assertTrue((t / "runs" / "broken" / "server.log").is_file())
+            self.assertEqual((t / "out" / "broken" / "crash-reports" / "crash-1.txt").read_text().strip(), "boom")
+
 
 if __name__ == "__main__":
     unittest.main()

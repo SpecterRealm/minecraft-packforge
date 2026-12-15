@@ -22,7 +22,7 @@ needs a client: JEI (categories, catalysts, runtime recipes), key bindings, tool
 5. `make headless-summary` or the Mod Impact page in Pack Forge.
 
 Runs are resumable: finished ones are skipped unless you pass `--force` to `python3 -m headless`.
-Each run keeps its folder in `workspace/headless/runs/<name>/` (with `server.log`); results go to `workspace/<pack>/headless/<name>/`.
+Each run starts a server in `workspace/headless/runs/<name>/`. Its results (the capture, `server.log`, any crash reports) go to `workspace/<pack>/headless/<name>/`, and the server folder is then deleted; a failed run keeps it, to look at.
 
 ## Trying a setting (config experiments)
 
