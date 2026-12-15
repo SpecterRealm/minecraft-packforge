@@ -1243,14 +1243,28 @@ class PackData:
             if eid in set(newest_reg.get("item", [])) or eid in self.items:
                 egg = {"id": eid, "name": _mcm.display_name(eid), "in_pack": eid in self.items,
                        "recipes": [_recipe_summary(r, self.recipes[r], self.name_of) for r in self.recipes_by_result.get(eid, [])[:20]]}
-        elif kind == "item" and ident.endswith("_spawn_egg"):
+        twin = None
+        reg_items = set(newest_reg.get("item", [])) | set(self.items)
+        # Same id as an item means the inventory form of the thing (armor stand, boat, trident). Mobs are left out:
+        # minecraft:chicken the item is raw chicken, not the mob.
+        if kind == "entity_type" and ident in reg_items and egg is None:
+            twin = {"kind": "item", "id": ident, "name": _mcm.display_name(ident)}
+        elif kind in ("item", "block") and ident in set(newest_reg.get("entity_type", [])) and ident + "_spawn_egg" not in reg_items:
+            twin = {"kind": "entity_type", "id": ident, "name": _mcm.display_name(ident)}
+        item_id = ident if kind in ("item", "block") else twin["id"] if twin and twin["kind"] == "item" else None
+        made = None
+        if item_id:
+            stem = item_id.split(":")[-1]
+            made = {"item": item_id, "pack": [_recipe_summary(r, self.recipes[r], self.name_of) for r in self.recipes_by_result.get(item_id, [])[:20]],
+                    "game": [r for r in newest_reg.get("recipe", []) if r.split(":")[-1] == stem or r.split(":")[-1].startswith(stem + "_from_")]}
+        if kind == "item" and ident.endswith("_spawn_egg"):
             mob = ident[: -len("_spawn_egg")]
             if mob in set(newest_reg.get("entity_type", [])):
                 spawns = {"id": mob, "name": _mcm.display_name(mob)}
         last = next(h["mc"] for h in reversed(hist) if h["has"]) if any(h["has"] for h in hist) else hist[-1]["mc"]
         return {"has_data": True, "kind": kind, "label": label, "id": ident, "name": name[:1].upper() + name[1:],
                 "history": hist, "events": events, "oldest": hist[0]["mc"], "wiki": _mcm.wiki_thing(ident),
-                "egg": egg, "spawns": spawns, "pack": self.ref.name,
+                "egg": egg, "spawns": spawns, "pack": self.ref.name, "twin": twin, "made": made,
                 "related": _mcm.related(_mcm.load_registries(self.library_dir, last) or {}, ident), "related_in": last,
                 "in_pack": ident in self.items if kind in ("item", "block") else False}
 
@@ -1265,6 +1279,7 @@ class PackData:
             items = set(reg.get("item", []))
             for t in c["things"]:
                 t["egg"] = t["id"] + "_spawn_egg" if t["id"] + "_spawn_egg" in items else None
+                t["item"] = t["id"] in items and not t["egg"]
                 n = t["id"].split(":")[-1]
                 t["group"] = ("Mobs" if t["egg"] else "Boats, rafts and minecarts" if re.search(r"(boat|raft|minecart)$", n)
                               else "Thrown, fired and effects" if re.search(r"(arrow|potion|pearl|snowball|egg|fireball|trident|charge|skull|bobber|firework|experience|bottle|ball|spit|bullet|fangs|cloud|bolt|tnt|block|eye_of_ender|shulker_bullet|item)$", n)

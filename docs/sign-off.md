@@ -65,6 +65,10 @@ Tickets hold the bigger work; this list is for decisions and checks.
 - [ ] **Tiles instead of pill walls** on the Minecraft pages: a grid of cards (icon, name, "new in" tag, ★ in your pack),
       grouped (mobs: Mobs / Boats, rafts and minecarts / Thrown, fired and effects / Other; other kinds: by first
       letter with a jump bar). Mobs show their first letter until there are real mob pictures. Easier to scan?
+- [ ] **Entity and item twins**: Minecraft keeps the carried item and the placed/thrown entity as two entries with the
+      same name (armor stand, boats, trident, snowball…). Their pages link to each other ("As an item" / "In the world")
+      and show "How it is made" (recipes in your pack and in plain Minecraft). Mobs are left out, since
+      minecraft:chicken the item is raw chicken. Entity tiles say "also an item".
 - [ ] **Spawn eggs**: a mob page shows its egg and the recipes in your pack that make it, with a warning when none do
       (creative only); an egg's page links back to its mob. Groups by "has an egg" for now.
 - [ ] **Thing history** shows only releases that have it; a line where every release has it is one bubble ("26.x all 6").
