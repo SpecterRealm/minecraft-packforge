@@ -1225,7 +1225,14 @@ class PackData:
         what Mojang's notes said about it then, and its item page if the pack has it."""
         rels = [r["mc"] for r in self._mcdata().get("releases", [])]
         hist = _mcm.history(self.library_dir, rels, kind, ident)
-        if not hist:
+        mod = ident.split(":")[0]
+        source = {"mod": mod, "name": "Vanilla Minecraft" if mod == "minecraft" else self._name(mod), "vanilla": mod == "minecraft"}
+        if not any(h["has"] for h in hist):
+            if kind in ("item", "block") and ident in self.items:      # a mod's item: a page from the pack alone
+                return {"has_data": True, "kind": kind, "label": "Items", "id": ident, "name": self.name_of(ident),
+                        "history": [], "events": [], "oldest": None, "wiki": None, "related": {}, "related_in": None,
+                        "egg": None, "spawns": None, "twin": None, "pack": self.ref.name, "in_pack": True, "source": source,
+                        "made": {"item": ident, "pack": [], "game": []}}
             return {"has_data": False}
         events, prev = [], None
         for h in hist:
@@ -1264,7 +1271,7 @@ class PackData:
         last = next(h["mc"] for h in reversed(hist) if h["has"]) if any(h["has"] for h in hist) else hist[-1]["mc"]
         return {"has_data": True, "kind": kind, "label": label, "id": ident, "name": name[:1].upper() + name[1:],
                 "history": hist, "events": events, "oldest": hist[0]["mc"], "wiki": _mcm.wiki_thing(ident),
-                "egg": egg, "spawns": spawns, "pack": self.ref.name, "twin": twin, "made": made,
+                "egg": egg, "spawns": spawns, "pack": self.ref.name, "twin": twin, "made": made, "source": source,
                 "related": _mcm.related(_mcm.load_registries(self.library_dir, last) or {}, ident), "related_in": last,
                 "in_pack": ident in self.items if kind in ("item", "block") else False}
 

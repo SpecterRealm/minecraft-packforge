@@ -263,12 +263,12 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
   linear-gradient(#8b8b8b,#8b8b8b) 0 50%/16px 8px no-repeat;
   clip-path: polygon(0 30%, 55% 30%, 55% 0, 100% 50%, 55% 100%, 55% 70%, 0 70%); background-color: #8b8b8b; }
 .craft-facts { display: flex; flex-direction: column; gap: 1px; font: 500 10px/12px var(--font-mono); color: #4a4a4a; }
-.craft-foot { flex-basis: 100%; display: flex; align-items: center; gap: 10px; margin-top: 2px; font: 500 10px/14px var(--font-mono); color: #555; }
+.craft-foot { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px; font: 500 10px/14px var(--font-mono); color: #555; }
 .craft-type-label { text-transform: uppercase; letter-spacing: .05em; }
 .craft-station { display: flex; align-items: center; gap: 4px; cursor: pointer; padding: 0 5px; background: #a8a8a8; border-radius: 2px; }
 .craft-station:hover { background: #b9b9d0; }
 .craft-station img { image-rendering: pixelated; }
-.craft-rid { margin-left: auto; opacity: .7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55%; }
+.craft-rid { flex-basis: 100%; color: #333; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; }
 .craft-btn { height: 20px; padding: 0 8px; border: 1px solid #555; border-radius: 2px; background: #a8a8a8; color: #222;
   font: 600 10px var(--font-sans); cursor: pointer; }
 .craft-btn:hover { background: #b9b9d0; } .craft-btn:disabled { opacity: .45; cursor: default; }
@@ -712,7 +712,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .mc-stat-sub{font-size:13px;font-weight:400;opacity:.75}
 .th-head{display:flex;gap:14px;align-items:center}.th-big{width:72px;height:72px;flex:none;border-radius:12px;background:color-mix(in srgb,var(--c) 15%,#00000040);border:2px solid var(--c);display:flex;align-items:center;justify-content:center}
 .th-big b{font-size:34px;color:var(--c)}
-.th-recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}.th-rec{padding:10px;border-radius:10px;background:#ffffff08;border:1px solid #ffffff14}.th-rec-h{font-weight:700;margin-bottom:6px}
+.th-recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}.th-rec .craft-wrap{min-height:200px;margin:0}.th-rec{padding:10px;border-radius:10px;background:#ffffff08;border:1px solid #ffffff14}.th-rec-h{font-weight:700;margin-bottom:6px}
 .th-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:6px 0}
 .th-tile{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer;background:color-mix(in srgb,var(--c) 10%,#1d2026);border:1px solid #ffffff14;border-left:4px solid var(--c);color:#e8e8e8;text-decoration:none;min-height:44px}
 .th-tile:hover{background:color-mix(in srgb,var(--c) 25%,#1d2026)}.th-tile[hidden]{display:none}
@@ -1455,6 +1455,8 @@ function renderSidebarList(items) {
 let _currentItemId=null, _currentItem=null, _itemCache={}, _treeCache={}, _navStack=[];
 
 function goItem(id, fromTree) {
+  const mcv=document.getElementById('view-mc');
+  if(mcv&&mcv.style.display!=='none'&&mcv.offsetParent!==null){ location.hash='mc/t/item/'+encodeURIComponent(id); return; }
   if(fromTree && _currentItemId && _currentItemId!==id) _navStack.push(_currentItemId);
   _currentItemId=id;
   window.location.hash='item/'+encodeURIComponent(id);
@@ -2067,7 +2069,7 @@ function _stationHtml(recipe) {
   if(alts==null) return '';
   if(!alts.length) return '<div class="craft-station">no station</div>';
   const pick=alts.map(a=>Array.isArray(a)?a[0]:a).find(a=>typeof a==='string'&&a.includes(':')&&!a.startsWith('#')&&!a.includes('*'));
-  if(!pick) return '<div class="craft-station">'+esc(String(alts[0]).replace(/^#/,''))+'</div>';
+  if(!pick) return '<div class="craft-station" title="'+esc(String(alts[0]))+'">'+esc(String(alts[0]).replace(/^#/,'').split(':').pop().replace(/\*_?/g,'any ').replace(/_/g,' '))+'</div>';
   return '<div class="craft-station" onclick="goItem(\''+esc(pick)+'\')" title="'+esc(pick)+'">'+
     _craftImg(pick,16)+'<span>'+esc(_nm(pick))+(alts.length>1?' +'+(alts.length-1):'')+'</span></div>';
 }
@@ -2101,18 +2103,18 @@ function renderCraftGrid(recipe) {
     const w=Math.max(1,...pattern.map(r=>r.length));
     const rows=pattern.map(r=>(r+' '.repeat(w)).slice(0,w));
     const cols=Math.max(w,rows.length>2?3:w), nrows=Math.max(rows.length,1);
-    const dim=(w<=2&&nrows<=2)?2:3;
+    const dim=3;   // always the full crafting table, so cards line up; the label still says when it fits 2×2
     while(rows.length<dim) rows.push(' '.repeat(w));
     const slots=[];
     for(let r=0;r<dim;r++) for(let c=0;c<dim;c++) {
       const ch=(rows[r]||'')[c];
       slots.push(ch&&ch!==' '?_slot(key[ch]):null);
     }
-    return _craftFrame(gridHtml(slots,dim)+arrow+resultHtml,recipe,dim===2?'shaped · fits 2×2':'shaped');
+    return _craftFrame(gridHtml(slots,dim)+arrow+resultHtml,recipe,(w<=2&&nrows<=2)?'shaped · fits 2×2':'shaped');
   }
   if(type==='crafting_shapeless') {
     const slots=_slots(recipe.ingredients);
-    const dim=slots.length<=4?2:3;
+    const dim=3;
     while(slots.length<dim*dim) slots.push(null);
     return _craftFrame(gridHtml(slots,dim)+arrow+resultHtml,recipe,'shapeless');
   }
@@ -2878,7 +2880,7 @@ async function loadMc(sub){
     }).join('')+
     (older.length?'<div class="mf-note" style="margin-top:10px">'+older.length+' releases before '+esc(d.releases.filter(r=>r.supported).slice(-1)[0].mc)+' are left out: Pack Forge only covers what it has scanned and checked, and packs that old rarely still run.</div>':'')+'</div>';
 }
-function mcPage(a,step){ const bar=a.closest('.mc-pages'), box=a.closest('.mc-lrows'), n=+bar.dataset.n, t=+bar.dataset.t, p=Math.max(0,Math.min(n-1,+bar.dataset.p+step)); bar.dataset.p=p;
+function mcPage(a,step){ const bar=a.closest('.mc-pages'), box=a.closest('.mc-lrows'), n=+bar.dataset.n, t=+bar.dataset.t, p=(+bar.dataset.p+step+n)%n; bar.dataset.p=p;
   box.querySelectorAll('.mc-vrow').forEach(r=>r.hidden=+r.dataset.pg!==p); bar.querySelector('.mc-pgl').textContent=(p*10+1)+'–'+Math.min(t,(p+1)*10)+' of '+t; }
 function mcVersion(el,mc){
   return api('/api/minecraft/version/'+encodeURIComponent(mc)).then(v=>{
@@ -2939,6 +2941,7 @@ async function thRecipes(id){
   thRecDraw();
 }
 function thRecSet(k,v){ _thRec[k]=v; if(k!=='page') _thRec.page=0; thRecDraw(); }
+function thRecStep(d){ const r=_thRec, n=Math.max(1,Math.ceil(r.lists[r.side].filter(x=>!r.mod||x.id.split(':')[0]===r.mod).length/6)); r.page=(r.page+d+n)%n; thRecDraw(); }
 async function thRecDraw(){
   const r=_thRec, box=document.getElementById('th-rec'); if(!r||!box) return;
   const all=r.lists[r.side], mods=[...new Set(all.map(x=>x.id.split(':')[0]))].sort((a,b)=>a==='minecraft'?-1:b==='minecraft'?1:a.localeCompare(b));
@@ -2946,9 +2949,9 @@ async function thRecDraw(){
   const need=page.filter(x=>!r.cache[x.id]); await Promise.all(need.map(x=>api('/api/recipe/'+encodeURIComponent(x.id)).then(v=>r.cache[x.id]=v).catch(()=>r.cache[x.id]=null)));
   box.className='';
   box.innerHTML='<div class="pill-wrap" style="margin:8px 0">'+[['make','How to make it',r.lists.make.length],['use','What it is used in',r.lists.use.length]].map(s=>'<a class="pill-btn'+(r.side===s[0]?' sel':'')+'" style="--c:#8fbf60" onclick="thRecSet(\'side\',\''+s[0]+'\')">'+s[1]+' <span class="mf-note">'+s[2]+(s[0]==='use'&&s[2]>=50?'+':'')+'</span></a>').join('')+'</div>'+
-    (mods.length>1?'<div class="pill-wrap" style="margin:4px 0 10px"><span class="mf-note">From:</span> '+['',...mods].map(m=>'<a class="mc-pg'+(r.mod===m?' on':'')+'" onclick="thRecSet(\'mod\',\''+esc(m)+'\')">'+(m?esc(m==='minecraft'?'Minecraft':m)+' <span class="mf-note">'+all.filter(x=>x.id.split(':')[0]===m).length+'</span>':'All')+'</a>').join('')+'</div>':'')+
-    (list.length?'<div class="th-recs">'+page.map(x=>r.cache[x.id]?'<div class="th-rec"><div class="th-rec-h">'+(r.side==='use'?'Makes '+esc(x.result_name||''):'From '+esc(x.id.split(':')[0]==='minecraft'?'Minecraft':x.id.split(':')[0]))+'</div>'+renderCraftGrid(r.cache[x.id])+'</div>':'').join('')+'</div>'+
-      (n>1?'<div class="mc-pages"><a class="mc-pg" onclick="thRecSet(\'page\','+Math.max(0,r.page-1)+')">‹</a><span class="mf-note">'+(r.page*PER+1)+'–'+Math.min(list.length,(r.page+1)*PER)+' of '+list.length+'</span><a class="mc-pg" onclick="thRecSet(\'page\','+Math.min(n-1,r.page+1)+')">›</a></div>':'')
+    (mods.length>1?'<div class="pill-wrap" style="margin:4px 0 10px"><span class="mf-note">From:</span> '+['',...mods].map(m=>'<a class="mc-pg'+(r.mod===m?' on':'')+'" onclick="thRecSet(\'mod\',\''+esc(m)+'\')">'+(m?esc(m==='minecraft'?'Vanilla Minecraft':m)+' <span class="mf-note">'+all.filter(x=>x.id.split(':')[0]===m).length+'</span>':'All')+'</a>').join('')+'</div>':'')+
+    (list.length?'<div class="th-recs">'+page.map(x=>r.cache[x.id]?'<div class="th-rec"><div class="th-rec-h">'+(r.side==='use'?'Makes '+esc(x.result_name||''):'From '+esc(x.id.split(':')[0]==='minecraft'?'Vanilla Minecraft':x.id.split(':')[0]))+'</div>'+renderCraftGrid(r.cache[x.id])+'</div>':'').join('')+'</div>'+
+      (n>1?'<div class="mc-pages"><a class="mc-pg" onclick="thRecStep(-1)">‹</a><span class="mf-note">'+(r.page*PER+1)+'–'+Math.min(list.length,(r.page+1)*PER)+' of '+list.length+'</span><a class="mc-pg" onclick="thRecStep(1)">›</a></div>':'')
       :'<div class="mf-note">'+(r.side==='make'?'No recipe in this pack makes it: it is found, dropped or traded.':'Nothing in this pack uses it.')+'</div>')+
     '<div class="mf-note" style="margin-top:8px">Recipes from your pack (vanilla and mods). Edit them in the Recipe editor: <a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'item/'+esc(r.id)+'\'">Open '+esc(r.name)+'</a></div>';
 }
@@ -2956,15 +2959,19 @@ function mcThing(el,kind,id){
   return api('/api/minecraft/thing?kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id)).then(t=>{
     const back='<a class="mp-back" onclick="history.back()">← Back</a>';
     if(!t.has_data){ el.innerHTML=back+'<h2>'+esc(id)+'</h2><div class="mf-note">No scanned release has it.</div>'; return; }
-    const c=_KIND_C[kind]||'#8a8f98', first=t.history.find(h=>h.has), now=t.history[t.history.length-1];
+    const c=_KIND_C[kind]||'#8a8f98', first=t.history.find(h=>h.has), now=t.history[t.history.length-1], src=t.source||{};
+    const srcBadge='<a class="pill-btn" style="--c:'+(src.vanilla?'#4fbf8a':'#6aa7ff')+'" title="where it comes from" onclick="location.hash=\''+(src.vanilla?'mc':'mod/'+esc(src.mod))+'\'">'+(src.vanilla?'⛏ ':'')+esc(src.name||'')+'</a>';
     const pic=['item','block'].includes(kind)||(kind==='entity_type'&&!t.egg)?_craftImg(t.id,64):'';
-    el.innerHTML='<div class="mp-head"><div class="th-head"><span class="th-big" style="--c:'+c+'">'+pic+'<b'+(pic?' style="display:none"':'')+'>'+esc(t.name[0])+'</b></span><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+'</div></div></div>'+back+'</div>'+
+    el.innerHTML='<div class="mp-head"><div class="th-head"><span class="th-big" style="--c:'+c+'">'+pic+'<b'+(pic?' style="display:none"':'')+'>'+esc(t.name[0])+'</b></span><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+'</div><div style="margin-top:6px">'+srcBadge+'</div></div></div>'+back+'</div>'+
+      (!now?'<div class="mc-strip" style="grid-template-columns:1fr 1fr 1fr"><div class="mc-stat"><div class="mc-stat-h">Comes from</div>'+srcBadge+'<div class="mf-note">a mod, not plain Minecraft</div></div>'+
+        '<div class="mc-stat"><div class="mc-stat-h">In your pack</div><div class="mc-stat-n">Yes</div><div class="mf-note">'+esc(t.pack)+'</div></div>'+
+        '<div class="mc-stat"><div class="mc-stat-h">Edit</div><a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'item/'+esc(t.id)+'\'">Open in the Recipe editor</a></div></div>':
       '<div class="mc-strip" style="grid-template-columns:1fr 1fr 1fr"><div class="mc-stat"><div class="mc-stat-h">Kind</div><a class="pill-btn" style="--c:'+c+'" onclick="location.hash=\'mc/all/'+encodeURIComponent(kind)+'\'">All '+esc(t.label.toLowerCase())+' →</a></div>'+
       '<div class="mc-stat"><div class="mc-stat-h">First seen</div><div class="mc-stat-n">'+esc(first?first.mc:'—')+'</div><div class="mf-note">'+(first&&first.mc===t.oldest?'already in the oldest scanned release, so it may be older':'')+'</div></div>'+
-      '<div class="mc-stat"><div class="mc-stat-h">In the newest scanned ('+esc(now.mc)+')</div><div class="mc-stat-n">'+(now.has?'Yes':'Removed')+'</div>'+(t.in_pack?'<a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'item/'+esc(t.id)+'\'">Open in your pack</a>':'')+'</div></div>'+
+      '<div class="mc-stat"><div class="mc-stat-h">In the newest scanned ('+esc(now.mc)+')</div><div class="mc-stat-n">'+(now.has?'Yes':'Removed')+'</div>'+(t.in_pack?'<a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'item/'+esc(t.id)+'\'">Open in the Recipe editor</a>':'')+'</div></div>')+
       (t.in_pack&&['item','block'].includes(kind)?'<div class="mp-tabs"><a class="mp-tab on" data-t="ov" onclick="mpTab(\'ov\')">Overview</a><a class="mp-tab" data-t="rec" onclick="mpTab(\'rec\');thRecipes(\''+esc(t.id)+'\')">Recipes</a></div>':'')+
       '<div class="mp-pane" data-t="ov">'+
-      '<div class="mp-sec"><b>In the game</b> <span class="mf-note">releases that have it; a whole line in one bubble when every release in it does</span><div class="mc-hist">'+_histCells(t.history,c)+'</div></div>'+
+      (!now?'':'<div class="mp-sec"><b>In the game</b> <span class="mf-note">releases that have it; a whole line in one bubble when every release in it does</span><div class="mc-hist">'+_histCells(t.history,c)+'</div></div>')+
       (t.egg?'<div class="mp-sec"><b>Spawn egg</b> <span class="mf-note">how this mob gets into the world from an inventory</span><div class="mc-egg">'+_tile('item',t.egg.id,{name:t.egg.name,star:t.egg.in_pack})+
         '<div>'+(t.egg.recipes.length?'<div><b>'+t.egg.recipes.length+'</b> recipe'+(t.egg.recipes.length>1?'s':'')+' in '+esc(t.pack)+' make it:</div>'+t.egg.recipes.map(r=>'<div class="mf-note">'+esc(r.id)+(r.type?' · '+esc(r.type):'')+'</div>').join(''):
           '<div class="mc-warn" style="margin:0">No recipe makes it, in plain Minecraft or in '+esc(t.pack)+'. Players can only get it in creative mode. If this mob should be brought into the world, add a recipe for the egg.</div>')+'</div></div></div>':'')+
@@ -2973,11 +2980,11 @@ function mcThing(el,kind,id){
         '<div class="mp-wrow"><span><b>In '+esc(t.pack)+'</b></span><div>'+(t.made.pack.length?t.made.pack.map(r=>'<div><a class="pill-btn" style="--c:#8fbf60" onclick="location.hash=\'item/'+esc(t.made.item)+'\'">'+esc(r.type.split(':').pop().replace(/_/g,' '))+'</a> <span class="mf-note">'+esc(r.id)+'</span></div>').join(''):'<span class="mf-note">No recipe makes it'+(t.in_pack||t.twin?'':' (not in this pack)')+'.</span>')+'</div></div>'+
         '<div class="mp-wrow"><span><b>In plain Minecraft</b></span><div class="th-grid">'+(t.made.game.length?t.made.game.map(r=>_tile('recipe',r,{name:r.split(':').pop().replace(/_/g,' ')})).join(''):'<span class="mf-note">No recipe; found, dropped or traded.</span>')+'</div></div></div></div>':'')+
       (t.spawns?'<div class="mp-sec"><b>Spawns</b><div class="mc-egg">'+_tile('entity_type',t.spawns.id,{name:t.spawns.name,icon:t.id})+'</div></div>':'')+
-      '<div class="mp-sec"><b>Find out more</b> '+_linkPill(t.wiki,'Minecraft Wiki: '+t.name)+
+      (t.wiki?'':'')+'<div class="mp-sec"'+(t.wiki?'':' hidden')+'><b>Find out more</b> '+_linkPill(t.wiki||'','Minecraft Wiki: '+t.name)+
         (Object.values(t.related).some(a=>a.length)?'<div class="mf-note">In the game ('+esc(t.related_in)+'):</div><div class="mp-lines2">'+[['recipe','Recipes that name it'],['advancement','Advancements'],['loot_table','Loot tables']].filter(k=>t.related[k[0]].length).map(k=>'<div class="mp-wrow"><span><b>'+k[1]+'</b></span><div class="th-grid">'+t.related[k[0]].map(x=>_tile(k[0],x,{name:x.split(':').pop().replace(/_/g,' ')})).join('')+'</div></div>').join('')+'</div>':'')+'</div>'+
       (t.events.length?'<div class="mp-sec"><b>Changes</b><div class="mp-lines2">'+t.events.map(e=>'<div class="mp-wrow"><span><b>'+(e.what==='added'?'Added':'Removed')+' in '+esc(e.mc)+'</b></span><div>'+
         (e.notes.length?'<div class="mf-note">What Mojang said:</div><div class="mp-lines">'+e.notes.map(n=>'<div>'+esc(n)+'</div>').join('')+'</div>':'<div class="mf-note">Mojang\'s notes for '+esc(e.mc)+' do not mention it by name.</div>')+'</div></div>').join('')+'</div></div>':
-        '<div class="mf-note">No change across the scanned releases.</div>')+'</div>'+
+        (now?'<div class="mf-note">No change across the scanned releases.</div>':''))+'</div>'+
       '<div class="mp-pane" data-t="rec" hidden><div id="th-rec" class="loading">Loading recipes…</div></div>';
   });
 }
