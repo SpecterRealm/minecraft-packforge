@@ -69,6 +69,9 @@ Tickets hold the bigger work; this list is for decisions and checks.
       same name (armor stand, boats, trident, snowball…). Their pages link to each other ("As an item" / "In the world")
       and show "How it is made" (recipes in your pack and in plain Minecraft). Mobs are left out, since
       minecraft:chicken the item is raw chicken. Entity tiles say "also an item".
+- [ ] **Recipes tab** on Minecraft item and block pages (when your pack has it): How to make it / What it is used in,
+      a From filter per mod (Minecraft first), crafting grids 6 a page with arrows. "Used in" stops at 50 (the item
+      page's cap). Editing stays in the Recipe editor (button at the bottom).
 - [ ] **Spawn eggs**: a mob page shows its egg and the recipes in your pack that make it, with a warning when none do
       (creative only); an egg's page links back to its mob. Groups by "has an egg" for now.
 - [ ] **Thing history** shows only releases that have it; a line where every release has it is one bubble ("26.x all 6").
