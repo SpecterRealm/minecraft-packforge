@@ -710,6 +710,15 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .mc-miss{display:none!important}
 .mc-pages{display:flex;gap:6px;justify-content:flex-end;padding:6px 12px}.mc-pg{padding:3px 10px;border-radius:999px;border:1px solid #ffffff33;cursor:pointer;font-size:12px}.mc-pg.on{background:#6aa7ff33;border-color:#6aa7ff}
 .mc-stat-sub{font-size:13px;font-weight:400;opacity:.75}
+.th-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:6px 0}
+.th-tile{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;cursor:pointer;background:color-mix(in srgb,var(--c) 10%,#1d2026);border:1px solid #ffffff14;border-left:4px solid var(--c);color:#e8e8e8;text-decoration:none;min-height:44px}
+.th-tile:hover{background:color-mix(in srgb,var(--c) 25%,#1d2026)}.th-tile[hidden]{display:none}
+.th-tile.gone{border-left-style:dashed;opacity:.75}.th-tile.gone .th-name{text-decoration:line-through}
+.th-ic{flex:none;width:32px;height:32px;border-radius:6px;background:#00000040;display:flex;align-items:center;justify-content:center}.th-ic b{color:var(--c);font-size:16px}
+.th-txt{display:flex;flex-direction:column;min-width:0}.th-name{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.th-tag{font-size:11px;opacity:.7}
+.cat-group{margin:14px 0}.cat-group[hidden]{display:none}.cat-gh{font-size:15px;font-weight:700;padding:4px 0;border-bottom:1px solid #ffffff1f;margin-bottom:6px}
+.cat-jump{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0;position:sticky;top:0;background:#16181c;padding:6px 0;z-index:2}
+.mc-egg{display:grid;grid-template-columns:240px 1fr;gap:12px;align-items:start;margin-top:6px}
 .pill-btn.sel{background:color-mix(in srgb,var(--c) 70%,transparent);font-weight:700}.pill-btn[hidden]{display:none}
 .cat-since{font-size:10.5px;opacity:.8;padding:0 5px;border-radius:999px;background:#0000004d;margin-left:2px}
 .nav-menu-h{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;opacity:.55;padding:8px 12px 2px}
@@ -2776,13 +2785,17 @@ let _mcData=null;
 const _idName=id=>id.split(':').pop().split('/').pop().replace(/_/g,' ').replace(/^./,c=>c.toUpperCase());
 const _KIND_C={entity_type:'#e0a040',item:'#6aa7ff',block:'#b98a5a','worldgen/biome':'#4fbf8a','worldgen/structure':'#9a8cff',enchantment:'#c77dff',mob_effect:'#ff8fb1',potion:'#ff8fb1',
   trim_pattern:'#5fd0d0',trim_material:'#5fd0d0',painting_variant:'#f0c060',jukebox_song:'#f0c060',banner_pattern:'#f0c060',instrument:'#f0c060',wolf_variant:'#e0a040',recipe:'#8fbf60',advancement:'#ffd34d'};
+function _tile(kind,id,o){ o=o||{}; const icon=o.icon||(kind==='item'||kind==='block'?id:null), name=o.name||_idName(id);
+  return '<a class="th-tile'+(o.gone?' gone':'')+'" style="--c:'+(_KIND_C[kind]||'#8a8f98')+'" data-n="'+esc(name.toLowerCase())+'" data-l="'+esc(o.line||'')+'" title="'+esc(id)+'" onclick="location.hash=\'mc/t/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id)+'\'">'+
+    '<span class="th-ic">'+(icon?_craftImg(icon,28):'')+'<b'+(icon?' style="display:none"':'')+'>'+esc(name[0]||'?')+'</b></span><span class="th-txt"><span class="th-name">'+(o.gone?'− ':'')+esc(name)+'</span>'+
+    (o.tag||o.star?'<span class="th-tag">'+(o.tag?esc(o.tag):'')+(o.star?' ★ in your pack':'')+'</span>':'')+'</span></a>'; }
 const _thingBtn=(kind,id,gone)=>'<a class="pill-btn'+(gone?' gone':'')+'" style="--c:'+(_KIND_C[kind]||'#8a8f98')+'" title="'+(gone?'removed: ':'')+esc(id)+'" onclick="location.hash=\'mc/t/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id)+'\'">'+(gone?'− ':'')+esc(_idName(id))+'</a>';
 function _mcChanges(ch){
   if(!ch) return '';
   if(!ch.shown.length&&!ch.under_the_hood.length) return '<div class="mf-note">Nothing added or removed in the game\'s lists.</div>';
-  return '<div class="mp-lines2">'+ch.shown.map(k=>'<div class="mp-wrow"><span><b style="color:'+(_KIND_C[k.kind]||'inherit')+'">'+esc(k.label)+'</b><br><span class="mf-note">'+(k.added.length?'+'+k.added.length+' new':'')+(k.removed.length?' −'+k.removed.length+' gone':'')+'</span></span><div class="pill-wrap">'+
-      (k.added.length>60?'<details><summary class="mf-note">show the '+k.added.length+' new</summary>':'')+k.added.map(x=>_thingBtn(k.kind,x)).join('')+(k.added.length>60?'</details>':'')+
-      k.removed.map(x=>_thingBtn(k.kind,x,true)).join('')+'</div></div>').join('')+'</div>'+
+  return '<div class="mp-lines2">'+ch.shown.map(k=>'<div class="mp-wrow"><span><b style="color:'+(_KIND_C[k.kind]||'inherit')+'">'+esc(k.label)+'</b><br><span class="mf-note">'+(k.added.length?'+'+k.added.length+' new':'')+(k.removed.length?' −'+k.removed.length+' gone':'')+'</span></span><div>'+
+      (k.added.length>40?'<details><summary class="mf-note">show the '+k.added.length+' new</summary>':'')+'<div class="th-grid">'+k.added.map(x=>_tile(k.kind,x)).join('')+'</div>'+(k.added.length>40?'</details>':'')+
+      (k.removed.length?'<div class="th-grid" style="margin-top:6px">'+k.removed.map(x=>_tile(k.kind,x,{gone:true,tag:'removed'})).join('')+'</div>':'')+'</div></div>').join('')+'</div>'+
     (ch.under_the_hood.length?'<details class="mp-sec"><summary class="mf-note">Under the hood: '+ch.under_the_hood.length+' more lists changed (sounds, particles, game rules…)</summary><div class="up-list">'+
       ch.under_the_hood.map(k=>'<span class="cat-pill sm" style="--c:#8a8f98">'+esc(k.kind)+(k.added?' +'+k.added:'')+(k.removed?' −'+k.removed:'')+'</span>').join(' ')+'</div></details>':'');
 }
@@ -2802,7 +2815,7 @@ function _mcNotes(n){
 function mcJump(id){ const d=document.getElementById(id); if(!d) return; d.open=true; let p=d.nextElementSibling; while(p&&p.classList.contains('mc-nsec')&&!p.classList.contains('l1')){ p.open=true; p=p.nextElementSibling; } d.scrollIntoView({behavior:'smooth',block:'start'}); }
 function mcFind(q){
   q=q.toLowerCase().trim(); let hits=0;
-  document.querySelectorAll('#mc-page .mc-nline,#mc-page .pill-wrap .pill-btn').forEach(e=>{ const m=!q||e.textContent.toLowerCase().includes(q); e.classList.toggle('mc-miss',!m); if(q&&m) hits++; });
+  document.querySelectorAll('#mc-page .mc-nline,#mc-page .th-grid .th-tile').forEach(e=>{ const m=!q||e.textContent.toLowerCase().includes(q); e.classList.toggle('mc-miss',!m); if(q&&m) hits++; });
   document.querySelectorAll('#mc-page .mc-nsec').forEach(d=>{ const own=d.querySelector('summary').textContent.toLowerCase().includes(q), lines=!!d.querySelector('.mc-nline:not(.mc-miss)');
     d.classList.toggle('mc-miss',!!q&&!own&&!lines); if(q) d.open=own||lines; if(own&&q) d.querySelectorAll('.mc-nline').forEach(l=>l.classList.remove('mc-miss')); });
   const c=document.getElementById('mc-find-n'); if(c) c.textContent=q?hits+' found':'';
@@ -2901,15 +2914,19 @@ function mcCatalog(el,kind){
       '<div class="pill-wrap" style="margin:10px 0">'+d.kinds.map(k=>'<a class="pill-btn'+(k.kind===kind?' sel':'')+'" style="--c:'+(_KIND_C[k.kind]||'#8a8f98')+'" onclick="location.hash=\'mc/all/'+encodeURIComponent(k.kind)+'\'">'+esc(k.label)+' <span class="mf-note">'+k.count+'</span></a>').join('')+'</div>'+
       '<div class="mc-findbar"><input class="mf-find" id="cat-find" placeholder="Find a '+esc(d.label.toLowerCase())+' name…" value="'+esc(_catQ)+'" oninput="_catQ=this.value;catFilter()">'+
       '<select id="cat-since" onchange="catFilter()"><option value="">any release</option>'+lines.map(l=>'<option value="'+esc(l)+'">new in '+esc(l)+'</option>').join('')+'</select><span class="mf-note" id="cat-n"></span></div>'+
-      '<div class="pill-wrap" id="cat-list">'+cur.map(t=>'<a class="pill-btn" style="--c:'+c+'" data-n="'+esc(t.name.toLowerCase())+'" data-l="'+esc(t.since===d.oldest?'':_mcLine(t.since))+'" onclick="location.hash=\'mc/t/'+encodeURIComponent(kind)+'/'+encodeURIComponent(t.id)+'\'">'+esc(t.name)+
-        (t.since!==d.oldest?' <span class="cat-since">'+esc(t.since)+'</span>':'')+(pack.has(t.id)?' <span class="cat-since" title="in your pack">★</span>':'')+'</a>').join('')+'</div>'+
-      (gone.length?'<details class="mp-sec"><summary><b>Removed along the way</b> <span class="mf-note">'+gone.length+'</span></summary><div class="pill-wrap">'+gone.map(t=>'<a class="pill-btn gone" style="--c:'+c+'" onclick="location.hash=\'mc/t/'+encodeURIComponent(kind)+'/'+encodeURIComponent(t.id)+'\'">'+esc(t.name)+' <span class="cat-since">last in '+esc(t.gone_after)+'</span></a>').join('')+'</div></details>':'')+
+      '<div id="cat-list">'+(()=>{ const groups={}; cur.forEach(t=>{ const g=t.group||(/[a-z]/i.test(t.name[0])?t.name[0].toUpperCase():'#'); (groups[g]=groups[g]||[]).push(t); });
+        const keys=Object.keys(groups).sort((a,b)=>kind==='entity_type'?['Mobs','Boats, rafts and minecarts','Thrown, fired and effects','Other'].indexOf(a)-['Mobs','Boats, rafts and minecarts','Thrown, fired and effects','Other'].indexOf(b):a.localeCompare(b));
+        return (keys.length>4?'<div class="cat-jump">'+keys.map(k=>'<a class="mc-pg" onclick="document.getElementById(\'cg-'+esc(k.replace(/\W/g,''))+'\').scrollIntoView({behavior:\'smooth\'})">'+esc(k.length>2?k.split(' ')[0]:k)+'</a>').join('')+'</div>':'')+
+          keys.map(k=>'<div class="cat-group" id="cg-'+esc(k.replace(/\W/g,''))+'"><div class="cat-gh">'+esc(k)+' <span class="mf-note">'+groups[k].length+'</span></div><div class="th-grid">'+
+            groups[k].map(t=>_tile(kind,t.id,{name:t.name,line:t.since===d.oldest?'':_mcLine(t.since),tag:t.since!==d.oldest?'new in '+t.since:'',star:pack.has(t.id)||(t.egg&&pack.has(t.egg))})).join('')+'</div></div>').join(''); })()+'</div>'+
+      (gone.length?'<details class="mp-sec"><summary><b>Removed along the way</b> <span class="mf-note">'+gone.length+'</span></summary><div class="th-grid">'+gone.map(t=>_tile(kind,t.id,{name:t.name,gone:true,tag:'last in '+t.gone_after})).join('')+'</div></details>':'')+
       '<div class="mf-note" style="margin-top:8px">A release tag shows when it came in (since '+esc(d.oldest)+', the oldest scanned); no tag means it was already there. ★ = in your pack.</div>';
     catFilter();
   });
 }
 function catFilter(){ const q=(_catQ||'').toLowerCase().trim(), l=(document.getElementById('cat-since')||{}).value||''; let n=0;
-  document.querySelectorAll('#cat-list .pill-btn').forEach(a=>{ const ok=(!q||a.dataset.n.includes(q))&&(!l||a.dataset.l===l); a.hidden=!ok; if(ok) n++; });
+  document.querySelectorAll('#cat-list .th-tile').forEach(a=>{ const ok=(!q||a.dataset.n.includes(q))&&(!l||a.dataset.l===l); a.hidden=!ok; if(ok) n++; });
+  document.querySelectorAll('#cat-list .cat-group').forEach(g=>g.hidden=!g.querySelector('.th-tile:not([hidden])'));
   const e=document.getElementById('cat-n'); if(e) e.textContent=n+' shown'; }
 function mcThing(el,kind,id){
   return api('/api/minecraft/thing?kind='+encodeURIComponent(kind)+'&id='+encodeURIComponent(id)).then(t=>{
@@ -2921,8 +2938,12 @@ function mcThing(el,kind,id){
       '<div class="mc-stat"><div class="mc-stat-h">First seen</div><div class="mc-stat-n">'+esc(first?first.mc:'—')+'</div><div class="mf-note">'+(first&&first.mc===t.oldest?'already in the oldest scanned release, so it may be older':'')+'</div></div>'+
       '<div class="mc-stat"><div class="mc-stat-h">In the newest scanned ('+esc(now.mc)+')</div><div class="mc-stat-n">'+(now.has?'Yes':'Removed')+'</div>'+(t.in_pack?'<a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'item/'+esc(t.id)+'\'">Open in your pack</a>':'')+'</div></div>'+
       '<div class="mp-sec"><b>In the game</b> <span class="mf-note">releases that have it; a whole line in one bubble when every release in it does</span><div class="mc-hist">'+_histCells(t.history,c)+'</div></div>'+
+      (t.egg?'<div class="mp-sec"><b>Spawn egg</b> <span class="mf-note">how this mob gets into the world from an inventory</span><div class="mc-egg">'+_tile('item',t.egg.id,{name:t.egg.name,star:t.egg.in_pack})+
+        '<div>'+(t.egg.recipes.length?'<div><b>'+t.egg.recipes.length+'</b> recipe'+(t.egg.recipes.length>1?'s':'')+' in '+esc(t.pack)+' make it:</div>'+t.egg.recipes.map(r=>'<div class="mf-note">'+esc(r.id)+(r.type?' · '+esc(r.type):'')+'</div>').join(''):
+          '<div class="mc-warn" style="margin:0">No recipe makes it, in plain Minecraft or in '+esc(t.pack)+'. Players can only get it in creative mode. If this mob should be brought into the world, add a recipe for the egg.</div>')+'</div></div></div>':'')+
+      (t.spawns?'<div class="mp-sec"><b>Spawns</b><div class="mc-egg">'+_tile('entity_type',t.spawns.id,{name:t.spawns.name,icon:t.id})+'</div></div>':'')+
       '<div class="mp-sec"><b>Find out more</b> '+_linkPill(t.wiki,'Minecraft Wiki: '+t.name)+
-        (Object.values(t.related).some(a=>a.length)?'<div class="mf-note">In the game ('+esc(t.related_in)+'):</div><div class="mp-lines2">'+[['recipe','Recipes'],['advancement','Advancements'],['loot_table','Loot tables']].filter(k=>t.related[k[0]].length).map(k=>'<div class="mp-wrow"><span><b>'+k[1]+'</b></span><div class="pill-wrap">'+t.related[k[0]].map(x=>_thingBtn(k[0],x)).join('')+'</div></div>').join('')+'</div>':'')+'</div>'+
+        (Object.values(t.related).some(a=>a.length)?'<div class="mf-note">In the game ('+esc(t.related_in)+'):</div><div class="mp-lines2">'+[['recipe','Recipes'],['advancement','Advancements'],['loot_table','Loot tables']].filter(k=>t.related[k[0]].length).map(k=>'<div class="mp-wrow"><span><b>'+k[1]+'</b></span><div class="th-grid">'+t.related[k[0]].map(x=>_tile(k[0],x,{name:x.split(':').pop().replace(/_/g,' ')})).join('')+'</div></div>').join('')+'</div>':'')+'</div>'+
       (t.events.length?'<div class="mp-sec"><b>Changes</b><div class="mp-lines2">'+t.events.map(e=>'<div class="mp-wrow"><span><b>'+(e.what==='added'?'Added':'Removed')+' in '+esc(e.mc)+'</b></span><div>'+
         (e.notes.length?'<div class="mf-note">What Mojang said:</div><div class="mp-lines">'+e.notes.map(n=>'<div>'+esc(n)+'</div>').join('')+'</div>':'<div class="mf-note">Mojang\'s notes for '+esc(e.mc)+' do not mention it by name.</div>')+'</div></div>').join('')+'</div></div>':
         '<div class="mf-note">No change across the scanned releases.</div>');

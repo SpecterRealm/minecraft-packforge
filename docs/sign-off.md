@@ -59,6 +59,11 @@ Tickets hold the bigger work; this list is for decisions and checks.
       loaders plus "In the game" (mobs, items, blocks, biomes… of plain Minecraft). Items ▾ is still your pack's items
       (vanilla plus mods). Keep these apart, or merge into one "Things" page that shows vanilla and mod things together?
       And which goes first, Mods or Modpack?
+- [ ] **Tiles instead of pill walls** on the Minecraft pages: a grid of cards (icon, name, "new in" tag, ★ in your pack),
+      grouped (mobs: Mobs / Boats, rafts and minecarts / Thrown, fired and effects / Other; other kinds: by first
+      letter with a jump bar). Mobs show their first letter until there are real mob pictures. Easier to scan?
+- [ ] **Spawn eggs**: a mob page shows its egg and the recipes in your pack that make it, with a warning when none do
+      (creative only); an egg's page links back to its mob. Groups by "has an egg" for now.
 - [ ] **Thing history** shows only releases that have it; a line where every release has it is one bubble ("26.x all 6").
 
 - [ ] **Release pages, "What it added"**: from the game's own data (the server jar's data generator, diffed against the

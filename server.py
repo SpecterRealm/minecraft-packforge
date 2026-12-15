@@ -1236,9 +1236,21 @@ class PackData:
         for e in events:
             e["notes"] = _mcm.note_mentions(self.library_dir, e["mc"], name)
         label = dict(_mcm.SHOWN).get(kind, kind)
+        newest_reg = next((r for r in (_mcm.load_registries(self.library_dir, m) for m in rels) if r is not None), {})
+        egg = spawns = None
+        if kind == "entity_type":
+            eid = ident + "_spawn_egg"
+            if eid in set(newest_reg.get("item", [])) or eid in self.items:
+                egg = {"id": eid, "name": _mcm.display_name(eid), "in_pack": eid in self.items,
+                       "recipes": [_recipe_summary(r, self.recipes[r], self.name_of) for r in self.recipes_by_result.get(eid, [])[:20]]}
+        elif kind == "item" and ident.endswith("_spawn_egg"):
+            mob = ident[: -len("_spawn_egg")]
+            if mob in set(newest_reg.get("entity_type", [])):
+                spawns = {"id": mob, "name": _mcm.display_name(mob)}
         last = next(h["mc"] for h in reversed(hist) if h["has"]) if any(h["has"] for h in hist) else hist[-1]["mc"]
         return {"has_data": True, "kind": kind, "label": label, "id": ident, "name": name[:1].upper() + name[1:],
                 "history": hist, "events": events, "oldest": hist[0]["mc"], "wiki": _mcm.wiki_thing(ident),
+                "egg": egg, "spawns": spawns, "pack": self.ref.name,
                 "related": _mcm.related(_mcm.load_registries(self.library_dir, last) or {}, ident), "related_in": last,
                 "in_pack": ident in self.items if kind in ("item", "block") else False}
 
@@ -1249,6 +1261,14 @@ class PackData:
         reg = _mcm.load_registries(self.library_dir, newest) if newest else {}
         kinds = [{"kind": k, "label": lab, "count": len(reg.get(k, []))} for k, lab in _mcm.SHOWN if reg.get(k)]
         c = _mcm.catalog(self.library_dir, rels, kind) if kind else {}
+        if kind == "entity_type" and c.get("things"):
+            items = set(reg.get("item", []))
+            for t in c["things"]:
+                t["egg"] = t["id"] + "_spawn_egg" if t["id"] + "_spawn_egg" in items else None
+                n = t["id"].split(":")[-1]
+                t["group"] = ("Mobs" if t["egg"] else "Boats, rafts and minecarts" if re.search(r"(boat|raft|minecart)$", n)
+                              else "Thrown, fired and effects" if re.search(r"(arrow|potion|pearl|snowball|egg|fireball|trident|charge|skull|bobber|firework|experience|bottle|ball|spit|bullet|fangs|cloud|bolt|tnt|block|eye_of_ender|shulker_bullet|item)$", n)
+                              else "Other")
         return {"has_data": bool(newest), "kinds": kinds, "kind": kind, "label": dict(_mcm.SHOWN).get(kind, kind), **c,
                 "in_pack": sorted(i for i in self.items if i.startswith("minecraft:")) if kind in ("item", "block") else []}
 
