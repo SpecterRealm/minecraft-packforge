@@ -27,7 +27,7 @@ import packexport  # noqa: E402
 from quests import Book
 from layering import load_config as _layers_config, raw_items as _raw_items
 from layering import harvest as _harvest
-from layering.depth import blocker as _blocker, compute_depths as _compute_depths, recipe_index as _recipe_index
+from layering.depth import blocker as _blocker, compute_depths as _compute_depths, recipe_index as _recipe_index, ingredient_slots as _ingredient_slots
 from layering.stations import StationMap as _StationMap, write_pack_table as _write_stations
 from layering import mapping as _mapping
 from layering.jei import runtime_recipes as _runtime_recipes
@@ -43,6 +43,7 @@ import modcards as _mc
 import packissues as _pi
 import overlap as _ov
 import compare as _cmp
+import glossary as _glossary
 import library as _lib
 from library import review as _review
 import categories as _cat
@@ -54,7 +55,8 @@ from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
 from questlayout.compact import compact as _compact_layout
 from questlayout.plan import graph_of, _score as _layout_score, pick_focus  # noqa: E402
-from edits import EditStore, new_recipe_id, validate_recipe  # noqa: E402
+from edits import EDITABLE, EditStore, TagEditStore, new_recipe_id, validate_recipe, validate_tag_id  # noqa: E402
+from edits import check as _check  # noqa: E402
 from registry import PackRef, Registry, RegistryError, load_registry, pack_status  # noqa: E402
 
 BRAND_DIR = Path(__file__).resolve().parent / "brand"
@@ -95,7 +97,11 @@ class PackData:
         self.edit_store = EditStore(ref.edits_path)
         self._layout_cache: dict = {}
         self.edit_store.apply(self.recipes)
-        self.tags: dict[str, Any] = snap.get("tags", {})
+        self.tags: dict[str, Any] = dict(snap.get("tags") or {})
+        # The pack's own item tags stay available so a tag edit can be reverted; edits are applied over them.
+        self.original_item_tags: dict[str, list[str]] = self.tags.get("item") or {}
+        self.tag_edit_store = TagEditStore(ref.tag_edits_path)
+        self.tags["item"] = self.tag_edit_store.apply(self.original_item_tags)
         self.sources: dict[str, Any] = snap.get("sources", {})
 
         milestones_path = self.milestones_path()
@@ -212,12 +218,13 @@ class PackData:
                                       jei_file=self.ref.workspace_dir / "capture" / "mod" / "jei.json")
         raw = _raw_items(set(self.items), self.tags.get("item", {}), self.sources, self.layers_config) | {_mapping.WORLD}
         self.hand_sources = _mapping.load_sources(self.ref.workspace_dir / "sources.json")
-        for k in ("_stuck_cache", "_by_out", "_roots_cache", "_uses", "_cats", "_review", "_conflicts", "_cfg_index"):
+        for k in ("_check_given", "_stuck_cache", "_by_out", "_roots_cache", "_uses", "_cats", "_review", "_conflicts", "_cfg_index"):
             self.__dict__.pop(k, None)
         harvest, self.harvest_gated = [], set()
         if self.layers_config.get("harvest_needs_tools", True):
             harvest, self.harvest_gated = self._harvest_recipes(raw)
             raw = raw - self.harvest_gated
+        self.given_items = raw | set(self.hand_sources)     # had without a recipe; read by check_recipe
         depth = {i: d for i, d in _compute_depths(list(self.recipes.values()) + _runtime_recipes(self.ref.workspace_dir / "capture" / "mod" / "jei.json", set(self.items)) + _mapping.source_recipes(self.hand_sources) + harvest, self.tags.get("item", {}), raw, mods={i.split(':')[0] for i in self.items}, stations=self.stations).items() if i in self.items}
         top = max(depth.values(), default=0)
         self.layers: list[list[str]] = [sorted(i for i, d in depth.items() if d == n) for n in range(top + 1)]
@@ -251,6 +258,25 @@ class PackData:
     # -----------------------------------------------------------------------
     # API helpers
     # -----------------------------------------------------------------------
+
+    def all_items(self, q: str = "", source: str = "all", offset: int = 0, limit: int = 300) -> dict:
+        """Every item in the pack A to Z by name (source: all, mods, vanilla), a page of it, and where each letter starts."""
+        key = "_allitems"
+        if key not in self.__dict__:
+            self._allitems = sorted(((self.name_of(i), i) for i in self.items), key=lambda x: (str(x[0]).lower(), x[1]))
+        rows = self._allitems
+        if source in ("mods", "vanilla"):
+            rows = [r for r in rows if r[1].startswith("minecraft:") == (source == "vanilla")]
+        if q.strip():
+            ql = q.lower().strip()
+            rows = [r for r in rows if ql in str(r[0]).lower() or ql in r[1].lower()]
+        letters: dict[str, int] = {}
+        for n, (name, _) in enumerate(rows):
+            c = str(name)[:1].upper()
+            letters.setdefault(c if c.isalpha() else "#", n)
+        page = rows[offset:offset + limit]
+        return {"total": len(rows), "offset": offset, "limit": limit, "letters": letters,
+                "items": [{"id": i, "name": name, "mod": _mod_display(self.items.get(i, {}).get("mod") or i.split(":")[0])} for name, i in page]}
 
     def search_items(self, q: str, mod: str, tag: str, tier: str, limit: int,
                      layer: str = "", offset: int = 0) -> tuple[list[dict], int]:
@@ -756,7 +782,213 @@ class PackData:
             _lib.update(self.library_dir, str(body.get("mod", "")), body.get("fields"), body.get("item"), body.get("facts"))
         except ValueError as e:
             return str(e)
+        if "categories" in (body.get("facts") or {}) or "categories" in (body.get("fields") or {}):
+            self.__dict__.pop("_cats", None)            # the mod's categories are rebuilt from its items
+        self.__dict__.pop("_reports", None)
         return None
+
+    def mod_leans(self) -> dict[str, Counter]:
+        """Per mod: how many of its items carry a label in each group (an item counts once per group)."""
+        if "_leans" not in self.__dict__ or self._leans[0] is not self.categories():
+            cats = self.categories()
+            out: dict[str, Counter] = {}
+            for i, it in self.items.items():
+                gs = {_cat.label_group(c) for c in (cats["items"].get(i) or {}).get("categories", [])}
+                if gs:
+                    out.setdefault(it.get("mod", i.split(":")[0]), Counter()).update(gs)
+            self._leans = (cats, out)
+        return self._leans[1]
+
+    def pack_lean(self) -> dict:
+        """What the pack mostly is: each mod votes for the top 3 groups of its own items; groups counted by mods."""
+        votes: Counter = Counter()
+        by: dict[str, list] = {}
+        for mod, c in self.mod_leans().items():
+            if mod == "minecraft":
+                continue
+            for g, _ in c.most_common(3):
+                votes[g] += 1
+                by.setdefault(g, []).append(mod)
+        return {"mods": sum(1 for m in self.mod_leans() if m != "minecraft"),
+                "groups": [{"group": g, "mods": n, "color": _cat.GROUP_COLORS[g],
+                            "sample": sorted(by[g], key=lambda m: -self.mod_leans()[m][g])[:12]} for g, n in votes.most_common()]}
+
+    REPORTS = (
+        ("items-no-cats", "item", "Items with no category", "Nothing guessed and nothing labelled: open one and label it on its Categories tab."),
+        ("items-no-picture", "item", "Items with no picture", "No texture captured for it, so it shows a blank or a letter."),
+        ("items-no-tags", "item", "Items with no tags", "In no item tag, so no recipe or JEI group can take it as \"any of these\"."),
+        ("mods-no-cats", "mod", "Mods with no category", "Neither its items nor its description gave it a category."),
+        ("mods-no-library", "mod", "Mods with no library data", "No summary and no links in the mod library yet. Only mods that are a jar of their own: libraries bundled inside another mod come with it."),
+        ("mods-no-tags", "mod", "Mods that name no tags", "It adds items but no #mod:... tag of its own."),
+    )
+
+    def _report_rows(self, rid: str) -> list[dict]:
+        """One report's rows: {id, name, mod, note}, A to Z by name."""
+        tagged = {i for m in self.tags.get("item", {}).values() for i in m if isinstance(i, str)}
+        cats = self.categories()
+        mods = {it.get("mod", i.split(":")[0]) for i, it in self.items.items()}
+        rows: list[dict] = []
+        if rid == "items-no-tags":
+            rows = [{"id": i} for i in self.items if i not in tagged]
+        elif rid == "items-no-cats":
+            rows = [{"id": i} for i in self.items if not (cats["items"].get(i) or {}).get("categories")]
+        elif rid == "items-no-picture":
+            tex = self.textures_dir
+            rows = [{"id": i} for i in self.items if ":" in i and not (tex / i.split(":")[0] / (i.split(":", 1)[1] + ".png")).is_file()]
+        elif rid == "mods-no-tags":
+            named = {t.split(":")[0] for t in self.tags.get("item", {})}
+            rows = [{"id": m} for m in mods if m not in named and m != "minecraft"]
+        elif rid == "mods-no-cats":
+            rows = [{"id": m} for m, c in cats["mods"].items() if not c.get("adds")]
+        elif rid == "mods-no-library":
+            rows = []
+            for m in self.own_jar_mods() & {x["id"] for x in self._mod_graph()[0]}:               # bundled libraries and the platform come with something else: nothing to describe
+                lib = _lib.load(self.library_dir, m) if _lib._ID.match(m) else {}
+                if not lib.get("summary") and not lib.get("links"):
+                    rows.append({"id": m})
+        kind = next((k for r, k, *_ in self.REPORTS if r == rid), "item")
+        for r in rows:
+            if kind == "item":
+                r.update(name=self.name_of(r["id"]), mod=self.items.get(r["id"], {}).get("mod", r["id"].split(":")[0]))
+            else:
+                r.update(name=_mod_display(r["id"]), items=sum(1 for i, it in self.items.items() if it.get("mod", i.split(":")[0]) == r["id"]) if rid != "mods-no-library" else None)
+        return sorted(rows, key=lambda r: (str(r["name"]).lower(), r["id"]))
+
+    def reports(self) -> list[dict]:
+        """Every report with its size, for the Reports page and its rail."""
+        if "_reports" not in self.__dict__:
+            self._reports = {r: self._report_rows(r) for r, *_ in self.REPORTS}
+        return [{"id": r, "kind": k, "title": t, "what": w, "count": len(self._reports[r])} for r, k, t, w in self.REPORTS]
+
+    def report(self, rid: str, q: str = "", offset: int = 0, limit: int = 200) -> dict:
+        """One report, filtered and paged. Item reports that can be fixed in bulk say how (fix: tags or categories)."""
+        self.reports()
+        meta = next((x for x in self.reports() if x["id"] == rid), None)
+        if not meta:
+            return {"error": "no such report"}
+        rows = self._reports[rid]
+        if q:
+            ql = q.lower()
+            rows = [r for r in rows if ql in r["id"].lower() or ql in str(r["name"]).lower()]
+        mods = sorted({r.get("mod") for r in rows if r.get("mod")})
+        fix = {"items-no-tags": "tags", "items-no-cats": "categories", "mods-no-cats": "mod-categories", "mods-no-library": "modrinth"}.get(rid)
+        groups = {g: list(ls) + (list(self.MOD_ONLY_LABELS) if g == "Other" and fix == "mod-categories" else []) for g, ls in _cat.ITEM_GROUPS.items()}
+        return {**meta, "total": len(rows), "rows": rows[offset:offset + limit], "offset": offset, "mods": mods, "fix": fix,
+                **({"groups": groups, "group_colors": _cat.GROUP_COLORS, "definitions": _cat.DEFINITIONS} if fix in ("categories", "mod-categories") else {})}
+
+    def label_items(self, items, categories, mode: str = "add") -> tuple[dict | None, str | None]:
+        """Label many items at once (from a report): add the categories to each item's own labels, or set them."""
+        if not isinstance(items, list) or not items or not all(isinstance(i, str) for i in items):
+            return None, "items must be a list of item ids"
+        if not isinstance(categories, list) or not categories:
+            return None, "pick at least one category"
+        known = {x for ls in _cat.ITEM_GROUPS.values() for x in ls}
+        bad = [c for c in categories if c not in known]
+        if bad:
+            return None, f"not a category: {', '.join(bad)}"
+        unknown = [i for i in items if i not in self.items]
+        if unknown:
+            return None, f"not items in this pack: {', '.join(unknown[:10])}"
+        libc: dict = {}
+        for i in items:
+            mod = i.partition(":")[0]
+            if not _lib._ID.match(mod):
+                continue
+            own = [] if mode == "set" else _lib.item_facts(self.library_dir, i, libc).get("categories", [])
+            _lib.update(self.library_dir, mod, item=i, facts={"categories": sorted(set(own) | set(categories))})
+            libc.pop(mod, None)
+        for k in ("_cats", "_reports", "_leans"):
+            self.__dict__.pop(k, None)
+        return {"ok": True, "labelled": len(items)}, None
+
+    MOD_ONLY_LABELS = ("API and Library",)
+
+    def label_mods(self, mods, categories) -> tuple[dict | None, str | None]:
+        """Label many mods at once (from a report): add the categories to each mod's own labels."""
+        if not isinstance(mods, list) or not mods or not all(isinstance(m, str) and _lib._ID.match(m) for m in mods):
+            return None, "mods must be a list of mod ids"
+        known = {x for ls in _cat.ITEM_GROUPS.values() for x in ls} | set(self.MOD_ONLY_LABELS)
+        if not isinstance(categories, list) or not categories:
+            return None, "pick at least one category"
+        bad = [c for c in categories if c not in known]
+        if bad:
+            return None, f"not a category: {', '.join(bad)}"
+        for m in mods:
+            own = _lib.load(self.library_dir, m).get("categories", [])
+            _lib.update(self.library_dir, m, fields={"categories": sorted(set(own) | set(categories))})
+        for k in ("_cats", "_reports", "_leans"):
+            self.__dict__.pop(k, None)
+        return {"ok": True, "labelled": len(mods)}, None
+
+    def own_jar_mods(self) -> set[str]:
+        """Mods that are their own jar in the pack (the first mod a jar declares), not bundled inside another mod's jar."""
+        if "_own_jars" not in self.__dict__:
+            import zipfile
+            from headless import jars as jarmod
+            own: set[str] = set()
+            mods_dir = self.ref.mc_dir / "mods" if getattr(self.ref, "mc_dir", None) else None
+            for jar in sorted(mods_dir.glob("*.jar")) if mods_dir and mods_dir.is_dir() else []:
+                try:
+                    with zipfile.ZipFile(jar) as z:
+                        top = jarmod._declared(z, jar)
+                except (OSError, zipfile.BadZipFile):
+                    continue
+                if top:
+                    own.add(top[0]["id"])
+            self._own_jars = own
+        return self._own_jars
+
+    def lookup_mods(self, mods) -> tuple[dict | None, str | None]:
+        """Fill in a summary and a Modrinth link for mods with no library data, matched by their jar's SHA-1 (no name guessing)."""
+        if not isinstance(mods, list) or not mods or not all(isinstance(m, str) and _lib._ID.match(m) for m in mods):
+            return None, "mods must be a list of mod ids"
+        from headless import jars as jarmod
+        from library import modrinth
+        import zipfile
+        idx = jarmod.index(self.ref.mc_dir / "mods")
+        jars, bundled = {}, {}
+        for m in mods:
+            if m not in idx:
+                continue
+            jar = Path(idx[m]["jar"])
+            try:
+                with zipfile.ZipFile(jar) as z:
+                    top = [x["id"] for x in jarmod._declared(z, jar)]
+            except (OSError, zipfile.BadZipFile):
+                top = []
+            if top and top[0] == m:                       # the jar is this mod's own: its fingerprint names this mod
+                jars[m] = jar
+            else:                                          # bundled inside another mod's jar: the fingerprint would name that mod
+                bundled[m] = top[0] if top else jar.name
+        try:
+            found = modrinth.describe(jars)
+        except OSError as e:
+            return None, f"could not reach Modrinth: {e}"
+        for m, f in found.items():
+            lib = _lib.load(self.library_dir, m)
+            fields = {"links": {"modrinth": f["url"]}}
+            if not lib.get("summary") and f["description"]:
+                fields["summary"] = f["description"]
+            _lib.update(self.library_dir, m, fields=fields)
+        self.__dict__.pop("_reports", None)
+        return {"ok": True, "found": sorted(found), "missing": sorted(set(jars) - set(found)),
+                "bundled": {m: _mod_display(o) for m, o in sorted(bundled.items())},
+                "no_jar": sorted(set(mods) - set(jars) - set(bundled))}, None
+
+    def mod_cats(self, mod: str) -> dict:
+        """A mod's categories for its Categories tab: its own hand labels, what its items earned, and the labels to pick from."""
+        own = _lib.load(self.library_dir, mod).get("categories", []) if _lib._ID.match(mod) else []
+        earned = [a for a in (self.categories()["mods"].get(mod) or {}).get("adds", []) if a.get("source") != "labelled" or a.get("count")]
+        groups = {g: list(ls) + (list(self.MOD_ONLY_LABELS) if g == "Other" else []) for g, ls in _cat.ITEM_GROUPS.items()}
+        return {"mod": mod, "own": own, "earned": [{"name": a["name"], "count": a.get("count", 0), "source": a.get("source")} for a in earned],
+                "groups": groups, "group_colors": _cat.GROUP_COLORS, "definitions": _cat.DEFINITIONS}
+
+    def item_cats(self, iid: str) -> dict:
+        """An item's categories: labelled by hand, or guessed from its data, with the choices to label it."""
+        c = self.categories()["items"].get(iid) or {}
+        return {"id": iid, "mod": self.items.get(iid, {}).get("mod", iid.split(":")[0]), "categories": c.get("categories", []),
+                "guessed": c.get("guessed", c.get("categories", [])), "labelled": bool(c.get("labelled")),
+                "groups": _cat.ITEM_GROUPS, "split": _cat.SPLIT, "definitions": _cat.DEFINITIONS, "group_colors": _cat.GROUP_COLORS}
 
     def _cmp_row(self, iid: str, hand: dict, libc: dict | None = None, review: dict | None = None) -> dict:
         d = self._cmp_data()
@@ -934,9 +1166,7 @@ class PackData:
         if not mods:
             return {"has_data": False}
         if "_mod_counts" not in self.__dict__:
-            items_by, recipes_by, used_by = Counter(), Counter(), {}
-            for iid, it in self.items.items():
-                items_by[it.get("mod", iid.split(":")[0])] += 1
+            items_by, recipes_by, used_by = self._items_per_mod(), Counter(), {}
             for rid in self.recipes:
                 recipes_by[rid.split(":", 1)[0]] += 1
             for iid, rids in self.recipes_using_item.items():
@@ -1020,10 +1250,12 @@ class PackData:
         _, req, users = self._mod_graph()
         brief = self._lib_brief(mod)
         mc = cats["mods"].get(mod) or {}
+        lean = self.mod_leans().get(mod, Counter())
         return {"id": mod, "name": lib.get("name") or _mod_display(mod), "version": lib.get("latest", ""), **brief,
                 "license": lib.get("license", ""), "links": lib.get("links", {}), "summary": lib.get("summary", ""), "notes": lib.get("notes", ""),
                 "items": len(mine), "recipes": sum(1 for r in self.recipes if r.split(":", 1)[0] == mod),
-                "categories": mc.get("adds", []) or ((rv or {}).get("categories") or {}).get("adds", []), "decorative_only": mc.get("decorative_only", False), "theme_hints": mc.get("theme_hints", []),
+                "categories": mc.get("adds", []) or ((rv or {}).get("categories") or {}).get("adds", []), "labelled": cats.get("labelled", {}).get(mod, 0),
+                "lean": [{"group": g, "items": n, "color": _cat.GROUP_COLORS[g]} for g, n in lean.most_common()], "decorative_only": mc.get("decorative_only", False), "theme_hints": mc.get("theme_hints", []),
                 "power": cats["power"].get(mod, {}), "adds": adds, "machines": machines[:20],
                 "works_with": {"jar": ver.get("works_with", {}), "needs": [d for d in ver.get("deps", []) if d.get("type") == "required"],
                                "optional": [d for d in ver.get("deps", []) if d.get("type") != "required"],
@@ -1078,8 +1310,14 @@ class PackData:
         if mod in _cat.PLATFORM or re.search(r"(api|core)$|^lib|lib$|library$|^(architectury|cloth_config|curios|geckolib|kotlinfor\w*)$", mod):
             return True
         if mod in self._pack_mod_ids():                   # in the pack: few items of its own means it is there for other mods
-            return sum(1 for i, it in self.items.items() if it.get("mod", i.split(":")[0]) == mod) < 10
+            return self._items_per_mod().get(mod, 0) < 10
         return False
+
+    def _items_per_mod(self) -> Counter:
+        """How many items each mod adds to the pack, counted once (the mod list asks this ~1,600 times per load)."""
+        if "_items_by_mod" not in self.__dict__:
+            self._items_by_mod = Counter(it.get("mod", i.split(":")[0]) for i, it in self.items.items())
+        return self._items_by_mod
 
     def _name(self, mod: str) -> str:
         if "_names_by_mod" not in self.__dict__:
@@ -1289,7 +1527,8 @@ class PackData:
         """Every item tag the game has (the capture's tags.json; the snapshot keeps fewer), with tags in tags expanded."""
         if "_ftags" not in self.__dict__:
             raw = self._capture("tags").get("item") or {}
-            tags = raw if raw else dict(self.tag_to_items)
+            store = getattr(self, "tag_edit_store", None)
+            tags = (store.apply(raw) if store else raw) if raw else dict(self.tag_to_items)
             by_item: dict[str, list[str]] = defaultdict(list)
             for t, mem in tags.items():
                 for m in mem:
@@ -1669,7 +1908,8 @@ class PackData:
         made = {o for r in self.recipes.values() for o in _outputs(r)}
         loot = {i for i, es in self._loot_index().items() if not i.startswith("#") and any(e.get("kind") in ("chest", "entity", "archaeology", "gift", "fishing") for e in es)}
         blocks = {b["id"]: b for b in self._cap_json("blocks.json").get("blocks", [])}
-        items, by_mod, units, magic = {}, {}, {}, Counter()
+        items, by_mod, units, magic, labelled, by_hand = {}, {}, {}, Counter(), Counter(), {}
+        libc: dict = {}
         for iid, it in self.items.items():
             c = cap.get(iid, {})
             mod = it.get("mod", iid.split(":")[0])
@@ -1681,6 +1921,12 @@ class PackData:
                     "used_in_other": any(r.split(":", 1)[0] != mod for r in self.recipes_using_item.get(iid, []))}
             cats, u = _cat.item_categories(info)
             items[iid] = {"categories": cats, "power": u, "purpose": _cat.purpose(info)}
+            own = _lib.item_facts(self.library_dir, iid, libc).get("categories") if _lib._ID.match(iid.partition(":")[0]) else None
+            if own:                                       # labelled by hand: that replaces the guess, which stays as a hint
+                items[iid].update(categories=own, guessed=cats, labelled=True)
+                cats = own
+                labelled[mod] += 1
+                by_hand.setdefault(mod, Counter()).update(own)
             magic[mod] += _cat.magic_look(info)
             by_mod.setdefault(mod, []).append(cats)
             for x in u:
@@ -1701,7 +1947,19 @@ class PackData:
                                            description=ver.get("description", "") or lib.get("summary", ""), name=m.get("name", ""),
                                            biomes=bios.get(mid, 0), structures=structs.get(mid, 0), entities=ents.get(mid, 0),
                                            dimensions=dims.get(mid, 0), magic_items=magic.get(mid, 0))
-        self._cats = {"items": items, "mods": out, "power": {m: dict(c) for m, c in units.items()}, "anchors": anchors}
+            have = {a["name"]: a for a in out[mid]["adds"]}
+            for c in lib.get("categories", []):                 # the mod itself labelled by hand
+                if c in have:
+                    have[c]["labelled"] = have[c].get("labelled") or True
+                else:
+                    out[mid]["adds"].append({"name": c, "count": 0, "share": None, "source": "labelled", "labelled": True})
+            for c, n in (by_hand.get(mid) or {}).items():       # a hand label always counts, even on one item
+                if c in have:
+                    have[c]["labelled"] = n
+                else:
+                    out[mid]["adds"].append({"name": c, "count": n, "share": round(n / max(len(by_mod.get(mid, [])), 1), 3),
+                                             "source": "labelled", "labelled": n})
+        self._cats = {"items": items, "mods": out, "power": {m: dict(c) for m, c in units.items()}, "anchors": anchors, "labelled": dict(labelled)}
         return self._cats
 
     def mod_card(self, mod_id: str) -> dict:
@@ -2259,6 +2517,157 @@ class PackData:
         self._rebuild()
         return rid, None
 
+    # ------------------------------------------------------------------
+    # Item-tag edits (edits/tags.py): applied to self.tags["item"], so every index and the layers see them
+    # ------------------------------------------------------------------
+
+    def _tag_edit(self, tag, items, op: str) -> tuple[dict | None, str | None]:
+        """op: add | remove | revert. -> (reply, error)"""
+        if (err := validate_tag_id(tag)):
+            return None, err
+        pack = self.original_item_tags.get(tag, [])
+        if op == "revert":
+            if not self.tag_edit_store.revert(tag):
+                return None, f"{tag} has no edit to revert"
+            n = 0
+        else:
+            if not isinstance(items, list) or not items or not all(isinstance(i, str) for i in items):
+                return None, "items must be a list of item ids"
+            unknown = sorted({i for i in items if i not in self.items})
+            if unknown:
+                return None, f"not items in this pack: {', '.join(unknown[:10])}" + (
+                    f" and {len(unknown) - 10} more" if len(unknown) > 10 else "")
+            if op == "remove" and tag not in self.tags.get("item", {}):
+                return None, f"unknown tag {tag}"
+            n = (self.tag_edit_store.add if op == "add" else self.tag_edit_store.remove)(tag, items, pack)
+        if n or op == "revert":
+            self.tag_edit_store.save()
+            self.tags["item"] = self.tag_edit_store.apply(self.original_item_tags)
+            self.__dict__.pop("_ftags", None)
+            self.__dict__.pop("_reports", None)
+            self._rebuild()
+        reply = {"ok": True, "tag": tag, "count": len(self.tags["item"].get(tag, [])),
+                 "new": tag not in self.original_item_tags, "edited": self.tag_edit_store.edited(tag)}
+        if op != "revert":
+            reply["added" if op == "add" else "removed"] = n
+        return reply, None
+
+    def tag_add(self, tag, items) -> tuple[dict | None, str | None]:
+        return self._tag_edit(tag, items, "add")
+
+    def tag_remove(self, tag, items) -> tuple[dict | None, str | None]:
+        return self._tag_edit(tag, items, "remove")
+
+    def tag_revert(self, tag) -> tuple[dict | None, str | None]:
+        return self._tag_edit(tag, None, "revert")
+
+    def tag_list(self, sample: int = 0) -> list[dict]:
+        """Every item tag, biggest first, marked when edited and when the pack's own data does not have it.
+        sample: also give the first few member items, for a picture that cycles through them."""
+        edited = self.tag_edit_store.tags
+        out = []
+        for t, m in self.tags.get("item", {}).items():
+            row = {"id": t, "count": len(m), "edited": t in edited, "new": t not in self.original_item_tags}
+            if sample:
+                row["sample"] = [i for i in m if isinstance(i, str) and i in self.items][:sample]
+            out.append(row)
+        return sorted(out, key=lambda x: (-x["count"], x["id"]))
+
+    def tag_mods(self) -> dict[str, str]:
+        """Tag namespaces that are a mod in the pack, with the mod's name (for linking a tag group to its mod page)."""
+        mods = {it.get("mod", i.split(":")[0]) for i, it in self.items.items()}
+        return {ns: _mod_display(ns) for ns in {t.split(":")[0] for t in self.tags.get("item", {})} if ns in mods}
+
+    def mod_tags(self, mod: str, sample: int = 8) -> dict:
+        """A mod's tags: the ones it names (mod:...) and the ones its items are in, A to Z.
+        A tag's namespace names it; its items can come from any mod."""
+        mine = {i for i, it in self.items.items() if it.get("mod", i.split(":")[0]) == mod}
+        edited = self.tag_edit_store.tags
+        named, member_of = [], []
+        for t, m in self.tags.get("item", {}).items():
+            ids = [i for i in m if isinstance(i, str)]
+            row = {"id": t, "count": len(ids), "edited": t in edited, "new": t not in self.original_item_tags,
+                   "sample": [i for i in ids if i in self.items][:sample]}
+            if t.split(":")[0] == mod:
+                named.append(row)
+            else:
+                n = sum(1 for i in ids if i in mine)
+                if n:
+                    row["sample"] = ([i for i in ids if i in mine] + row["sample"])[:sample]
+                    member_of.append({**row, "mine": n})
+        return {"mod": mod, "named": sorted(named, key=lambda x: x["id"]), "member_of": sorted(member_of, key=lambda x: x["id"])}
+
+    def layer_impact(self, before: dict[str, int], limit: int = 300) -> dict:
+        """What a recipe change did to the whole pack, from the layer pass before and after it:
+        items that moved (earlier or later), items no longer reachable, and items newly reachable."""
+        after = self.item_to_layer
+        moved = sorted(({"item": i, "from": b, "to": after[i]} for i, b in before.items() if i in after and after[i] != b),
+                       key=lambda m: (-(m["to"] - m["from"]), m["item"]))
+        lost = sorted(i for i in before if i not in after)
+        found = sorted(i for i in after if i not in before)
+        name = self.name_of
+        return {"moved_count": len(moved), "later": sum(m["to"] > m["from"] for m in moved),
+                "earlier": sum(m["to"] < m["from"] for m in moved),
+                "moved": [{**m, "name": name(m["item"])} for m in moved[:limit]],
+                "lost_count": len(lost), "lost": [{"item": i, "name": name(i), "from": before[i]} for i in lost[:limit]],
+                "found_count": len(found), "found": [{"item": i, "name": name(i), "to": after[i]} for i in found[:limit]]}
+
+    def check_recipe(self, recipe: dict, recipe_id: str | None) -> dict:
+        """Loops and unobtainable inputs in a recipe the builder is about to save (edits/check.py). Advice only."""
+        if (err := validate_recipe(recipe)):
+            return {"problems": [], "error": err}
+        if "_check_given" not in self.__dict__:     # raw, hand-set, or dropped by something other than itself
+            loot = self._loot_index() if hasattr(self, "ref") else {}
+            self._check_given = getattr(self, "given_items", set()) | {
+                i for i, drops in loot.items() if any(d.get("source") != i for d in drops)}
+        pack = _check.Pack(self.recipes, self.recipes_by_result, self.item_to_layer, self.tag_to_items,
+                           self._check_given, self.name_of)
+        return {"problems": _check.check(recipe, recipe_id, pack), "same_as": _check.same_as(recipe, pack, recipe_id),
+                "layer": self.recipe_layer(recipe, recipe_id)}
+
+    def _recipe_reach(self, recipe: dict, without: str | None = None) -> tuple[int | None, list[dict]]:
+        """The layer this recipe's output first appears at, given today's layers, and the slots that decide it:
+        one more than its latest slot, where a slot counts at its earliest item (the same rule as compute_depths)."""
+        tags = self.tags.get("item", {})
+        slots = [(s, "input") for s in _ingredient_slots(recipe, tags)]
+        if getattr(self, "stations", None) is not None and recipe.get("type"):
+            slots += [(s, "station") for s in self.stations.slots(str(recipe["type"]))]
+        worst, why = -1, []
+        for alts, kind in slots:
+            known = [(self.item_to_layer[a], a) for a in alts if a in self.item_to_layer and a != without]
+            if not known:
+                return None, [{"item": alts[0] if alts else "", "kind": kind, "layer": None}]
+            layer, item = min(known)
+            if layer > worst:
+                worst, why = layer, []
+            if layer == worst:
+                why.append({"item": item, "kind": kind, "layer": layer})
+        return worst + 1, why[:3]
+
+    def recipe_layer(self, recipe: dict, recipe_id: str | None) -> dict:
+        """Where the result lands with this recipe: {before, after, this, others, set_by}. Layers come from the pack
+        as it is now, so items that depend on the result are not moved here (that is the whole-pack check)."""
+        result = _check._result(recipe)
+        if not result:
+            return {}
+        before = self.item_to_layer.get(result)
+        this, set_by = self._recipe_reach(recipe, without=result)      # a recipe cannot use its own result to start
+        if result in getattr(self, "given_items", set()):
+            others = 0
+        else:
+            ests = [self._recipe_reach(self.recipes[r])[0] for r in self.recipes_by_result.get(result, [])
+                    if r != recipe_id and r in self.recipes]
+            ests = [e for e in ests if e is not None]
+            old = self._recipe_reach(self.recipes[recipe_id])[0] if recipe_id in self.recipes else None
+            if before is not None and (old is None or before < old) and not (ests and min(ests) <= before):
+                ests.append(before)          # reached some way the recipe list does not show (runtime, harvest, a drop)
+            others = min(ests) if ests else None
+        after = min([x for x in (this, others) if x is not None], default=None)
+        tier = lambda l: (None if l is None else
+                          next((t for start, t in sorted(self.layer_to_tier.items(), reverse=True) if start <= l), None))
+        return {"before": before, "after": after, "this": this, "others": others, "set_by": set_by,
+                "tier_before": tier(before), "tier_after": tier(after), "top": len(self.layers) - 1}
+
     def delete_recipe(self, recipe_id: str) -> str | None:
         if recipe_id not in self.recipes:
             return f"unknown recipe {recipe_id}"
@@ -2293,7 +2702,8 @@ class PackData:
             return None
 
     def export_status(self) -> dict:
-        st = packexport.status(self.edit_store.recipes, self.ref.export_dir, self.ref.mc_dir, self._repo_target(), self._loot_export_files())
+        st = packexport.status(self.edit_store.recipes, self.ref.export_dir, self.ref.mc_dir, self._repo_target(),
+                               self._loot_export_files(), tag_edits=self.tag_edit_store.tags)
         st["importer"] = self.ref.importer
         st["instance_name"] = self.ref.instance
         st["changes"] = [{"id": i, "op": e["op"], "result": _recipe_result_id(e.get("recipe") or self.original_recipes.get(i, {})),
@@ -2305,8 +2715,10 @@ class PackData:
     def export_action(self, action: str, body: dict) -> dict:
         ref = self.ref
         if action == "build":
-            m = packexport.build_export(ref.name, self.edit_store.recipes, ref.export_dir, self.meta, self._loot_export_files())
-            return {"ok": True, "counts": m["counts"], "dir": str(ref.export_dir), "loot_tables": len(m.get("data_files", []))}
+            loot = self._loot_export_files()
+            m = packexport.build_export(ref.name, self.edit_store.recipes, ref.export_dir, self.meta, loot,
+                                        tag_edits=self.tag_edit_store.tags)
+            return {"ok": True, "counts": m["counts"], "dir": str(ref.export_dir), "loot_tables": len(loot)}
         if action == "deploy":
             if not ref.mc_dir:
                 raise packexport.ExportError("this pack has no game instance configured")
@@ -2355,7 +2767,7 @@ class PackData:
                     ids.add(sid)
         return {"id": recipe_id, **recipe, "_view": {
             "edited": self.edit_store.op(recipe_id),
-            "editable": _bare_type(rtype) in ("crafting_shaped", "crafting_shapeless"),
+            "editable": _bare_type(rtype) in EDITABLE,
             "names": {i: self.name_of(i) for i in ids if ":" in i},
             "tags": {t: {"count": len(self.tag_to_items.get(t, [])), "members": m}
                      for t, m in tag_members.items()},
@@ -2794,7 +3206,9 @@ def warm_steps(pd: "PackData") -> list:
         ("compare data", lambda: pd._cmp_data()),
         ("block generators", lambda: pd._cmp_suggest("cobble")),
         ("item categories", lambda: pd.categories()),
+        ("mod list", lambda: pd.mod_cards("", "name")),
         ("item page", lambda: any_item and pd.get_item_detail(any_item)),
+        ("reports", lambda: pd.reports()),
     ]
 
 
@@ -3004,6 +3418,10 @@ def make_handler(state: ServerState):
                 })
                 return
 
+            if path == "/api/allitems":
+                self.send_json(pack_data.all_items(qs1("q"), qs1("source", "all"), max(int(qs1("offset", "0") or 0), 0),
+                                                   min(int(qs1("limit", "300") or 300), 1000)))
+                return
             if path == "/api/items":
                 q = qs1("q")
                 mod = qs1("mod")
@@ -3067,6 +3485,31 @@ def make_handler(state: ServerState):
                     self.serve_file(pack_data.library_dir / "logos" / f"{mod}.png")
                 else:
                     self.send_error_json("bad mod id")
+                return
+            if path.startswith("/api/modcats/"):
+                self.send_json(pack_data.mod_cats(urllib.parse.unquote(path[len("/api/modcats/"):])))
+                return
+            if path == "/api/packlean":
+                self.send_json(pack_data.pack_lean())
+                return
+            if path == "/api/labelcolors":
+                self.send_json({"colors": _cat.label_colors(), "groups": _cat.GROUP_COLORS})
+                return
+            if path == "/api/glossary":
+                self.send_json({"terms": _glossary.terms()})
+                return
+            if path == "/api/reports":
+                self.send_json({"reports": pack_data.reports()})
+                return
+            if path.startswith("/api/report/"):
+                self.send_json(pack_data.report(urllib.parse.unquote(path[len("/api/report/"):]), qs1("q"),
+                                                int(qs1("offset", "0") or 0), min(int(qs1("limit", "200") or 200), 1000)))
+                return
+            if path.startswith("/api/itemcats/"):
+                self.send_json(pack_data.item_cats(urllib.parse.unquote(path[len("/api/itemcats/"):])))
+                return
+            if path.startswith("/api/modtags/"):
+                self.send_json(pack_data.mod_tags(urllib.parse.unquote(path[len("/api/modtags/"):])))
                 return
             if path.startswith("/api/modpage/"):
                 self.send_json(pack_data.mod_page(urllib.parse.unquote(path[len("/api/modpage/"):])))
@@ -3157,12 +3600,11 @@ def make_handler(state: ServerState):
                 return
 
             if path == "/api/tags":
-                item_tags = pack_data.tags.get("item", {})
-                result = sorted(
-                    [{"id": tag, "count": len(items)} for tag, items in item_tags.items()],
-                    key=lambda x: (-x["count"], x["id"]),
-                )
-                self.send_json({"tags": result})
+                self.send_json({"tags": pack_data.tag_list(sample=min(int(qs1("sample", "0") or 0), 12)), "mods": pack_data.tag_mods()})
+                return
+
+            if path == "/api/tag-edits":
+                self.send_json({"tags": pack_data.tag_edit_store.tags})
                 return
 
             if path == "/api/layers":
@@ -3242,6 +3684,25 @@ def make_handler(state: ServerState):
                 self.send_json({"ok": err is None, **({"error": err} if err else {})})
                 return
 
+            if path == "/api/library/labels":
+                reply, err = pack_data.label_items(body.get("items"), body.get("categories"), body.get("mode", "add"))
+                if err:
+                    self.send_error_json(err, 400)
+                else:
+                    self.send_json(reply)
+                return
+
+            if path in ("/api/library/modlabels", "/api/library/lookup"):
+                if path.endswith("modlabels"):
+                    reply, err = pack_data.label_mods(body.get("mods"), body.get("categories"))
+                else:
+                    reply, err = pack_data.lookup_mods(body.get("mods"))
+                if err:
+                    self.send_error_json(err, 400)
+                else:
+                    self.send_json(reply)
+                return
+
             if path == "/api/library/save":
                 err = pack_data.library_save(body)
                 self.send_json({"ok": err is None, **({"error": err} if err else {})})
@@ -3269,8 +3730,22 @@ def make_handler(state: ServerState):
                 self.send_json({"ok": True})
                 return
 
+            if path == "/api/recipe/kubejs":   # the builder's preview: the exact line the export will write
+                recipe = body.get("recipe")
+                err = validate_recipe(recipe)
+                rid = body.get("id") or "packforge:new_recipe"
+                self.send_json({"error": err} if err else
+                               {"script": packexport.render_script({rid: {"op": "add", "recipe": recipe}})})
+                return
+
+            if path == "/api/recipe/check":    # the builder asks before saving: loops and inputs nothing gives
+                rid = body.get("id")
+                self.send_json(pack_data.check_recipe(body.get("recipe"), rid if isinstance(rid, str) else None))
+                return
+
             if path in ("/api/recipe/save", "/api/recipe/add", "/api/recipe/delete", "/api/recipe/revert"):
                 rid = body.get("id")
+                layers_before = dict(pack_data.item_to_layer)
                 if path == "/api/recipe/add":
                     rid, err = pack_data.add_recipe(body.get("recipe"))
                 elif path == "/api/recipe/save":
@@ -3282,7 +3757,21 @@ def make_handler(state: ServerState):
                 if err:
                     self.send_error_json(err, 400)
                 else:
-                    self.send_json({"ok": True, "id": rid})
+                    self.send_json({"ok": True, "id": rid, "impact": pack_data.layer_impact(layers_before)})
+                return
+
+            if path in ("/api/tags/add", "/api/tags/remove", "/api/tags/revert"):
+                tag = body.get("tag")
+                if path == "/api/tags/add":
+                    reply, err = pack_data.tag_add(tag, body.get("items"))
+                elif path == "/api/tags/remove":
+                    reply, err = pack_data.tag_remove(tag, body.get("items"))
+                else:
+                    reply, err = pack_data.tag_revert(tag)
+                if err:
+                    self.send_error_json(err, 400)
+                else:
+                    self.send_json(reply)
                 return
 
             if path.startswith("/api/export/"):

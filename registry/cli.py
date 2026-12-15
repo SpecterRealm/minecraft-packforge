@@ -97,9 +97,11 @@ def cmd_export(reg, pack: str) -> int:
     import packexport as px
     p = reg.get(pack)
     meta = json.loads(p.snapshot_path.read_text()).get("meta", {}) if p.snapshot_path.is_file() else {}
-    m = px.build_export(p.name, _edits(p), p.export_dir, meta)
+    from edits import TagEditStore
+    m = px.build_export(p.name, _edits(p), p.export_dir, meta, tag_edits=TagEditStore(p.tag_edits_path).tags)
     c = m["counts"]
-    print(f"✓ export built in {p.export_dir}\n  {c['replace']} replaced, {c['add']} added, {c['delete']} retired")
+    print(f"✓ export built in {p.export_dir}\n  {c['replace']} replaced, {c['add']} added, {c['delete']} retired, "
+          f"{c['tags']} tags edited")
     return 0
 
 

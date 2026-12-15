@@ -60,6 +60,71 @@ DEFINITIONS = {
     "Server Utility": "For running a server: backups, permissions, chunk loading.",
 }
 
+# Labels for one item (Michael, 2026-12-15). CurseForge lumps some together ("Armor, Tools, and Weapons"); an item is labelled
+# with each one on its own, and the group is only a heading. Groups A to Z, each with its labels A to Z.
+ITEM_GROUPS = {
+    "Adventure and RPG": ["Adventure", "RPG"],
+    "Armor, Tools, and Weapons": ["Armor", "Tools", "Weapons"],
+    "Building": ["Decoration"],
+    "Food": ["Food"],
+    "Magic": ["Magic"],
+    "Map and Information": ["Information", "Map"],
+    "Materials": ["Components", "Raw materials"],
+    "Other": ["Horror", "Miscellaneous"],
+    "Redstone": ["Redstone"],
+    "Resource generation": ["Resource generation"],
+    "Storage": ["Storage"],
+    "Technology": ["Automation", "Energy", "Energy transport", "Farming", "Fluid transport", "Genetics", "Item transport", "Player Transport",
+                   "Processing"],
+    "Utility & QoL": ["Quality of Life", "Utility"],
+    "World Gen": ["Biomes", "Dimensions", "Mobs", "Ores", "Resources", "Structures"],
+}
+# One colour per group: every label in a group wears it, so a colour always means the same group.
+GROUP_COLORS = {"Adventure and RPG": "#f59e0b", "Armor, Tools, and Weapons": "#ef4444", "Building": "#ec9ac0", "Food": "#facc15",
+                "Magic": "#a78bfa", "Map and Information": "#38bdf8", "Materials": "#b08a5a", "Other": "#8a8f98", "Redstone": "#fb7185",
+                "Resource generation": "#2dd4bf", "Storage": "#60a5fa", "Technology": "#fb923c", "Utility & QoL": "#94a3b8", "World Gen": "#4ade80"}
+# A guess or an older label in CurseForge's lumped names, as the split labels to pre-pick.
+SPLIT = {"Adventure and RPG": ["Adventure", "RPG"], "Armor, Tools, and Weapons": ["Armor", "Tools", "Weapons"],
+         "Map and Information": ["Information", "Map"], "Utility & QoL": ["Quality of Life", "Utility"],
+         "Ores and Resources": ["Ores", "Resources"], "Energy, Fluid, and Item Transport": ["Energy transport", "Fluid transport", "Item transport"]}
+
+
+def label_group(name: str) -> str:
+    """The item-label group a label or a CurseForge name belongs to (Processing -> Technology); mod-only names -> Other."""
+    for g, labels in ITEM_GROUPS.items():
+        if name == g or name in labels:
+            return g
+    if name in SPLIT:
+        return label_group(SPLIT[name][0])
+    p = next((p for p, kids in TREE.items() if name in kids), None)
+    return label_group(p) if p else "Other"
+
+
+def label_colors() -> dict[str, str]:
+    """Every label, group and CurseForge name -> its group's colour."""
+    names = set(ITEM_GROUPS) | {x for ls in ITEM_GROUPS.values() for x in ls} | set(TREE) | {x for ls in TREE.values() for x in ls} | set(SPLIT)
+    return {n: GROUP_COLORS[label_group(n)] for n in names}
+DEFINITIONS.update({
+    "Adventure": "Found while exploring rather than made: loot, boss drops, keys, treasure.",
+    "RPG": "Role-playing game parts: levels, skills, classes, stats, quests to grow a character.",
+    "Armor": "Worn to protect the player: helmets, chestplates, leggings, boots, shields.",
+    "Tools": "Held to do a job on blocks: pickaxes, axes, shovels, hoes, wrenches.",
+    "Weapons": "Held to fight: swords, bows, guns, spears.",
+    "Map": "Shows where you are or where things are: maps, minimaps, waypoints, compasses.",
+    "Information": "Tells you about things: tooltips, guide books, readouts, probes.",
+    "Utility": "Makes a task easier without new content: tool belts, magnets, sorting.",
+    "Quality of Life": "Small changes that remove a chore or an annoyance.",
+    "Ores": "Ore blocks placed in the world, and what they drop.",
+    "Resources": "Other raw resources placed in the world: geodes, crystals, clay, deposits.",
+    "Energy transport": "Carries power between blocks: cables, wires, conduits.",
+    "Fluid transport": "Moves fluids between blocks: pipes, pumps, hoses.",
+    "Item transport": "Moves items between blocks: pipes, belts, funnels, conveyors.",
+    "Raw materials": "Gathered from the world, not crafted: logs, dirt, sand, saplings, seeds, raw ores, crystals you mine or grow. The bottom of every recipe chain.",
+    "Components": "Made only to make other things: sticks, plates, gears, circuits, alloys.",
+    "Horror": "Meant to scare: dark creatures, jump scares, dread.",
+    "Miscellaneous": "Fits nowhere else.",
+})
+
 # How a mod feels. A parent with kinds (Tech) also matches any of its kinds.
 THEME_TREE = {"Adventure / RPG": [], "Cozy": [], "Horror": [], "Magic": [], "Medieval / fantasy": [], "Nature": [], "Questing": [],
               "Tech": ["Modern tech", "Sci-fi", "Steampunk / industrial"], "Vanilla+": []}

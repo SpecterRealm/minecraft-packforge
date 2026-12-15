@@ -26,6 +26,12 @@ class T(unittest.TestCase):
         self.assertEqual(lib.item_facts(self.root, "m:gen"), {})
         self.assertEqual(lib.known(self.root), ["m"])
 
+    def test_item_categories(self):
+        lib.update(self.root, "ae2", item="ae2:crystal", facts={"categories": ["Technology", " Ores and Resources ", "Technology"]})
+        self.assertEqual(lib.item_facts(self.root, "ae2:crystal"), {"categories": ["Ores and Resources", "Technology"]})
+        lib.update(self.root, "ae2", item="ae2:crystal", facts={"categories": []})
+        self.assertEqual(lib.item_facts(self.root, "ae2:crystal"), {})
+
     def test_rejects_paths(self):
         with self.assertRaises(ValueError):
             lib.update(self.root, "../evil", {"notes": "x"})
@@ -33,3 +39,21 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModrinthDescribe(unittest.TestCase):
+    def test_matches_by_hash_and_skips_unknown(self):
+        from unittest import mock
+
+        from library import modrinth
+        calls = []
+
+        def fake(path, body=None):
+            calls.append(path)
+            if path == "/version_files":
+                return {"h-a": {"project_id": "P1"}}
+            return [{"id": "P1", "slug": "alpha", "title": "Alpha", "description": "Does a thing."}]
+        with mock.patch.object(modrinth, "_call", fake), mock.patch.object(modrinth, "sha1", lambda p: "h-" + str(p)):
+            out = modrinth.describe({"alpha": Path("a"), "beta": Path("b")})
+        self.assertEqual(out, {"alpha": {"title": "Alpha", "description": "Does a thing.", "url": "https://modrinth.com/mod/alpha"}})
+        self.assertTrue(calls[1].startswith("/projects?ids="))
