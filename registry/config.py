@@ -71,6 +71,10 @@ class PackRef:
         return self.workspace_dir / "edits" / "recipe-edits.json"
 
     @property
+    def tag_edits_path(self) -> Path:
+        return self.workspace_dir / "edits" / "tag-edits.json"
+
+    @property
     def milestones_path(self) -> Path:
         return self.workspace_dir / "milestones.json"
 

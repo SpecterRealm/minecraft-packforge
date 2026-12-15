@@ -52,6 +52,12 @@ def update(root: Path, mod: str, fields: dict | None = None, item: str | None = 
                         d["links"][lk] = _clean(lv)
                     else:
                         d["links"].pop(lk, None)
+        elif k == "categories":                          # what the mod is for, labelled by hand (for mods whose items say nothing)
+            vals = sorted({str(x).strip() for x in (v or []) if str(x).strip()})
+            if vals:
+                d["categories"] = vals
+            else:
+                d.pop("categories", None)
         elif k == "themes":
             vals = [t.strip() for t in (v if isinstance(v, list) else str(v or "").split(",")) if t and t.strip()]
             if vals:
@@ -66,6 +72,13 @@ def update(root: Path, mod: str, fields: dict | None = None, item: str | None = 
     if item:
         cur = d["items"].get(item, {})
         for k, v in (facts or {}).items():
+            if k == "categories":                        # what the item is for, labelled by hand; feeds the mod's categories
+                vals = sorted({str(x).strip() for x in (v or []) if str(x).strip()})
+                if vals:
+                    cur["categories"] = vals
+                else:
+                    cur.pop("categories", None)
+                continue
             if k not in ITEM_FIELDS:
                 continue
             v = _clean(v)

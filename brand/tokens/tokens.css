@@ -51,6 +51,9 @@
   --on-tier-5: #141416;
   --on-tier-6: #141416;
   --tier-edge: #00000000;
+  --on-pass: #141416;
+  --on-fail: #141416;
+  --on-line-control: #141416;
   --glyph-tier-2: #ecc650;
   --shadow-drag: 0 8px 24px rgba(0,0,0,0.55);
   --shadow-panel: 0 1px 0 rgba(255,255,255,0.03);
@@ -98,6 +101,9 @@
   --on-tier-5: #ffffff;
   --on-tier-6: #ffffff;
   --tier-edge: #0000002e;
+  --on-pass: #ffffff;
+  --on-fail: #ffffff;
+  --on-line-control: #141416;
   --glyph-tier-2: #a97d10;
   --shadow-drag: 0 8px 24px rgba(40,30,20,0.18);
   --shadow-panel: 0 1px 2px rgba(40,30,20,0.06);

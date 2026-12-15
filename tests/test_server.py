@@ -1,4 +1,7 @@
 """The web server's own logic: recipe wording, machine-recipe inputs, the modpack page profile."""
+import contextlib
+import io
+import json
 import sys
 import tempfile
 import unittest
@@ -39,6 +42,54 @@ class RecipeInputs(unittest.TestCase):
         self.assertEqual(server._recipe_inputs(r), [])
 
 
+class CheckRecipe(unittest.TestCase):
+    def _pack(self, recipes=None, layers=None):
+        recipes = recipes or {}
+        by_result = {}
+        for rid, r in recipes.items():
+            by_result.setdefault(r["result"]["id"], []).append(rid)
+        ns = SimpleNamespace(recipes=recipes, recipes_by_result=by_result, item_to_layer=layers or {"m:gem": 0},
+                             tag_to_items={}, tags={"item": {}}, given_items={"m:gem"}, name_of=lambda i: i,
+                             stations=None, layer_to_tier={0: "t0", 3: "t1"}, layers=[[]] * 6)
+        ns._recipe_reach = lambda r, without=None: server.PackData._recipe_reach(ns, r, without)
+        ns.recipe_layer = lambda r, i: server.PackData.recipe_layer(ns, r, i)
+        return ns
+
+    def test_layer_follows_the_latest_input(self):
+        shaped = lambda res, **key: {"type": "minecraft:crafting_shaped", "pattern": ["".join(key)],
+                                     "key": {k: {"item": v} for k, v in key.items()}, "result": {"id": res}}
+        pack = self._pack({"m:pick_r": shaped("m:pick", A="m:gem", B="m:stick")},
+                          {"m:gem": 0, "m:stick": 1, "m:pick": 2, "m:plate": 4})
+        gated = server.PackData.recipe_layer(pack, shaped("m:pick", A="m:gem", B="m:plate"), "m:pick_r")
+        self.assertEqual((gated["before"], gated["after"], gated["tier_before"], gated["tier_after"]), (2, 5, "t0", "t1"))
+        self.assertEqual(gated["set_by"], [{"item": "m:plate", "kind": "input", "layer": 4}])
+        second = server.PackData.recipe_layer(pack, shaped("m:pick", A="m:gem", B="m:plate"), None)
+        self.assertEqual((second["this"], second["others"], second["after"]), (5, 2, 2))   # the easy recipe still exists
+        loop = server.PackData.recipe_layer(pack, shaped("m:pick", A="m:gem", B="m:pick"), "m:pick_r")
+        self.assertEqual((loop["this"], loop["after"]), (None, None))                     # needs itself: never
+
+    def test_invalid_recipe_reports_the_error(self):
+        got = server.PackData.check_recipe(self._pack(), {"type": "minecraft:crafting_shaped"}, None)
+        self.assertEqual(got["problems"], [])
+        self.assertIn("result", got["error"])
+
+    def test_problems_come_back(self):
+        r = {"type": "minecraft:crafting_shaped", "pattern": ["AB"], "key": {"A": {"item": "m:gem"}, "B": {"item": "m:pick"}},
+             "result": {"id": "m:pick"}}
+        got = server.PackData.check_recipe(self._pack(), r, None)
+        self.assertEqual([p["code"] for p in got["problems"]], ["needs_itself"])
+
+
+class LayerImpact(unittest.TestCase):
+    def test_moved_lost_and_found(self):
+        pack = SimpleNamespace(item_to_layer={"m:a": 0, "m:b": 4, "m:d": 2}, name_of=lambda i: i.upper())
+        got = server.PackData.layer_impact(pack, {"m:a": 0, "m:b": 2, "m:c": 3, "m:d": 5})
+        self.assertEqual((got["moved_count"], got["later"], got["earlier"]), (2, 1, 1))
+        self.assertEqual(got["moved"][0], {"item": "m:b", "from": 2, "to": 4, "name": "M:B"})     # latest move first
+        self.assertEqual([x["item"] for x in got["lost"]], ["m:c"])
+        self.assertEqual(got["found_count"], 0)
+
+
 class PackProfile(unittest.TestCase):
     def _pack(self, readme: str, toml: str = 'name = "Test Pack"\nauthor = "Someone"\nversion = "1.0"\n', art=()):
         d = Path(tempfile.mkdtemp())
@@ -64,6 +115,128 @@ class PackProfile(unittest.TestCase):
         d = Path(tempfile.mkdtemp())
         p = server.PackData.pack_profile(SimpleNamespace(pack_dir=d, pack="none", _read=server.PackData._read))
         self.assertEqual((p["name"], p["links"], p["art"], p["about"]), ("none", [], {}, []))
+
+
+class TagEdits(unittest.TestCase):
+    """A tiny real pack: tag edits reach the indexes, the layers and the file, and revert cleanly."""
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        ws = Path(self.dir.name) / "ws"
+        (ws / "capture").mkdir(parents=True)
+        snap = {"meta": {}, "items": {i: {} for i in ("m:ore", "m:ingot", "m:gem", "m:tool")},
+                "recipes": {"m:tool_r": {"type": "minecraft:crafting_shapeless", "ingredients": [{"tag": "packforge:shiny"}],
+                                         "result": {"id": "m:tool"}},
+                            "m:ingot_r": {"type": "minecraft:smelting", "ingredient": {"item": "m:ore"},
+                                          "result": {"id": "m:ingot"}}},
+                "tags": {"item": {"c:gems": ["m:gem"], "c:ores": ["m:ore"]}}}
+        (ws / "capture" / "current.json").write_text(json.dumps(snap))
+        (ws / "layers.json").write_text(json.dumps({"raw_items": ["m:ore", "m:gem"]}))
+        self.ref = server.PackRef(name="t", repo=Path(self.dir.name), pack_dir=Path(self.dir.name) / "pack", workspace_dir=ws)
+        self.pd = self._load()
+
+    def _load(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return server.PackData(self.ref)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_reports(self):
+        pd = self.pd
+        counts = {r["id"]: r["count"] for r in pd.reports()}
+        self.assertEqual(counts["items-no-tags"], 2)                                   # m:ingot, m:tool
+        self.assertEqual([r["id"] for r in pd.report("items-no-tags")["rows"]], ["m:ingot", "m:tool"])
+        pd.tag_add("c:ingots", ["m:ingot"])
+        self.assertEqual(pd.report("items-no-tags")["total"], 1)                       # tag edits refresh it
+        self.assertEqual(pd.report("items-no-tags", q="TOOL")["total"], 1)
+
+    def test_bulk_labels_clear_the_report(self):
+        pd = self.pd                                           # library lives beside the temp workspace
+        before = pd.report("items-no-cats")["total"]
+        reply, err = pd.label_items(["m:ore", "m:gem"], ["Raw materials"])
+        self.assertIsNone(err)
+        self.assertEqual(reply["labelled"], 2)
+        self.assertEqual(pd.categories()["items"]["m:ore"]["categories"], ["Raw materials"])
+        self.assertLessEqual(pd.report("items-no-cats")["total"], max(0, before - 0))
+        self.assertNotIn("m:ore", [r["id"] for r in pd.report("items-no-cats")["rows"]])
+        self.assertIsNotNone(pd.label_items(["m:ore"], ["Not a thing"])[1])
+
+    def test_bulk_mod_labels(self):
+        pd = self.pd
+        reply, err = pd.label_mods(["m"], ["API and Library"])
+        self.assertIsNone(err)
+        self.assertEqual(server._lib.load(pd.library_dir, "m")["categories"], ["API and Library"])
+        pd.label_mods(["m"], ["Storage"])                                             # adds, keeps the earlier label
+        self.assertEqual(server._lib.load(pd.library_dir, "m")["categories"], ["API and Library", "Storage"])
+        self.assertNotIn("m", [r["id"] for r in pd.report("mods-no-cats")["rows"]])
+        self.assertIsNotNone(pd.label_mods(["m"], ["Nope"])[1])
+        self.assertIsNotNone(pd.label_mods(["../x"], ["Storage"])[1])
+
+    def test_mod_tags(self):
+        pd = self.pd
+        pd.tag_add("m:shiny", ["m:gem"])
+        got = pd.mod_tags("m")
+        self.assertEqual([t["id"] for t in got["named"]], ["m:shiny"])               # named by the mod
+        self.assertEqual([(t["id"], t["mine"]) for t in got["member_of"]], [("c:gems", 1), ("c:ores", 1)])
+        self.assertEqual(pd.tag_mods(), {"m": server._mod_display("m")})              # c: is no mod in this pack
+
+    def test_add_remove_revert(self):
+        pd = self.pd
+        self.assertNotIn("m:tool", pd.item_to_layer)                   # nothing fills packforge:shiny yet
+        reply, err = pd.tag_add("packforge:shiny", ["m:ingot", "m:gem", "m:ingot"])
+        self.assertIsNone(err)
+        self.assertEqual(reply, {"ok": True, "tag": "packforge:shiny", "count": 2, "added": 2, "new": True, "edited": True})
+        self.assertEqual(pd.tag_to_items["packforge:shiny"], ["m:ingot", "m:gem"])
+        self.assertIn("packforge:shiny", pd.item_to_tags["m:gem"])
+        self.assertIn("m:tool_r", pd.recipes_using_item["m:ingot"])        # a tag slot indexes its first member
+        self.assertIn("m:tool", pd.item_to_layer)                      # the layers see the edited tag
+        self.assertIn("packforge:shiny", pd.get_item_detail("m:gem")["tags"])
+        self.assertEqual({t["id"]: (t["edited"], t["new"]) for t in pd.tag_list()}["packforge:shiny"], (True, True))
+        self.assertEqual([i["id"] for i in pd.search_items("", "", "packforge:shiny", "", 50)[0]], ["m:ingot", "m:gem"])
+        self.assertEqual(json.loads(self.ref.tag_edits_path.read_text())["tags"],
+                         {"packforge:shiny": {"add": ["m:ingot", "m:gem"], "remove": []}})
+
+        reply, err = pd.tag_remove("c:gems", ["m:gem"])
+        self.assertEqual((reply["removed"], reply["count"], reply["new"]), (1, 0, False))
+        self.assertNotIn("c:gems", pd.item_to_tags["m:gem"])
+        self.assertEqual(pd.original_item_tags["c:gems"], ["m:gem"])     # the pack's own data is untouched
+
+        self.assertIsNone(pd.tag_revert("c:gems")[1])
+        self.assertIsNone(pd.tag_revert("packforge:shiny")[1])
+        self.assertEqual(pd.tag_to_items["c:gems"], ["m:gem"])
+        self.assertNotIn("packforge:shiny", pd.tag_to_items)
+        self.assertNotIn("m:tool", pd.item_to_layer)
+        self.assertEqual(json.loads(self.ref.tag_edits_path.read_text())["tags"], {})
+        self.assertEqual(self._load().tag_to_items["c:gems"], ["m:gem"])   # reload agrees
+
+    def test_edits_load_with_the_pack(self):
+        self.pd.tag_add("c:ores", ["m:gem"])
+        pd = self._load()
+        self.assertEqual(pd.tag_to_items["c:ores"], ["m:ore", "m:gem"])
+        self.assertEqual(pd.original_item_tags["c:ores"], ["m:ore"])
+
+    def test_refusals(self):
+        pd = self.pd
+        self.assertIn("m:nope", pd.tag_add("c:gems", ["m:gem", "m:nope"])[1])
+        self.assertIsNotNone(pd.tag_add("#c:gems", ["m:gem"])[1])
+        self.assertIsNotNone(pd.tag_add("Bad Tag", ["m:gem"])[1])
+        self.assertIsNotNone(pd.tag_add("c:gems", [])[1])
+        self.assertIsNotNone(pd.tag_add("c:gems", "m:gem")[1])
+        self.assertIsNotNone(pd.tag_remove("c:nothing", ["m:gem"])[1])
+        self.assertIsNotNone(pd.tag_revert("c:gems")[1])                 # no edit to revert
+        self.assertFalse(self.ref.tag_edits_path.exists())               # refusals write nothing
+
+    def test_export_writes_the_tags_script(self):
+        pd = self.pd
+        pd.tag_add("packforge:shiny", ["m:gem"])
+        pd._loot_export_files = lambda: {}
+        r = pd.export_action("build", {})
+        self.assertEqual(r["counts"]["tags"], 1)
+        self.assertIn('event.add("packforge:shiny", ["m:gem"]);',
+                      (self.ref.export_dir / server.packexport.TAGS_REL).read_text())
+        pd._repo_target = lambda: None
+        st = pd.export_status()
+        self.assertEqual((st["edit_count"], st["tag_edit_count"], st["package_current"]), (0, 1, True))
 
 
 if __name__ == "__main__":

@@ -8,6 +8,9 @@ SHAPED = {"type": "minecraft:crafting_shaped", "pattern": ["AA", "A "], "key": {
           "result": {"id": "m:r", "count": 1}}
 SHAPELESS = {"type": "minecraft:crafting_shapeless", "ingredients": [{"item": "m:a"}, {"tag": "c:b"}],
              "result": {"id": "m:r", "count": 2}}
+SMELT = {"type": "minecraft:smelting", "ingredient": {"item": "m:ore"}, "result": {"id": "m:ingot"}, "cookingtime": 200, "experience": 0.7}
+SIEVE = {"type": "exdeorum:sieve", "ingredient": {"item": "m:gravel"}, "mesh": {"item": "exdeorum:string_mesh"},
+         "result": {"id": "m:flint", "count": 1}, "result_amount": {"type": "minecraft:binomial", "n": 1, "p": 0.25}}
 
 
 class ValidateTests(unittest.TestCase):
@@ -15,10 +18,22 @@ class ValidateTests(unittest.TestCase):
         self.assertIsNone(validate_recipe(SHAPED))
         self.assertIsNone(validate_recipe(SHAPELESS))
         self.assertIsNone(validate_recipe({**SHAPED, "type": "crafting_shaped"}))
+        self.assertIsNone(validate_recipe(SMELT))
+        for t in ("minecraft:blasting", "minecraft:smoking", "minecraft:campfire_cooking"):
+            self.assertIsNone(validate_recipe({**SMELT, "type": t}))
+        self.assertIsNone(validate_recipe(SIEVE))
+        self.assertIsNone(validate_recipe({**SIEVE, "type": "exdeorum:compressed_sieve", "ingredient": {"tag": "exdeorum:compressed/gravel"}}))
+        self.assertIsNone(validate_recipe({**SIEVE, "result_amount": {"type": "minecraft:constant", "value": 2}}))
+        self.assertIsNone(validate_recipe({**SIEVE, "result_amount": {"type": "minecraft:uniform", "min": 1, "max": 3}}))
 
     def test_invalid(self):
         bad = [
-            "x", {**SHAPED, "type": "minecraft:smelting"},
+            "x", {**SHAPED, "type": "minecraft:stonecutting"},
+            {**SMELT, "ingredient": None}, {**SMELT, "cookingtime": 0}, {**SMELT, "experience": -1},
+            {**SIEVE, "mesh": None}, {**SIEVE, "mesh": {"tag": "c:meshes"}},
+            {**SIEVE, "result_amount": {"type": "minecraft:binomial", "n": 1, "p": 2}},
+            {**SIEVE, "result_amount": {"type": "minecraft:uniform", "min": 3, "max": 1}},
+            {**SIEVE, "result_amount": {"type": "minecraft:poisson"}},
             {**SHAPED, "result": {"id": "nope"}},
             {**SHAPED, "result": {"id": "m:r", "count": 0}},
             {**SHAPED, "pattern": ["AA", "A"]},

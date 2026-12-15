@@ -1,6 +1,6 @@
 # Pack Forge
 
-Local web GUI for building Minecraft modpacks: browse every item, recipe, mod and quest in a pack, see what each Minecraft release added, check progression and health, and export changes. Deterministic, from captured game data; no AI at edit time. Design decisions waiting for sign-off: [docs/sign-off.md](docs/sign-off.md).
+Local web GUI for building Minecraft modpacks: browse every item, recipe, mod and quest in a pack, see what each Minecraft release added, check progression and health, and export changes. Deterministic, from captured game data; no AI at edit time. Open checks and design decisions live as acceptance criteria on the Pack Forge (PF) tickets in Iris.
 
 ## Running
 
@@ -23,7 +23,7 @@ python3 server.py --pack liminal --config packforge.toml
 
 - **Minecraft ▾**: release lines from 1.20 on (loaders, mods, modpacks), a page per release (Mojang's notes with links, what it added, compare two releases), and catalogs of everything in the game (mobs, items, blocks, biomes, enchantments…). See [docs/minecraft-data.md](docs/minecraft-data.md).
 - **Item pages** (`#mc/t/item/<id>`, any pack item opens one): JEI's info text, a usage summary, machines it needs, enchantments it takes, tags, JEI-style recipe cards (one per machine and input, every drop with its chance), and the modpacks that have it. Enchantment pages say what each does and what takes it.
-- **Mods**: a card per mod, overlap, what the pack loses without it. **Recipe editor**: edit, add and retire recipes.
+- **Mods**: a card per mod, overlap, what the pack loses without it. **Recipe editor**: a recipe builder (crafting table, furnaces, campfire, Ex Deorum sieves) with an item panel to drag from; saved recipes export as a KubeJS script. Tags, Mapping and Loot sit in its rail.
 - **Modpack**: the pack's banner, author, links and blurb (read from its repo), then progression, quests, health, upgrade check and export.
 
 ## The game mod
@@ -45,8 +45,10 @@ Pack Forge never writes into a pack's repo on its own. Everything it produces or
 workspace/liminal/
   capture/        current.json (imported), names.json, textures/, icons-missing.json
   edits/recipe-edits.json     your recipe changes (edited, custom, retired)
+  edits/tag-edits.json        items you added to or took out of item tags (new tags too)
   milestones.json             tier board edits
   export/                     the package: manifest.json, recipes.json, kubejs/server_scripts/packforge_recipes.js
+                              (and packforge_tags.js when tags were edited)
   cache/impact.json           the headless runs' summary, rebuilt when a run changes (safe to delete)
 ```
 
