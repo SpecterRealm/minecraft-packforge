@@ -1186,6 +1186,97 @@ class PackData:
             out.append({"name": p.name, "mc": mc, "loader": loader, "mine": p.mine})
         return out
 
+    def packs_with(self, item_id: str) -> list[dict]:
+        """Every registry pack whose capture has the item."""
+        out = []
+        for p in self._all_packs():
+            f = load_registry().get(p["name"]).workspace_dir / "capture" / "mod" / "items.json"
+            try:
+                key = (str(f), f.stat().st_mtime)
+            except OSError:
+                continue
+            cache = self.__dict__.setdefault("_pack_items", {})
+            if key not in cache:
+                try:
+                    data = json.loads(f.read_text(encoding="utf-8")).get("data", {}).get("items", [])
+                    cache[key] = {i.get("id") if isinstance(i, dict) else i for i in data}
+                except (OSError, ValueError):
+                    cache[key] = set()
+            if item_id in cache[key]:
+                out.append(p)
+        return out
+
+    def _thing_extras(self, iid: str) -> dict:
+        """What a thing page adds for an item: the packs that have it, its tags, and a plain usage summary."""
+        if iid not in self.items:
+            return {"packs": self.packs_with(iid), "tags": [], "usage": []}
+        tags = sorted(self.item_to_tags.get(iid, []))
+        return {"packs": self.packs_with(iid), "usage": self.usage_summary(iid),
+                "tags": [{"tag": t, "count": len(self.tag_to_items.get(t, []))} for t in tags]}
+
+    def recipe_groups(self, item_id: str, side: str) -> dict:
+        """JEI-style: recipes that share a machine and the same inputs become one card listing everything they give
+        (a sieve with one mesh and one block gives a dozen drops, each with its chance). Crafting recipes, and any
+        recipe with nothing to share, stay one card each."""
+        ids = self.recipes_by_result.get(item_id, []) if side == "make" else self.recipes_using_item.get(item_id, [])
+        groups: dict[str, dict] = {}
+        singles = []
+        for rid in ids:
+            r = self.recipes.get(rid)
+            if not r:
+                continue
+            ins = {k: v for k, v in r.items() if k not in _NOT_INPUT_KEYS and not k.startswith("_")}
+            key = r.get("type", "") + json.dumps(ins, sort_keys=True)
+            if r.get("type", "").split(":")[-1].startswith("crafting"):
+                singles.append({"id": rid, "role": self.recipe_roles.get((item_id, rid))})
+                continue
+            g = groups.setdefault(key, {"type": r.get("type", ""), "inputs": _recipe_inputs(r), "outputs": [], "ids": [],
+                                        "role": self.recipe_roles.get((item_id, rid))})
+            g["ids"].append(rid)
+            out = _recipe_result_id(r)
+            if out:
+                g["outputs"].append({"id": out, "name": self.name_of(out), "amount": _recipe_amount(r), "recipe": rid})
+        many = [g for g in groups.values() if len(g["ids"]) > 1]
+        for g in groups.values():
+            if len(g["ids"]) == 1:
+                singles.append({"id": g["ids"][0], "role": g["role"]})
+        for g in many:
+            g["type_name"] = g["type"].split(":")[-1].replace("_", " ").capitalize()
+            for i in g["inputs"]:
+                if i.get("item"):
+                    i["name"], i["icon"] = self.name_of(i["item"]), i["item"]
+                else:
+                    mem = self.tag_to_items.get(i["tag"], [])
+                    i["name"] = (self.name_of(mem[0]) + (f" (or {len(mem) - 1} more)" if len(mem) > 1 else "")) if mem else "#" + i["tag"]
+                    i["icon"] = mem[0] if mem else None
+        many.sort(key=lambda g: (g["type"], [i["name"] for i in g["inputs"]]))
+        mods = {x.split(":")[0] for x in ids}
+        return {"groups": many, "singles": singles, "total": len(ids),
+                "mod_names": {m: ("Vanilla Minecraft" if m == "minecraft" else self._name(m)) for m in mods}}
+
+    def usage_summary(self, item_id: str) -> list[str]:
+        """Plain sentences on how an item is made and used, worked out from its recipes."""
+        def station(rid):
+            t = self.recipes[rid].get("type", "")
+            return t.split(":")[-1].replace("_", " ")
+        made = Counter(station(r) for r in self.recipes_by_result.get(item_id, []) if r in self.recipes)
+        uses = Counter((station(r), self.recipe_roles.get((item_id, r))) for r in self.recipes_using_item.get(item_id, []) if r in self.recipes)
+        out = []
+        if made:
+            out.append("Made by " + ", ".join(f"{n} {t} recipe{'s' if n > 1 else ''}" for t, n in made.most_common(4)) + ".")
+        else:
+            out.append("No recipe makes it: it is found, dropped, traded or given.")
+        for (t, role), n in uses.most_common(4):
+            if role in ("mesh", "catalyst", "tool", "mold", "die"):
+                out.append(f"Goes in a {t} as the {role}: {n} recipe{'s' if n > 1 else ''}. It is needed there, not turned into the result.")
+            elif role:
+                out.append(f"Goes in a {t} as the {role.replace('_', ' ')}: {n} recipe{'s' if n > 1 else ''}.")
+            else:
+                out.append(f"An ingredient in {n} {t} recipe{'s' if n > 1 else ''}.")
+        if not uses:
+            out.append("Nothing in this pack uses it.")
+        return out
+
     def _mcdata(self) -> dict:
         return _mcm.load(self.library_dir / "minecraft.json")
 
@@ -1243,7 +1334,7 @@ class PackData:
                 return {"has_data": True, "kind": kind, "label": "Items", "id": ident, "name": self.name_of(ident),
                         "history": [], "events": [], "oldest": None, "wiki": None, "related": {}, "related_in": None,
                         "egg": None, "spawns": None, "twin": None, "pack": self.ref.name, "in_pack": True, "source": source,
-                        "made": {"item": ident, "pack": [], "game": []}}
+                        "made": None, **self._thing_extras(ident)}
             return {"has_data": False}
         events, prev = [], None
         for h in hist:
@@ -1283,6 +1374,7 @@ class PackData:
         return {"has_data": True, "kind": kind, "label": label, "id": ident, "name": name[:1].upper() + name[1:],
                 "history": hist, "events": events, "oldest": hist[0]["mc"], "wiki": _mcm.wiki_thing(ident),
                 "egg": egg, "spawns": spawns, "pack": self.ref.name, "twin": twin, "made": made, "source": source,
+                **self._thing_extras(ident),
                 "related": _mcm.related(_mcm.load_registries(self.library_dir, last) or {}, ident), "related_in": last,
                 "in_pack": ident in self.items if kind in ("item", "block") else False}
 
@@ -2291,6 +2383,42 @@ def _recipe_ingredient_ids(recipe: dict, item_tags: dict) -> list[str]:
     return ids
 
 
+_NOT_INPUT_KEYS = {"result", "results", "output", "outputs", "result_amount", "chance", "chances", "category", "group",
+                   "conditions", "neoforge:conditions", "fabric:load_conditions", "experience", "cookingtime", "processing_time"}
+
+
+def _recipe_inputs(r: dict) -> list[dict]:
+    """[{item|tag, role}] for every input slot a machine recipe names (ingredient, mesh, catalyst…)."""
+    out = []
+    for k, v in r.items():
+        if k in _NOT_INPUT_KEYS or k in ("type", "key", "pattern") or k.startswith("_"):
+            continue
+        for slot in (v if isinstance(v, list) else [v]):
+            if isinstance(slot, dict) and (isinstance(slot.get("item"), str) or isinstance(slot.get("tag"), str)):
+                out.append({"item": slot.get("item"), "tag": slot.get("tag"), "role": k})
+    return out
+
+
+def _recipe_amount(r: dict) -> str:
+    """How much of the result a run gives, in words: '7 rolls at 6% each (about 0.4)', '10% chance', '×2'."""
+    a = r.get("result_amount")
+    res = r.get("result") if isinstance(r.get("result"), dict) else {}
+    if isinstance(a, dict):
+        t = a.get("type", "").split(":")[-1]
+        if t == "binomial":
+            n, p = a.get("n", 1), a.get("p", 0)
+            return f"{p:.0%} chance" if n == 1 else f"{n} rolls at {p:.0%} each (about {n * p:.1f})"
+        if t == "uniform":
+            return f"{a.get('min')}–{a.get('max')}"
+        if "value" in a:
+            return f"×{a['value']}"
+    if isinstance(r.get("chance"), (int, float)):
+        return f"{r['chance']:.0%} chance"
+    if isinstance(res.get("count"), int) and res["count"] > 1:
+        return f"×{res['count']}"
+    return ""
+
+
 _NOT_TOOL_KEYS = {"key", "pattern", "ingredients", "ingredient", "result", "results", "output", "outputs", "result_amount",
                   "type", "category", "group", "conditions", "neoforge:conditions", "fabric:load_conditions"}
 
@@ -2708,6 +2836,9 @@ def make_handler(state: ServerState):
                 return
             if path == "/api/minecraft/catalog":
                 self.send_json(pack_data.minecraft_catalog(qs1("kind")))
+                return
+            if path == "/api/recipegroups":
+                self.send_json(pack_data.recipe_groups(qs1("id"), qs1("side") or "use"))
                 return
             if path == "/api/minecraft/thing":
                 self.send_json(pack_data.minecraft_thing(qs1("kind"), qs1("id")))

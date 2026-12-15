@@ -77,6 +77,16 @@ Tickets hold the bigger work; this list is for decisions and checks.
       thing comes from: "⛏ Vanilla Minecraft" or the mod's name.
 - [ ] **"Used in" counts tools**: an item a recipe names outside its ingredients (a sieve's mesh, a catalyst) now
       counts as used in it, shown "as the mesh". Progression math still uses ingredients only. Diamond Mesh: 199.
+- [ ] **JEI-style recipe cards**: machine recipes with the same machine and inputs fold into one card (inputs on top
+      with their role, every result below with its chance on the slot and full odds on hover). Diamond Mesh: 199
+      recipes, 23 cards, 4 a page. Crafting recipes stay one grid each.
+- [ ] **Item page header**: one source badge (Vanilla Minecraft or the mod) and a "★ in <pack>" chip; the big boxes
+      and the "Open in the Recipe editor" button are gone (Edit and Retire stay on each recipe). Is the Recipe editor
+      still needed, or only as a blank page to design new recipes?
+- [ ] **Overview summary**: sentences worked out from the recipes ("Goes in a sieve as the mesh: 99 recipes. It is
+      needed there, not turned into the result."). Only mesh, catalyst, tool, mold and die count as "not used up".
+- [ ] **Tags on the item page**, c: tags first, with a note when it has none (so it can't join a JEI group as is).
+- [ ] **Modpacks tab** on item pages: every known pack whose capture has the item.
 - [ ] **Crafting grids always 3×3** (the label still says "fits 2×2"), so cards line up; recipe arrows wrap around.
 - [ ] **Spawn eggs**: a mob page shows its egg and the recipes in your pack that make it, with a warning when none do
       (creative only); an egg's page links back to its mob. Groups by "has an egg" for now.
