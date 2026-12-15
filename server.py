@@ -1157,7 +1157,7 @@ class PackData:
 
     def pack_profile(self) -> dict:
         """What a modpack page on CurseForge shows: its art, who made it, a short blurb and where to find it. Read from the
-        pack's own repo (pack.toml, README.md, site/assets), never written."""
+        pack's own repo (pack.toml, README.md, site/assets)."""
         d = self.pack_dir
         try:
             toml = tomllib.loads((d / "pack.toml").read_text(encoding="utf-8"))
@@ -2022,7 +2022,7 @@ class PackData:
             out.setdefault(f"{v.get('chapter')}:{v.get('quest')}", []).append(v)
         return out
 
-    # ---- quest layout templates (edits live in workspace/<pack>/edits/quest-layout.json, never in the pack repo)
+    # ---- quest layout templates
     @property
     def layout_path(self) -> Path:
         return self.ref.workspace_dir / "edits" / "quest-layout.json"
