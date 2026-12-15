@@ -157,11 +157,17 @@ class PackData:
         # (item, recipe) → the recipe field naming it, for items a recipe needs but other fields than the ingredients
         # hold: a sieve's mesh, a catalyst, a tool. Kept out of _recipe_ingredient_ids so progression math is unchanged.
         self.recipe_roles: dict[tuple[str, str], str] = {}
+        # tag → recipes taking it as an ingredient. recipes_using_item files a tag slot under the tag's first member
+        # only (progression math); the item page's Used in reads this to list every recipe that takes one of its tags.
+        self.recipes_using_tag: dict[str, list[str]] = defaultdict(list)
 
         for recipe_id, recipe in self.recipes.items():
             result_id = _recipe_result_id(recipe)
             if result_id:
                 self.recipes_by_result[result_id].append(recipe_id)
+            for tag in _recipe_ingredient_tags(recipe):
+                if recipe_id not in self.recipes_using_tag[tag]:
+                    self.recipes_using_tag[tag].append(recipe_id)
             for ing_id in _recipe_ingredient_ids(recipe, item_tags):
                 self.recipes_using_item[ing_id].append(recipe_id)
             for role, tool_id in _recipe_tool_ids(recipe, item_tags):
@@ -381,7 +387,8 @@ class PackData:
             rid for rid, e in self.edit_store.recipes.items()
             if e["op"] == "delete" and _recipe_result_id(self.original_recipes.get(rid, {})) == item_id]
 
-        all_uses = self.recipes_using_item.get(item_id, [])
+        all_uses = list(dict.fromkeys(self.recipes_using_item.get(item_id, []) +
+                                      [r for t in self.item_to_tags.get(item_id, []) for r in self.recipes_using_tag.get(t, [])]))
         used_in = []
         for recipe_id in all_uses[:used_limit]:
             recipe = self.recipes[recipe_id]
@@ -800,18 +807,20 @@ class PackData:
         return self._leans[1]
 
     def pack_lean(self) -> dict:
-        """What the pack mostly is: each mod votes for the top 3 groups of its own items; groups counted by mods."""
-        votes: Counter = Counter()
-        by: dict[str, list] = {}
-        for mod, c in self.mod_leans().items():
-            if mod == "minecraft":
-                continue
-            for g, _ in c.most_common(3):
-                votes[g] += 1
-                by.setdefault(g, []).append(mod)
-        return {"mods": sum(1 for m in self.mod_leans() if m != "minecraft"),
-                "groups": [{"group": g, "mods": n, "color": _cat.GROUP_COLORS[g],
-                            "sample": sorted(by[g], key=lambda m: -self.mod_leans()[m][g])[:12]} for g, n in votes.most_common()]}
+        """What the pack mostly is: each mod has one vote, split across its groups by its items' share
+        (a mod 52% Technology gives Technology 0.52), so the groups add up to the number of mods."""
+        votes: dict[str, float] = {}
+        share: dict[str, dict[str, float]] = {}
+        leans = {m: c for m, c in self.mod_leans().items() if m != "minecraft"}
+        for mod, c in leans.items():
+            total = sum(c.values())
+            for g, n in c.items():
+                share.setdefault(g, {})[mod] = n / total
+                votes[g] = votes.get(g, 0.0) + n / total
+        order = sorted(votes, key=lambda g: (-votes[g], g))
+        return {"mods": len(leans),
+                "groups": [{"group": g, "mods": round(votes[g], 1), "color": _cat.GROUP_COLORS[g],
+                            "sample": sorted(share[g], key=lambda m: (-share[g][m], m))[:12]} for g in order]}
 
     REPORTS = (
         ("items-no-cats", "item", "Items with no category", "Nothing guessed and nothing labelled: open one and label it on its Categories tab."),
@@ -2701,9 +2710,16 @@ class PackData:
         except packexport.ExportError:
             return None
 
+    def _repo_locate(self):
+        """rel -> where the pack repo keeps that package file, or None when the importer is unknown."""
+        if self._repo_target() is None:
+            return None
+        return lambda rel: packexport.repo_path(self.ref.importer, self.ref.pack_dir, rel)
+
     def export_status(self) -> dict:
         st = packexport.status(self.edit_store.recipes, self.ref.export_dir, self.ref.mc_dir, self._repo_target(),
-                               self._loot_export_files(), tag_edits=self.tag_edit_store.tags)
+                               self._loot_export_files(), tag_edits=self.tag_edit_store.tags,
+                               repo_locate=self._repo_locate())
         st["importer"] = self.ref.importer
         st["instance_name"] = self.ref.instance
         st["changes"] = [{"id": i, "op": e["op"], "result": _recipe_result_id(e.get("recipe") or self.original_recipes.get(i, {})),
@@ -2903,6 +2919,26 @@ def _recipe_result_id(recipe: dict) -> str | None:
     if isinstance(r, dict):
         return r.get("id") or r.get("item")
     return None
+
+
+def _recipe_ingredient_tags(recipe: dict) -> set[str]:
+    """Item tags a recipe takes in its ingredient slots (the slots _recipe_ingredient_ids reads)."""
+    tags: set[str] = set()
+
+    def add(slot):
+        if isinstance(slot, dict) and isinstance(slot.get("tag"), str):
+            tags.add(slot["tag"])
+        elif isinstance(slot, list):
+            for s in slot:
+                add(s)
+
+    for slot in recipe.get("key", {}).values():
+        add(slot)
+    for ing in recipe.get("ingredients", []):
+        add(ing)
+    if recipe.get("ingredient"):
+        add(recipe["ingredient"])
+    return tags
 
 
 def _recipe_ingredient_ids(recipe: dict, item_tags: dict) -> list[str]:

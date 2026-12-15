@@ -54,8 +54,8 @@ workspace/liminal/
 
 Getting changes out is two separate, deliberate steps, both on the **Export** tab (or `python3 -m registry export|deploy|repo-import`):
 
-1. **Test in the game:** `deploy` copies the script into the pack's Prism instance. `deploy --remove` takes it out again (do this before running a capture).
-2. **Update the pack repo:** `repo-import` writes the script where that repo's layout wants it, using the pack's `importer` (`cp-verdant` is built in; add others in `packexport/__init__.py`). It is a dry run unless you pass `--yes`, and you review and commit in the pack repo yourself.
+1. **Test in the game:** `deploy` copies the scripts into the pack's Prism instance. The Export tab shows the instance and the repo as out of date as soon as a recipe or tag changes after a deploy or import. `deploy --remove` takes it out again (do this before running a capture).
+2. **Update the pack repo:** `repo-import` writes the script where that repo's layout wants it, using the pack's `importer` (`cp-verdant` is built in and puts both scripts in `kubejs/server_scripts/tweaks/`; add others in `packexport/__init__.py`). It is a dry run unless you pass `--yes`, and you review and commit in the pack repo yourself.
 
 ## Files
 

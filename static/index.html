@@ -2887,7 +2887,7 @@ async function loadUpgrade(){
     '<details class="mp-sec"><summary><b>'+d.unknown.length+' mods not on Modrinth</b> <span class="mf-note">not counted either way</span></summary><div class="up-list">'+d.unknown.map(m=>'<a class="cat-pill sm" style="--c:#8a8f98" onclick="location.hash=\'mod/'+esc(m)+'\'">'+esc(m)+'</a>').join(' ')+'</div></details>';
 }
 async function pkLean(){ const d=await api('/api/packlean'), box=document.getElementById('pk-lean'); if(!box||!d.groups.length) return;
-  box.innerHTML='<div class="mp-sec"><b>What the pack mostly is</b> <span class="mf-note">each of its '+d.mods+' mods counts for the top 3 groups of its own items; hover a group for some of its mods</span>'+
+  box.innerHTML='<div class="mp-sec"><b>What the pack mostly is</b> <span class="mf-note">each of its '+d.mods+' mods has one vote, split across groups by what share of its items are in each; hover a group for the mods that lean most into it</span>'+
     '<div class="lean-bar">'+d.groups.map(x=>'<i style="flex:'+x.mods+';background:'+x.color+'" title="'+esc(x.group)+': '+x.mods+' mods"></i>').join('')+'</div>'+
     '<div class="pill-wrap">'+d.groups.map((x,n)=>'<span class="cat-pill'+(n?' sm':'')+'" style="--c:'+x.color+'" title="'+esc(x.sample.join(', '))+'">'+esc(x.group)+' '+x.mods+' <span class="mf-note">of '+d.mods+' mods</span></span>').join('')+'</div></div>'; }
 async function loadPackPage(){
