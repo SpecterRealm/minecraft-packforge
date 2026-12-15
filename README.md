@@ -47,6 +47,7 @@ workspace/liminal/
   edits/recipe-edits.json     your recipe changes (edited, custom, retired)
   milestones.json             tier board edits
   export/                     the package: manifest.json, recipes.json, kubejs/server_scripts/packforge_recipes.js
+  cache/impact.json           the headless runs' summary, rebuilt when a run changes (safe to delete)
 ```
 
 Getting changes out is two separate, deliberate steps, both on the **Export** tab (or `python3 -m registry export|deploy|repo-import`):
@@ -56,7 +57,7 @@ Getting changes out is two separate, deliberate steps, both on the **Export** ta
 
 ## Files
 
-- `server.py` — Python stdlib HTTP server + JSON API
+- `server.py` — Python stdlib HTTP server + JSON API. Threaded: files are served in parallel, API calls take turns. On start it builds the pack's indexes in the background ("Warm: … ready" in the log) so the first page opens without waiting.
 - `static/index.html` — single-page SPA front end
 - `brand/` — brand package (colours, fonts, tokens); see `brand/BRAND-NOTE.md`
 - `registry/` — packforge.toml loader, workspace layout, instance discovery, item names and icons from the mod jars

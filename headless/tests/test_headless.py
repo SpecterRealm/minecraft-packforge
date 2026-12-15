@@ -1,9 +1,11 @@
 import json
+import os
 import stat
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 from headless import impact, jars, runner
 
@@ -72,6 +74,22 @@ class ImpactTests(unittest.TestCase):
         self.assertEqual(rows["a"]["added"]["recipes"], 1)
         self.assertEqual(s["interactions"][0]["only_together"], {"recipes": 1})
         self.assertEqual(s["interactions"][0]["examples"]["recipes"], ["ab:compat"])
+
+    def test_summarize_cached_reuses_until_a_run_changes(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            runs, cache = t / "runs", t / "cache" / "impact.json"
+            self.write(runs / "baseline", ["v:stone"], ["v:r"], {"requested": [], "ok": True})
+            self.write(runs / "a", ["v:stone", "a:x"], ["v:r"], {"requested": ["a"], "ok": True})
+            first = impact.summarize_cached(runs, cache)
+            self.assertTrue(cache.exists())
+            self.assertEqual(first, json.loads(json.dumps(impact.summarize(runs))))
+            with mock.patch.object(impact, "summarize", side_effect=AssertionError("should come from the cache")):
+                self.assertEqual(impact.summarize_cached(runs, cache), first)
+            (runs / "a" / "items.json").write_text(json.dumps({"data": {"items": [{"id": "a:x"}, {"id": "a:y"}]}}))
+            os.utime(runs / "a" / "items.json", ns=(1, 1))
+            rows = {r["name"]: r for r in impact.summarize_cached(runs, cache)["runs"]}
+            self.assertEqual(rows["a"]["total"]["items"], 2)
 
 
 class RunnerTests(unittest.TestCase):

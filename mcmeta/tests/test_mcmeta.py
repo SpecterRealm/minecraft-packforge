@@ -41,6 +41,26 @@ class T(unittest.TestCase):
         d = mcmeta.diff({"item": ["a", "b"], "biome": ["x"]}, {"item": ["a", "c"], "biome": ["x"]})
         self.assertEqual(d, {"item": {"added": ["c"], "removed": ["b"]}})
 
+    def test_link_text_fast_matches_regex(self):
+        """The word-index linker gives exactly what the regex of every name gives: longest name first, plurals,
+        lowercase words left alone (and still consumed), punctuation and word boundaries."""
+        reg = {"entity_type": ["minecraft:bee", "minecraft:iron_golem", "minecraft:creeper"],
+               "item": ["minecraft:bee_nest", "minecraft:iron_ingot", "minecraft:tnt", "minecraft:music_disc_5"],
+               "block": ["minecraft:stone", "minecraft:beehive"]}
+        idx = mcmeta.name_index(reg, {"entity_type": ["minecraft:bee"]})
+        names = sorted(idx, key=len, reverse=True)
+        import re
+        rx = re.compile(r"\b(?:" + "|".join(re.escape(n) for n in names) + r")s?\b", re.I)
+        by_first = mcmeta.name_starts(idx)
+        for text in ["Bees now leave the Bee Nest; Iron Golems ignore TNTs.", "iron golem and Iron Golem", "Beehives, Beehive",
+                     "Stone. stones, Stones!", "Music Disc 5 drops", "Creepers' fuse", "Bees", "", "no links here",
+                     "Iron Golem's Iron Ingots", "BEES and bee and Bee"]:
+            self.assertEqual(mcmeta.link_text_fast(text, idx, by_first), mcmeta.link_text(text, idx, rx), text)
+        notes = {"title": "t", "sections": [{"heading": "Bees", "items": ["The Iron Golem"]}]}
+        a = mcmeta.linked_notes(notes, reg)
+        self.assertIs(mcmeta.linked_notes(notes, reg), a)          # cached for the same notes and registries
+        self.assertEqual(a["sections"][0]["segs"][0][1][0], "Iron Golem")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,9 +14,11 @@ import os
 import re
 import tomllib
 import sys
+import threading
+import time
 import urllib.parse
 from collections import Counter, defaultdict
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -556,13 +558,14 @@ class PackData:
         return (len(files), max((f.stat().st_mtime for f in files), default=0))
 
     def impact(self) -> dict:
-        """What each headless run captured and added (python3 -m headless series ...)."""
+        """What each headless run captured and added (python3 -m headless series ...). Summarizing reads every run's
+        capture (seconds), so the summary is kept on disk in the pack's cache folder until a run changes."""
         d = self.ref.workspace_dir / "headless"
         if not d.is_dir():
             return {"has_data": False}
         stamp = self._headless_stamp()
         if self.__dict__.get("_impact_stamp") != stamp:
-            s = _impact.summarize(d)
+            s = _impact.summarize_cached(d, self.ref.workspace_dir / "cache" / "impact.json")
             s["has_data"] = bool(s["runs"])
             self._impact, self._impact_stamp = s, stamp
         return self._impact
@@ -595,7 +598,7 @@ class PackData:
         found += _pi.quest_items(rows, {i: self.name_of(i) for i in {r["item"] for r in rows}})
         kv = self.keybindings(status="all", limit=10000)
         if kv.get("has_data"):
-            keys = _keys.load(self.ref.workspace_dir / "capture" / "mod" / "keybindings.json")
+            keys = self._keys_view[1]
             ov = {r["id"]: r["owner"] for r in kv["rows"]}
             found += _pi.key_conflicts(_keys.conflicts(keys), ov, {r["id"]: r["name"] for r in kv["rows"]})
         runs = self.impact().get("runs") or []
@@ -1229,14 +1232,21 @@ class PackData:
     def _all_packs(self) -> list[dict]:
         """Every pack in the registry with the Minecraft version and loader its capture shows."""
         out = []
+        cache = self.__dict__.setdefault("_pack_mc", {})   # items.json is megabytes: read each pack's once per mtime
         for p in load_registry().packs:
             cap = p.workspace_dir / "capture" / "mod"
             try:
-                mc = json.loads((cap / "items.json").read_text(encoding="utf-8")).get("minecraft", "")
-                ids = {m["id"] for m in json.loads((cap / "mods.json").read_text(encoding="utf-8"))["data"]["mods"]}
-            except (OSError, ValueError, KeyError):
-                mc, ids = "", set()
-            loader = next((n for i, n in (("neoforge", "NeoForge"), ("forge", "Forge"), ("fabricloader", "Fabric"), ("quilt_loader", "Quilt")) if i in ids), "")
+                key = (str(cap), (cap / "items.json").stat().st_mtime, (cap / "mods.json").stat().st_mtime)
+            except OSError:
+                key = (str(cap), None, None)
+            if key not in cache:
+                try:
+                    mc = json.loads((cap / "items.json").read_text(encoding="utf-8")).get("minecraft", "")
+                    ids = {m["id"] for m in json.loads((cap / "mods.json").read_text(encoding="utf-8"))["data"]["mods"]}
+                except (OSError, ValueError, KeyError):
+                    mc, ids = "", set()
+                cache[key] = (mc, next((n for i, n in (("neoforge", "NeoForge"), ("forge", "Forge"), ("fabricloader", "Fabric"), ("quilt_loader", "Quilt")) if i in ids), ""))
+            mc, loader = cache[key]
             out.append({"name": p.name, "mc": mc, "loader": loader, "mine": p.mine})
         return out
 
@@ -1813,13 +1823,18 @@ class PackData:
 
     def keybindings(self, q: str = "", status: str = "conflict", limit: int = 500) -> dict:
         """Key bindings from the game mod's dump with the mod each belongs to and which ones fight over a key."""
-        keys = _keys.load(self.ref.workspace_dir / "capture" / "mod" / "keybindings.json")
-        try:
-            overrides = json.loads(self._key_owner_file().read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            overrides = {}
-        mod_ids = {i.split(":")[0] for i in self.items}
-        v = _keys.view(keys, mod_ids, overrides)
+        kf = self.ref.workspace_dir / "capture" / "mod" / "keybindings.json"
+        mtime = lambda f: f.stat().st_mtime if f.exists() else None
+        stamp = (mtime(kf), mtime(self._key_owner_file()))
+        if self.__dict__.get("_keys_view", (None,))[0] != stamp:      # matching owners is ~0.1 s: once per file change
+            keys = _keys.load(kf)
+            try:
+                overrides = json.loads(self._key_owner_file().read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                overrides = {}
+            mod_ids = {i.split(":")[0] for i in self.items}
+            self._keys_view = (stamp, keys, mod_ids, _keys.view(keys, mod_ids, overrides))
+        _, keys, mod_ids, v = self._keys_view
         rows = v["rows"]
         counts = {"conflict": sum(1 for r in rows if r["conflict"]), "unowned": sum(1 for r in rows if not r["owner"]),
                   "unbound": sum(1 for r in rows if r.get("unbound")), "all": len(rows)}
@@ -2742,8 +2757,75 @@ class ServerState:
                 "packs": [pack_status(p) for p in self.registry.packs]}
 
 
+API_LOCK = threading.RLock()
+_count_lock = threading.Lock()
+_waiting = [0]                       # API requests queued or running; the warm-up steps aside while any are
+
+
+class _ApiTurn:
+    """API_LOCK for a request: counted, so the warm-up does not start its next step while a page is waiting."""
+    def __enter__(self):
+        with _count_lock:
+            _waiting[0] += 1
+        API_LOCK.acquire()
+
+    def __exit__(self, *exc):
+        API_LOCK.release()
+        with _count_lock:
+            _waiting[0] -= 1
+
+
+def warm_steps(pd: "PackData") -> list:
+    """What the first visit to each page would otherwise build while you wait: the pack's indexes, the headless
+    summary, the Minecraft pages' data and an item page's lookups. Each step is small enough that a request arriving
+    meanwhile waits at most for one of them."""
+    def newest_scanned():
+        rels = [r["mc"] for r in pd._mcdata().get("releases", [])]
+        return next((m for m in rels if _mcm.load_registries(pd.library_dir, m) is not None), None)
+    any_item = next(iter(pd.items), None)
+    return [
+        ("pack issues", lambda: pd.pack_issues()),
+        ("pack summary", lambda: pd.pack_summary()),
+        ("pack profile", lambda: pd.pack_profile()),
+        ("minecraft", lambda: pd.minecraft_overview()),
+        ("newest release", lambda: (v := newest_scanned()) and pd.minecraft_version(v)),
+        ("thing page", lambda: pd.minecraft_thing("item", "minecraft:diamond")),
+        ("item catalog", lambda: pd.minecraft_catalog("item")),
+        ("compare data", lambda: pd._cmp_data()),
+        ("block generators", lambda: pd._cmp_suggest("cobble")),
+        ("item categories", lambda: pd.categories()),
+        ("item page", lambda: any_item and pd.get_item_detail(any_item)),
+    ]
+
+
+def start_warmup(state: "ServerState") -> threading.Thread:
+    """Build the current pack's caches in the background so the first page load does not wait for them."""
+    name = state.current_name
+    pd = state.current
+
+    def run():
+        t0 = time.perf_counter()
+        for label, step in warm_steps(pd):
+            if state.current_name != name:
+                return                                   # the pack was switched: its own warm-up takes over
+            while _waiting[0]:                           # pages first
+                time.sleep(0.02)
+            try:
+                with API_LOCK:
+                    step()
+            except Exception as e:                       # a pack without some data still serves; the page shows why
+                print(f"  warm-up: {label} skipped ({type(e).__name__}: {e})", file=sys.stderr)
+        print(f"  Warm: {name} ready in {time.perf_counter() - t0:.1f}s", flush=True)
+
+    t = threading.Thread(target=run, name=f"warm-{name}", daemon=True)
+    t.start()
+    return t
+
+
 def make_handler(state: ServerState):
     class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"      # keep-alive: an icon grid reuses a few connections instead of one each
+
         def log_message(self, fmt, *args):
             pass  # quiet
 
@@ -2759,9 +2841,27 @@ def make_handler(state: ServerState):
         def send_error_json(self, msg, status=400):
             self.send_json({"error": msg}, status)
 
-        def serve_file(self, path: Path):
-            if not path.exists():
-                self.send_response(404)
+        def send_empty(self, status: int):
+            self.send_response(status)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def serve_file(self, path: Path, max_age: int = 600):
+            """A file with an ETag, so the browser keeps icons and art for max_age seconds and then asks again with a
+            cheap 304. The page itself (max_age 0) is always revalidated, so an edit to index.html shows on reload."""
+            try:
+                st = path.stat()
+            except OSError:
+                self.send_empty(404)
+                return
+            if not path.is_file():
+                self.send_empty(404)
+                return
+            etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}"'
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", f"max-age={max_age}" if max_age else "no-cache")
                 self.end_headers()
                 return
             suffix = path.suffix.lower()
@@ -2770,10 +2870,28 @@ def make_handler(state: ServerState):
             self.send_response(200)
             self.send_header("Content-Type", mime)
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", f"max-age={max_age}" if max_age else "no-cache")
             self.end_headers()
             self.wfile.write(data)
 
         def do_GET(self):
+            # Files (the page, icons, art) are served on their own threads; API calls take turns, because PackData
+            # builds its indexes lazily and the edit endpoints change it in place.
+            self._sent = False
+            if self.path.startswith("/api/") and not self.path.startswith("/api/library/logo/"):
+                with _ApiTurn():
+                    self._get()
+            else:
+                self._get()
+            if not self._sent:                  # every path answers, or a kept-alive connection would wait forever
+                self.send_empty(404)
+
+        def send_response(self, code, message=None):
+            self._sent = True
+            super().send_response(code, message)
+
+        def _get(self):
             pack_data = state.current
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
@@ -2784,7 +2902,7 @@ def make_handler(state: ServerState):
                 return v[0] if v else default
 
             if path in ("/", "/index.html"):
-                self.serve_file(STATIC_DIR / "index.html")
+                self.serve_file(STATIC_DIR / "index.html", max_age=0)
                 return
 
             if path.startswith("/static/"):
@@ -2801,8 +2919,7 @@ def make_handler(state: ServerState):
                 art = (pack_data.pack_dir / "site" / "assets").resolve()
                 target = (art / urllib.parse.unquote(path[len("/packart/"):])).resolve()
                 if art not in target.parents or target.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp"):
-                    self.send_response(404)
-                    self.end_headers()
+                    self.send_empty(404)
                     return
                 self.serve_file(target)
                 return
@@ -2815,8 +2932,7 @@ def make_handler(state: ServerState):
                 rel = urllib.parse.unquote(path[len("/textures/"):])
                 target = (pack_data.textures_dir / rel).resolve()
                 if pack_data.textures_dir.resolve() not in target.parents:
-                    self.send_response(404)
-                    self.end_headers()
+                    self.send_empty(404)
                     return
                 self.serve_file(target)
                 return
@@ -2865,8 +2981,7 @@ def make_handler(state: ServerState):
                 root = pack_data.ref.repo_assets_dir.resolve()
                 target = (root / rel).resolve()
                 if root not in target.parents:
-                    self.send_response(404)
-                    self.end_headers()
+                    self.send_empty(404)
                     return
                 self.serve_file(target)
                 return
@@ -3063,10 +3178,18 @@ def make_handler(state: ServerState):
                 self.send_json({"layers": result})
                 return
 
-            self.send_response(404)
-            self.end_headers()
+            self.send_empty(404)
 
         def do_POST(self):
+            self._sent = False
+            with _ApiTurn():
+                self._post()
+            if not self._sent:
+                self.send_empty(404)
+            if urllib.parse.urlparse(self.path).path == "/api/pack":
+                start_warmup(state)
+
+        def _post(self):
             pack_data = state.current
             parsed = urllib.parse.urlparse(self.path)
             path = parsed.path
@@ -3175,8 +3298,7 @@ def make_handler(state: ServerState):
                 self.send_json(result or {"result": None})
                 return
 
-            self.send_response(404)
-            self.end_headers()
+            self.send_empty(404)
 
     return Handler
 
@@ -3216,7 +3338,9 @@ def main():
         sys.exit(1)
 
     data = state.current
-    server = HTTPServer(("127.0.0.1", args.port), make_handler(state))
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(state))
+    server.daemon_threads = True
+    start_warmup(state)
     url = f"http://localhost:{args.port}"
     tex_count = sum(1 for _ in data.textures_dir.rglob("*.png")) if data.textures_dir.is_dir() else 0
     print(f"\nPack Forge running at {url}")

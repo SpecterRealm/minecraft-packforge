@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from . import logs
@@ -103,3 +104,39 @@ def summarize(runs_dir: Path) -> dict:
             inter.append({"name": name, "parts": parts, "only_together": {c: len(v) for c, v in ex.items() if v},
                           "examples": {c: sorted(v)[:8] for c, v in ex.items() if v}})
     return {"runs": rows, "interactions": inter}
+
+
+def fingerprint(runs_dir: Path) -> list:
+    """Name, size and mtime of every file summarize reads: cheap to take (stat only), and it changes whenever a run
+    is added, removed or rewritten."""
+    files = ["run.json", "server.log", *sorted({f for f, _ in CATS.values()})]
+    out = []
+    for d in sorted(e.path for e in os.scandir(runs_dir) if e.is_dir()):
+        for f in files:
+            try:
+                st = os.stat(os.path.join(d, f))
+                out.append([os.path.basename(d), f, st.st_size, st.st_mtime_ns])
+            except OSError:
+                pass
+    return out
+
+
+def summarize_cached(runs_dir: Path, cache_file: Path) -> dict:
+    """summarize, kept on disk next to the pack: reading every run's capture takes seconds, the fingerprint
+    a few milliseconds. The cache is rebuilt whenever any file it was built from changes."""
+    fp = fingerprint(runs_dir)
+    try:
+        c = json.loads(Path(cache_file).read_text(encoding="utf-8"))
+        if c.get("fingerprint") == fp:
+            return c["summary"]
+    except (OSError, ValueError, KeyError, AttributeError):
+        pass
+    text = json.dumps({"fingerprint": fp, "summary": summarize(runs_dir)})
+    try:
+        Path(cache_file).parent.mkdir(parents=True, exist_ok=True)
+        tmp = Path(cache_file).with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(cache_file)
+    except OSError:
+        pass
+    return json.loads(text)["summary"]           # the same shape whether it came from disk or was just built
