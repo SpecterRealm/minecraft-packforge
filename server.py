@@ -145,6 +145,9 @@ class PackData:
         self.recipes_by_result: dict[str, list[str]] = defaultdict(list)
         # ingredient item id → list of recipe ids where it appears
         self.recipes_using_item: dict[str, list[str]] = defaultdict(list)
+        # (item, recipe) → the recipe field naming it, for items a recipe needs but other fields than the ingredients
+        # hold: a sieve's mesh, a catalyst, a tool. Kept out of _recipe_ingredient_ids so progression math is unchanged.
+        self.recipe_roles: dict[tuple[str, str], str] = {}
 
         for recipe_id, recipe in self.recipes.items():
             result_id = _recipe_result_id(recipe)
@@ -152,6 +155,10 @@ class PackData:
                 self.recipes_by_result[result_id].append(recipe_id)
             for ing_id in _recipe_ingredient_ids(recipe, item_tags):
                 self.recipes_using_item[ing_id].append(recipe_id)
+            for role, tool_id in _recipe_tool_ids(recipe, item_tags):
+                if recipe_id not in self.recipes_using_item[tool_id]:
+                    self.recipes_using_item[tool_id].append(recipe_id)
+                    self.recipe_roles[(tool_id, recipe_id)] = role
 
         # Build display-name search tokens for every item
         # {id_lower: id, name_lower: id, mod_lower: id}
@@ -329,7 +336,7 @@ class PackData:
             result["tier"] = tier
         return result
 
-    def get_item_detail(self, item_id: str) -> dict | None:
+    def get_item_detail(self, item_id: str, used_limit: int = 50) -> dict | None:
         if item_id not in self.items:
             return None
         summary = self._item_summary(item_id)
@@ -345,12 +352,16 @@ class PackData:
             rid for rid, e in self.edit_store.recipes.items()
             if e["op"] == "delete" and _recipe_result_id(self.original_recipes.get(rid, {})) == item_id]
 
-        used_in_ids = self.recipes_using_item.get(item_id, [])[:50]
+        all_uses = self.recipes_using_item.get(item_id, [])
         used_in = []
-        for recipe_id in used_in_ids:
+        for recipe_id in all_uses[:used_limit]:
             recipe = self.recipes[recipe_id]
-            used_in.append(_recipe_summary(recipe_id, recipe, self.name_of))
+            used_in.append({**_recipe_summary(recipe_id, recipe, self.name_of),
+                            "role": self.recipe_roles.get((item_id, recipe_id))})
         summary["used_in"] = used_in
+        summary["used_in_total"] = len(all_uses)
+        mods = {r["id"].split(":")[0] for r in made_by + used_in}
+        summary["mod_names"] = {m: ("Vanilla Minecraft" if m == "minecraft" else self._name(m)) for m in mods}
         return summary
 
     def get_recipe_tree(self, item_id: str, max_depth: int) -> dict:
@@ -2280,6 +2291,24 @@ def _recipe_ingredient_ids(recipe: dict, item_tags: dict) -> list[str]:
     return ids
 
 
+_NOT_TOOL_KEYS = {"key", "pattern", "ingredients", "ingredient", "result", "results", "output", "outputs", "result_amount",
+                  "type", "category", "group", "conditions", "neoforge:conditions", "fabric:load_conditions"}
+
+
+def _recipe_tool_ids(recipe: dict, item_tags: dict) -> list[tuple[str, str]]:
+    """Items a recipe needs through its other fields (a sieve's mesh, a catalyst, a tool): [(field, item id)]."""
+    out = []
+    for k, v in recipe.items():
+        if k in _NOT_TOOL_KEYS or k.startswith("_") or not isinstance(v, (dict, list)):
+            continue
+        for slot in (v if isinstance(v, list) else [v]):
+            if isinstance(slot, dict) and isinstance(slot.get("item"), str):
+                out.append((k, slot["item"]))
+            elif isinstance(slot, dict) and isinstance(slot.get("tag"), str) and item_tags.get(slot["tag"]):
+                out.append((k, item_tags[slot["tag"]][0]))
+    return out
+
+
 def _recipe_satisfiable(recipe: dict, reachable: set, item_tags: dict) -> bool:
     ids = _recipe_ingredient_ids(recipe, item_tags)
     if not ids:
@@ -2614,7 +2643,7 @@ def make_handler(state: ServerState):
 
             if path.startswith("/api/item/"):
                 item_id = urllib.parse.unquote(path[len("/api/item/"):])
-                detail = pack_data.get_item_detail(item_id)
+                detail = pack_data.get_item_detail(item_id, 2000 if qs1("all") else 50)
                 if detail is None:
                     self.send_error_json(f"Item not found: {item_id}", 404)
                     return

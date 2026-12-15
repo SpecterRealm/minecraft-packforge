@@ -1527,7 +1527,8 @@ function _edSlotHtml(i) {
     const label=_edNames[s.item]||_nm(s.item);
     inner=_craftImg(s.item,32)+'<span class="craft-fallback" style="display:none">'+esc(label)+'</span>';
   } else if(s&&s.tag) {
-    inner='<span class="craft-fallback">#'+esc(s.tag.split(':').pop())+'</span><span class="craft-tagmark">#</span>';
+    const mem=((_rv.tags||{})[s.tag.replace(/^#/,'')]||{}).members||[], first=mem.length?(Array.isArray(mem[0])?mem[0][0]:mem[0]):null;
+    inner=(first?_craftImg(first,32)+'<span class="craft-fallback" style="display:none">':'<span class="craft-fallback">')+'#'+esc(s.tag.split(':').pop())+'</span><span class="craft-tagmark">#</span>';
   }
   const title=s?(s.item?(_edNames[s.item]||_nm(s.item))+'\n'+s.item:'#'+s.tag):'Click to choose an item or tag';
   return '<div class="craft-slot craft-edslot" data-i="'+i+'" title="'+esc(title)+'" onclick="_edPick('+i+')"'+
@@ -2936,21 +2937,22 @@ function catFilter(){ const q=(_catQ||'').toLowerCase().trim(), l=(document.getE
 let _thRec=null;
 async function thRecipes(id){
   const box=document.getElementById('th-rec'); if(!box||box.dataset.id===id) return; box.dataset.id=id;
-  const it=await api('/api/item/'+encodeURIComponent(id));
-  _thRec={id,name:it.name,lists:{make:it.made_by||[],use:it.used_in||[]},side:(it.made_by||[]).length?'make':'use',mod:'',page:0,cache:{}};
+  const it=await api('/api/item/'+encodeURIComponent(id)+'?all=1');
+  _thRec={id,name:it.name,names:it.mod_names||{},lists:{make:it.made_by||[],use:it.used_in||[]},side:(it.made_by||[]).length?'make':'use',mod:'',page:0,cache:{}};
   thRecDraw();
 }
-function thRecSet(k,v){ _thRec[k]=v; if(k!=='page') _thRec.page=0; thRecDraw(); }
-function thRecStep(d){ const r=_thRec, n=Math.max(1,Math.ceil(r.lists[r.side].filter(x=>!r.mod||x.id.split(':')[0]===r.mod).length/6)); r.page=(r.page+d+n)%n; thRecDraw(); }
+function thRecSet(k,v){ _thRec[k]=v; if(k!=='page') _thRec.page=0; if(k==='side'){ _thRec.q=''; _thRec.mod=''; } thRecDraw(); }
+function thRecStep(d){ const r=_thRec, q=(r.q||'').toLowerCase(), n=Math.max(1,Math.ceil(r.lists[r.side].filter(x=>(!r.mod||x.id.split(':')[0]===r.mod)&&(!q||(x.result_name||'').toLowerCase().includes(q)||x.id.toLowerCase().includes(q))).length/6)); r.page=(r.page+d+n)%n; thRecDraw(); }
 async function thRecDraw(){
   const r=_thRec, box=document.getElementById('th-rec'); if(!r||!box) return;
   const all=r.lists[r.side], mods=[...new Set(all.map(x=>x.id.split(':')[0]))].sort((a,b)=>a==='minecraft'?-1:b==='minecraft'?1:a.localeCompare(b));
-  const list=all.filter(x=>!r.mod||x.id.split(':')[0]===r.mod), PER=6, n=Math.max(1,Math.ceil(list.length/PER)), page=list.slice(r.page*PER,(r.page+1)*PER);
+  const q=(r.q||'').toLowerCase(), list=all.filter(x=>(!r.mod||x.id.split(':')[0]===r.mod)&&(!q||(x.result_name||'').toLowerCase().includes(q)||x.id.toLowerCase().includes(q))), PER=6, n=Math.max(1,Math.ceil(list.length/PER)), page=list.slice(r.page*PER,(r.page+1)*PER);
   const need=page.filter(x=>!r.cache[x.id]); await Promise.all(need.map(x=>api('/api/recipe/'+encodeURIComponent(x.id)).then(v=>r.cache[x.id]=v).catch(()=>r.cache[x.id]=null)));
   box.className='';
-  box.innerHTML='<div class="pill-wrap" style="margin:8px 0">'+[['make','How to make it',r.lists.make.length],['use','What it is used in',r.lists.use.length]].map(s=>'<a class="pill-btn'+(r.side===s[0]?' sel':'')+'" style="--c:#8fbf60" onclick="thRecSet(\'side\',\''+s[0]+'\')">'+s[1]+' <span class="mf-note">'+s[2]+(s[0]==='use'&&s[2]>=50?'+':'')+'</span></a>').join('')+'</div>'+
-    (mods.length>1?'<div class="pill-wrap" style="margin:4px 0 10px"><span class="mf-note">From:</span> '+['',...mods].map(m=>'<a class="mc-pg'+(r.mod===m?' on':'')+'" onclick="thRecSet(\'mod\',\''+esc(m)+'\')">'+(m?esc(m==='minecraft'?'Vanilla Minecraft':m)+' <span class="mf-note">'+all.filter(x=>x.id.split(':')[0]===m).length+'</span>':'All')+'</a>').join('')+'</div>':'')+
-    (list.length?'<div class="th-recs">'+page.map(x=>r.cache[x.id]?'<div class="th-rec"><div class="th-rec-h">'+(r.side==='use'?'Makes '+esc(x.result_name||''):'From '+esc(x.id.split(':')[0]==='minecraft'?'Vanilla Minecraft':x.id.split(':')[0]))+'</div>'+renderCraftGrid(r.cache[x.id])+'</div>':'').join('')+'</div>'+
+  box.innerHTML='<div class="pill-wrap" style="margin:8px 0">'+[['make','How to make it',r.lists.make.length],['use','What it is used in',r.lists.use.length]].map(s=>'<a class="pill-btn'+(r.side===s[0]?' sel':'')+'" style="--c:#8fbf60" onclick="thRecSet(\'side\',\''+s[0]+'\')">'+s[1]+' <span class="mf-note">'+s[2]+''+'</span></a>').join('')+'</div>'+
+    (mods.length>1?'<div class="pill-wrap" style="margin:4px 0 10px"><span class="mf-note">From:</span> '+['',...mods].map(m=>'<a class="mc-pg'+(r.mod===m?' on':'')+'" onclick="thRecSet(\'mod\',\''+esc(m)+'\')">'+(m?esc(r.names[m]||m)+' <span class="mf-note">'+all.filter(x=>x.id.split(':')[0]===m).length+'</span>':'All')+'</a>').join('')+'</div>':'')+
+    (all.length>6?'<input class="mf-find" id="th-rec-q" style="max-width:320px;margin-bottom:8px" placeholder="Find a recipe by what it makes…" value="'+esc(r.q||'')+'" oninput="_thRec.q=this.value;_thRec.page=0;clearTimeout(window._thQT);window._thQT=setTimeout(()=>{thRecDraw().then(()=>{const e=document.getElementById(\'th-rec-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}})},250)">':'')+
+    (list.length?'<div class="th-recs">'+page.map(x=>r.cache[x.id]?'<div class="th-rec"><div class="th-rec-h">'+(r.side==='use'?'Makes '+esc(x.result_name||'')+(x.role?' <span class="mf-note">· as the '+esc(x.role.replace(/_/g,' '))+'</span>':''):'From '+esc(r.names[x.id.split(':')[0]]||x.id.split(':')[0]))+'</div>'+renderCraftGrid(r.cache[x.id])+'</div>':'').join('')+'</div>'+
       (n>1?'<div class="mc-pages"><a class="mc-pg" onclick="thRecStep(-1)">‹</a><span class="mf-note">'+(r.page*PER+1)+'–'+Math.min(list.length,(r.page+1)*PER)+' of '+list.length+'</span><a class="mc-pg" onclick="thRecStep(1)">›</a></div>':'')
       :'<div class="mf-note">'+(r.side==='make'?'No recipe in this pack makes it: it is found, dropped or traded.':'Nothing in this pack uses it.')+'</div>')+
     '<div class="mf-note" style="margin-top:8px">Recipes from your pack (vanilla and mods). Edit them in the Recipe editor: <a class="pill-btn" style="--c:#6aa7ff" onclick="location.hash=\'item/'+esc(r.id)+'\'">Open '+esc(r.name)+'</a></div>';

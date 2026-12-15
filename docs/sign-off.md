@@ -75,6 +75,8 @@ Tickets hold the bigger work; this list is for decisions and checks.
 - [ ] **Every item gets this page**: mod items too (opening on Recipes, since they have no Minecraft history), and
       clicking an item inside these pages stays on them; the Recipe editor is one button away. Each page says where the
       thing comes from: "⛏ Vanilla Minecraft" or the mod's name.
+- [ ] **"Used in" counts tools**: an item a recipe names outside its ingredients (a sieve's mesh, a catalyst) now
+      counts as used in it, shown "as the mesh". Progression math still uses ingredients only. Diamond Mesh: 199.
 - [ ] **Crafting grids always 3×3** (the label still says "fits 2×2"), so cards line up; recipe arrows wrap around.
 - [ ] **Spawn eggs**: a mob page shows its egg and the recipes in your pack that make it, with a warning when none do
       (creative only); an egg's page links back to its mob. Groups by "has an egg" for now.
