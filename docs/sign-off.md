@@ -87,6 +87,13 @@ Tickets hold the bigger work; this list is for decisions and checks.
       needed there, not turned into the result."). Only mesh, catalyst, tool, mold and die count as "not used up".
 - [ ] **Tags on the item page**, c: tags first, with a note when it has none (so it can't join a JEI group as is).
 - [ ] **Modpacks tab** on item pages: every known pack whose capture has the item.
+- [ ] **Machines it needs**: item pages list the blocks its recipes run in (JEI's catalysts: every sieve for
+      sieve recipes), and each grouped recipe card shows "runs in" with the first few; all clickable.
+- [ ] **Enchantments**: item pages list what it can take (from the game's enchantable tags; Diamond Mesh: Efficiency,
+      Fortune, Silk Touch and three mod ones); each enchantment's page says what it does and every item that takes it.
+      Vanilla descriptions are Pack Forge's own one-liners; mod ones need a ".desc" text from the game (new exporter).
+- [ ] **JEI info text** ("Meshes are used in sieves…"): the exporter now captures it; shows once you re-capture.
+- [ ] **Recipe pager** sits top-right beside the find box and never moves; slot tooltips show at once.
 - [ ] **Crafting grids always 3×3** (the label still says "fits 2×2"), so cards line up; recipe arrows wrap around.
 - [ ] **Spawn eggs**: a mob page shows its egg and the recipes in your pack that make it, with a warning when none do
       (creative only); an egg's page links back to its mob. Groups by "has an egg" for now.

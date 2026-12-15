@@ -73,6 +73,7 @@ public class JeiExporter implements Exporter {
         root.addProperty("errors", errors);
         root.add("diagnostics", DIAG);
         root.add("rawSamples", RAW);
+        root.add("info", info(rt, rm));
         return root;
     }
 
@@ -132,6 +133,28 @@ public class JeiExporter implements Exporter {
             RAW.add(r);
         }
         return errors;
+    }
+
+    /** JEI's Information pages: the text mods attach to items ("Meshes are used in sieves…"), with the items it is for. */
+    private static JsonArray info(IJeiRuntime rt, IRecipeManager rm) {
+        JsonArray out = new JsonArray();
+        try {
+            rm.createRecipeLookup(mezz.jei.api.constants.RecipeTypes.INFORMATION).includeHidden().get().forEach(r -> {
+                JsonObject o = new JsonObject();
+                JsonArray items = new JsonArray();
+                r.getIngredients().forEach(t -> items.add(idOf(rt, t)));
+                JsonArray text = new JsonArray();
+                r.getDescription().forEach(line -> text.add(line.getString()));
+                o.add("items", items);
+                o.add("text", text);
+                out.add(o);
+            });
+        } catch (Throwable e) {
+            JsonObject err = new JsonObject();
+            err.addProperty("error", String.valueOf(e));
+            out.add(err);
+        }
+        return out;
     }
 
     /** "namespace:path" for items, "fluid:namespace:path" and so on for other kinds. */

@@ -394,3 +394,51 @@ def catalog(lib: Path, releases_newest_first: list[str], kind: str) -> dict:
               for i in first]
     things.sort(key=lambda t: t["name"].lower())
     return {"scanned": scanned, "oldest": scanned[0], "newest": newest, "things": things}
+
+
+# What each vanilla enchantment does, in a line. The game itself only ships names; mods such as Enchantment
+# Descriptions add a ".desc" text, which the capture picks up and which wins over these.
+ENCHANT_DESC = {
+    "aqua_affinity": "Mine at normal speed underwater.",
+    "bane_of_arthropods": "More damage to spiders, bees, silverfish and endermites, and slows them.",
+    "binding_curse": "Curse: once worn, it cannot be taken off until it breaks or you die.",
+    "blast_protection": "Less damage and knockback from explosions.",
+    "breach": "Mace hits ignore part of the target's armor.",
+    "channeling": "A thrown trident calls lightning on its target during a thunderstorm.",
+    "density": "Mace smash attacks deal more damage for each block fallen.",
+    "depth_strider": "Walk faster underwater.",
+    "efficiency": "Mine faster.",
+    "feather_falling": "Less fall damage.",
+    "fire_aspect": "Sets the target on fire.",
+    "fire_protection": "Less fire damage, and burning ends sooner.",
+    "flame": "Arrows set targets on fire.",
+    "fortune": "More drops from ores and crops.",
+    "frost_walker": "Water under your feet freezes into ice you can walk on.",
+    "impaling": "More damage to ocean mobs (and, on Bedrock, to anything in water or rain).",
+    "infinity": "Shooting does not use up normal arrows (you still need one).",
+    "knockback": "Knocks targets further back.",
+    "looting": "Mobs drop more loot.",
+    "loyalty": "A thrown trident flies back to you.",
+    "luck_of_the_sea": "Better treasure when fishing.",
+    "lure": "Fish bite sooner.",
+    "mending": "Experience you pick up repairs the item.",
+    "multishot": "Fires three arrows at once for the cost of one.",
+    "piercing": "Arrows pass through several targets.",
+    "power": "More arrow damage.",
+    "projectile_protection": "Less damage from arrows and other projectiles.",
+    "protection": "Less damage from most sources.",
+    "punch": "Arrows knock targets further back.",
+    "quick_charge": "A crossbow loads faster.",
+    "respiration": "Breathe longer underwater.",
+    "riptide": "A thrown trident launches you with it, but only in water or rain.",
+    "sharpness": "More melee damage.",
+    "silk_touch": "Blocks drop themselves instead of what they usually drop.",
+    "smite": "More damage to undead mobs.",
+    "soul_speed": "Walk faster on soul sand and soul soil.",
+    "sweeping_edge": "Sweep attacks hit nearby mobs harder.",
+    "swift_sneak": "Move faster while sneaking.",
+    "thorns": "Hurts mobs that hit you.",
+    "unbreaking": "The item loses durability more slowly.",
+    "vanishing_curse": "Curse: the item disappears when you die.",
+    "wind_burst": "A mace smash attack launches you back up into the air.",
+}

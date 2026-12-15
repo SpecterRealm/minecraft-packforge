@@ -14,7 +14,8 @@ public class EnchantsExporter implements Exporter {
     @Override public boolean ready() { return Server.get() != null; }
 
     private static String set(HolderSet<?> s) {
-        return s.unwrap().map(t -> "#" + t.location(), l -> l.size() + " entries");
+        return s.unwrap().map(t -> "#" + t.location(),
+                l -> String.join(",", l.stream().map(h -> h.unwrapKey().map(k -> k.location().toString()).orElse("?")).toList()));
     }
 
     @Override
@@ -30,6 +31,14 @@ public class EnchantsExporter implements Exporter {
             o.addProperty("weight", en.getWeight());
             o.addProperty("anvilCost", en.getAnvilCost());
             o.addProperty("supportedItems", set(en.getSupportedItems()));
+            o.addProperty("name", en.description().getString());
+            en.definition().primaryItems().ifPresent(p -> o.addProperty("primaryItems", set(p)));
+            o.addProperty("exclusiveSet", set(en.exclusiveSet()));
+            // Mods like Enchantment Descriptions or Apothic Enchanting ship a one-line ".desc" for each enchantment.
+            var loc = e.getKey().location();
+            String key = "enchantment." + loc.getNamespace() + "." + loc.getPath() + ".desc";
+            String desc = net.minecraft.locale.Language.getInstance().getOrDefault(key, "");
+            if (!desc.isEmpty() && !desc.equals(key)) o.addProperty("desc", desc);
             ench.add(o);
         }
         JsonArray potions = new JsonArray();

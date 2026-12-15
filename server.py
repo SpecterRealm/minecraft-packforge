@@ -1206,13 +1206,79 @@ class PackData:
                 out.append(p)
         return out
 
+    def _capture(self, name: str) -> dict:
+        """One file of the in-game capture (capture/mod/<name>.json), its data part, cached by mtime."""
+        f = self.ref.workspace_dir / "capture" / "mod" / f"{name}.json"
+        cache = self.__dict__.setdefault("_cap_cache", {})
+        try:
+            key = (str(f), f.stat().st_mtime)
+        except OSError:
+            return {}
+        if key not in cache:
+            try:
+                cache[key] = json.loads(f.read_text(encoding="utf-8")).get("data", {})
+            except (OSError, ValueError):
+                cache[key] = {}
+        return cache[key]
+
+    def _full_item_tags(self) -> dict[str, list[str]]:
+        """Every item tag the game has (the capture's tags.json; the snapshot keeps fewer), with tags in tags expanded."""
+        if "_ftags" not in self.__dict__:
+            raw = self._capture("tags").get("item") or {}
+            tags = raw if raw else dict(self.tag_to_items)
+            by_item: dict[str, list[str]] = defaultdict(list)
+            for t, mem in tags.items():
+                for m in mem:
+                    if isinstance(m, str) and not m.startswith("#"):
+                        by_item[m].append(t)
+            self._ftags = (tags, by_item)
+        return self._ftags[0]
+
+    def _tags_of(self, iid: str) -> list[str]:
+        self._full_item_tags()
+        return sorted(self._ftags[1].get(iid, []))
+
+    def enchantments(self) -> list[dict]:
+        """Every enchantment in the pack: what it does, how high it goes, and which items take it."""
+        tags = self._full_item_tags()
+        out = []
+        for e in self._capture("enchants").get("enchantments", []):
+            sup = e.get("supportedItems", "")
+            members = tags.get(sup[1:], []) if sup.startswith("#") else [x for x in sup.split(",") if x]
+            ns, path = e["id"].split(":", 1)
+            desc = e.get("desc") or (_mcm.ENCHANT_DESC.get(path) if ns == "minecraft" else None)
+            out.append({"id": e["id"], "name": e.get("name") or _mcm.display_name(e["id"]), "max": e.get("maxLevel"),
+                        "desc": desc, "supported": sup, "items": [m for m in members if m in self.items],
+                        "curse": "curse" in path, "mod": ns, "mod_name": "Vanilla Minecraft" if ns == "minecraft" else self._name(ns)})
+        return out
+
+    def machines_for(self, rtype: str) -> list[str]:
+        """The blocks a recipe type runs in (JEI's catalysts for that category): every sieve for exdeorum:sieve."""
+        if "_jei_cat" not in self.__dict__:
+            self._jei_cat = {c["uid"]: c.get("catalysts", []) for c in self._capture("jei").get("categories", [])}
+        return [m for m in self._jei_cat.get(rtype, []) if m in self.items]
+
+    def _item_info(self, iid: str) -> list[str]:
+        """JEI's Information text for an item (captured by the exporter from JEI's Information pages)."""
+        for rec in self._capture("jei").get("info", []) or []:
+            if iid in rec.get("items", []):
+                return rec.get("text", [])
+        return []
+
     def _thing_extras(self, iid: str) -> dict:
         """What a thing page adds for an item: the packs that have it, its tags, and a plain usage summary."""
         if iid not in self.items:
             return {"packs": self.packs_with(iid), "tags": [], "usage": []}
-        tags = sorted(self.item_to_tags.get(iid, []))
-        return {"packs": self.packs_with(iid), "usage": self.usage_summary(iid),
-                "tags": [{"tag": t, "count": len(self.tag_to_items.get(t, []))} for t in tags]}
+        full = self._full_item_tags()
+        ench = [{"id": e["id"], "name": e["name"], "max": e["max"], "desc": e["desc"], "curse": e["curse"]}
+                for e in self.enchantments() if iid in e["items"]]
+        types = {self.recipes[r].get("type", "") for r in self.recipes_by_result.get(iid, []) + self.recipes_using_item.get(iid, []) if r in self.recipes}
+        machines = [{"type": t, "name": t.split(":")[-1].replace("_", " ").capitalize(),
+                     "items": [{"id": m, "name": self.name_of(m)} for m in self.machines_for(t)]} for t in sorted(types)]
+        return {"packs": self.packs_with(iid), "usage": self.usage_summary(iid), "info": self._item_info(iid),
+                "machines": [m for m in machines if m["items"]],
+                "info_captured": "info" in self._capture("jei"), "enchants": sorted(ench, key=lambda e: e["name"].lower()),
+                "tags": [{"tag": t, "count": len(full.get(t, []))} for t in self._tags_of(iid)]}
 
     def recipe_groups(self, item_id: str, side: str) -> dict:
         """JEI-style: recipes that share a machine and the same inputs become one card listing everything they give
@@ -1242,6 +1308,7 @@ class PackData:
                 singles.append({"id": g["ids"][0], "role": g["role"]})
         for g in many:
             g["type_name"] = g["type"].split(":")[-1].replace("_", " ").capitalize()
+            g["machines"] = [{"id": m, "name": self.name_of(m)} for m in self.machines_for(g["type"])]
             for i in g["inputs"]:
                 if i.get("item"):
                     i["name"], i["icon"] = self.name_of(i["item"]), i["item"]
@@ -1373,6 +1440,7 @@ class PackData:
         last = next(h["mc"] for h in reversed(hist) if h["has"]) if any(h["has"] for h in hist) else hist[-1]["mc"]
         return {"has_data": True, "kind": kind, "label": label, "id": ident, "name": name[:1].upper() + name[1:],
                 "history": hist, "events": events, "oldest": hist[0]["mc"], "wiki": _mcm.wiki_thing(ident),
+                "enchantment": next((e for e in self.enchantments() if e["id"] == ident), None) if kind == "enchantment" else None,
                 "egg": egg, "spawns": spawns, "pack": self.ref.name, "twin": twin, "made": made, "source": source,
                 **self._thing_extras(ident),
                 "related": _mcm.related(_mcm.load_registries(self.library_dir, last) or {}, ident), "related_in": last,

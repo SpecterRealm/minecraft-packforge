@@ -716,6 +716,9 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .jei-ins{display:flex;gap:14px;justify-content:center;margin-bottom:10px}.jei-in{display:flex;flex-direction:column;align-items:center;font-size:10.5px}
 .jei-outs{display:grid;grid-template-columns:repeat(auto-fill,40px);gap:2px;justify-content:center}
 .jei-slot{position:relative;width:40px;height:40px;background:#8b8b8b;border:2px solid #373737;border-right-color:#fff;border-bottom-color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.jei-mach{display:flex;gap:2px;align-items:center;margin-top:4px}.jei-mach .jei-slot{width:28px;height:28px}.jei-mach .jei-slot img{width:20px;height:20px}.jei-mach .mf-note{margin:0 4px}
+.th-rec-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}.th-pager{display:flex;gap:6px;align-items:center}.mc-pg.off{opacity:.35;pointer-events:none}
+.jei-slot[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 6px);transform:translateX(-50%);white-space:pre;background:#100010f0;color:#fff;border:2px solid #2a0f5c;border-radius:4px;padding:4px 8px;font:12px/1.4 var(--font-sans,system-ui);z-index:20;pointer-events:none}
 .jei-slot:hover{background:#a8a8ff}.jei-slot i{position:absolute;right:1px;bottom:0;font:700 9px/1 var(--font-mono);color:#fff;text-shadow:1px 1px 0 #000;font-style:normal}
 .th-recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}.th-rec .craft-wrap{min-height:200px;margin:0}.th-rec{padding:10px;border-radius:10px;background:#ffffff08;border:1px solid #ffffff14}.th-rec-h{font-weight:700;margin-bottom:6px}
 .th-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;margin:6px 0}
@@ -2952,10 +2955,12 @@ function _thRecCards(){ const r=_thRec, d=r.data[r.side], q=(r.q||'').toLowerCas
     ...d.singles.map(x=>({s:x,mod:x.id.split(':')[0],text:x.id.toLowerCase()}))];
   return cards.filter(c=>(!r.mod||c.mod===r.mod)&&(!q||c.text.includes(q))); }
 function thRecStep(dx){ const n=Math.max(1,Math.ceil(_thRecCards().length/4)); _thRec.page=(_thRec.page+dx+n)%n; thRecDraw(); }
-function _jeiSlot(id,title,badge){ return '<span class="jei-slot" title="'+esc(title)+'"'+(id?' onclick="location.hash=\'mc/t/item/'+encodeURIComponent(id)+'\'"':'')+'>'+(id?_craftImg(id,32):'')+(badge?'<i>'+esc(badge)+'</i>':'')+'</span>'; }
+function _jeiSlot(id,title,badge){ return '<span class="jei-slot" data-tip="'+esc(title)+'"'+(id?' onclick="location.hash=\'mc/t/item/'+encodeURIComponent(id)+'\'"':'')+'>'+(id?_craftImg(id,32):'')+(badge?'<i>'+esc(badge)+'</i>':'')+'</span>'; }
 function _jeiGroup(g,names){
   const short=a=>{ const m=/(\d+)%/.exec(a); return m?m[1]+'%':a.replace('×',''); };
-  return '<div class="th-rec"><div class="th-rec-h">'+esc(g.type_name)+' <span class="mf-note">'+esc(names[g.ids[0].split(':')[0]]||'')+' · '+g.outputs.length+' results</span></div><div class="jei-card">'+
+  const ms=g.machines||[];
+  return '<div class="th-rec"><div class="th-rec-h">'+esc(g.type_name)+' <span class="mf-note">'+esc(names[g.ids[0].split(':')[0]]||'')+' · '+g.outputs.length+' results</span>'+
+    (ms.length?'<div class="jei-mach"><span class="mf-note">runs in</span>'+ms.slice(0,5).map(m=>_jeiSlot(m.id,m.name)).join('')+(ms.length>5?'<span class="mf-note">+'+(ms.length-5)+'</span>':'')+'</div>':'')+'</div><div class="jei-card">'+
     '<div class="jei-ins">'+g.inputs.map(i=>'<span class="jei-in">'+_jeiSlot(i.icon,i.name+(i.tag?'\n#'+i.tag:''))+'<small>'+esc(i.role)+'</small></span>').join('')+'</div>'+
     '<div class="jei-outs">'+g.outputs.map(o=>_jeiSlot(o.id,o.name+(o.amount?'\n'+o.amount:''),o.amount?short(o.amount):'')).join('')+'</div></div></div>';
 }
@@ -2969,9 +2974,12 @@ async function thRecDraw(){
   box.className='';
   box.innerHTML='<div class="pill-wrap" style="margin:8px 0">'+[['make','How to make it',r.data.make.total],['use','What it is used in',r.data.use.total]].map(s=>'<a class="pill-btn'+(r.side===s[0]?' sel':'')+'" style="--c:#8fbf60" onclick="thRecSet(\'side\',\''+s[0]+'\')">'+s[1]+' <span class="mf-note">'+s[2]+'</span></a>').join('')+'</div>'+
     (allMods.length>1?'<div class="pill-wrap" style="margin:4px 0 10px"><span class="mf-note">From:</span> '+['',...allMods].map(m=>'<a class="mc-pg'+(r.mod===m?' on':'')+'" onclick="thRecSet(\'mod\',\''+esc(m)+'\')">'+(m?esc(names[m]||m):'All')+'</a>').join('')+'</div>':'')+
-    (d.total>4?'<input class="mf-find" id="th-rec-q" style="max-width:320px;margin-bottom:8px" placeholder="Find by machine, input or result…" value="'+esc(r.q||'')+'" oninput="_thRec.q=this.value;_thRec.page=0;clearTimeout(window._thQT);window._thQT=setTimeout(()=>{thRecDraw().then(()=>{const e=document.getElementById(\'th-rec-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}})},250)">':'')+
+    '<div class="th-rec-bar">'+(d.total>4?'<input class="mf-find" id="th-rec-q" style="max-width:320px" placeholder="Find by machine, input or result…" value="'+esc(r.q||'')+'" oninput="_thRec.q=this.value;_thRec.page=0;clearTimeout(window._thQT);window._thQT=setTimeout(()=>{thRecDraw().then(()=>{const e=document.getElementById(\'th-rec-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}})},250)">':'<span></span>')+
+      '<span class="th-pager"><span class="mf-note">'+(cards.length?(r.page*PER+1)+'–'+Math.min(cards.length,(r.page+1)*PER)+' of '+cards.length:'0')+(d.groups.length?' cards · '+d.total+' recipes':'')+'</span>'+
+      '<a class="mc-pg'+(n>1?'':' off')+'" onclick="thRecStep(-1)">‹</a><a class="mc-pg'+(n>1?'':' off')+'" onclick="thRecStep(1)">›</a></span></div>'+
+    (d.groups.length?'<div class="mf-note" style="margin-bottom:6px">One card per machine and input: '+d.total+' recipes (one per possible drop) fold into '+(d.groups.length+d.singles.length)+' cards.</div>':'')+
     (cards.length?'<div class="th-recs">'+page.map(c=>c.g?_jeiGroup(c.g,names):r.cache[c.s.id]?'<div class="th-rec"><div class="th-rec-h">'+(r.side==='use'?'Makes '+esc(_nm(String((r.cache[c.s.id].result||{}).id||'')))+(c.s.role?' <span class="mf-note">· as the '+esc(c.s.role)+'</span>':''):'From '+esc(names[c.mod]||c.mod))+'</div>'+renderCraftGrid(r.cache[c.s.id])+'</div>':'').join('')+'</div>'+
-      (n>1?'<div class="mc-pages"><a class="mc-pg" onclick="thRecStep(-1)">‹</a><span class="mf-note">'+(r.page*PER+1)+'–'+Math.min(cards.length,(r.page+1)*PER)+' of '+cards.length+' cards ('+d.total+' recipes)</span><a class="mc-pg" onclick="thRecStep(1)">›</a></div>':'')
+      ''
       :'<div class="mf-note">'+(r.side==='make'?'No recipe in this pack makes it: it is found, dropped or traded.':'Nothing in this pack uses it.')+'</div>');
 }
 function mcThing(el,kind,id){
@@ -2989,11 +2997,19 @@ function mcThing(el,kind,id){
       '<div class="mp-tabs"><a class="mp-tab on" data-t="ov" onclick="mpTab(\'ov\')">Overview</a>'+(t.in_pack&&['item','block'].includes(kind)?'<a class="mp-tab" data-t="rec" onclick="mpTab(\'rec\');thRecipes(\''+esc(t.id)+'\')">Recipes</a>':'')+
         '<a class="mp-tab" data-t="packs" onclick="mpTab(\'packs\')">Modpacks ('+(t.packs||[]).length+')</a></div>'+
       '<div class="mp-pane" data-t="ov">'+
+      ((t.info||[]).length?'<div class="mc-summary" style="border-left-color:#ffd34d;background:#ffd34d12"><div class="mf-note" style="margin-bottom:4px">ⓘ In-game info (JEI)</div>'+t.info.map(u=>'<p>'+esc(u)+'</p>').join('')+'</div>':'')+
       ((t.usage||[]).length?'<div class="mc-summary">'+t.usage.map(u=>'<p>'+esc(u)+'</p>').join('')+'</div>':'')+
+      (t.in_pack&&!t.info_captured?'<div class="mf-note">JEI\'s info text is not captured yet: the next in-game capture (new exporter) brings it in.</div>':'')+
+      ((t.machines||[]).length?'<div class="mp-sec"><b>Machines it needs</b> <span class="mf-note">the blocks its recipes run in; click one to see how to make it</span><div class="mp-lines2">'+t.machines.map(m=>'<div class="mp-wrow"><span><b>'+esc(m.name)+'</b><br><span class="mf-note">'+m.items.length+' kind'+(m.items.length>1?'s':'')+'</span></span><div class="th-grid">'+
+        m.items.slice(0,6).map(x=>_tile('item',x.id,{name:x.name})).join('')+(m.items.length>6?'<details style="grid-column:1/-1"><summary class="mf-note">'+(m.items.length-6)+' more</summary><div class="th-grid">'+m.items.slice(6).map(x=>_tile('item',x.id,{name:x.name})).join('')+'</div></details>':'')+'</div></div>').join('')+'</div></div>':'')+
+      ((t.enchants||[]).length?'<div class="mp-sec"><b>Enchantments it can take</b> <span class="mf-note">'+t.enchants.length+'; click one for what it does and what else takes it</span><div class="th-grid">'+t.enchants.map(e=>_tile('enchantment',e.id,{name:e.name,tag:(e.max>1?'up to '+['','I','II','III','IV','V','VI','VII','VIII','IX','X'][e.max]||e.max:'one level')+(e.curse?' · curse':''),icon:'-'})).join('')+'</div></div>':'')+
       ((t.tags||[]).length?'<div class="mp-sec"><b>Tags</b> <span class="mf-note">groups other mods and JEI match on; <b>c:</b> tags are the shared ones every mod understands</span><div class="pill-wrap" style="margin-top:6px">'+
         t.tags.slice().sort((a,b)=>(a.tag.startsWith('c:')?0:1)-(b.tag.startsWith('c:')?0:1)||a.tag.localeCompare(b.tag)).map(g=>'<a class="pill-btn" style="--c:'+(g.tag.startsWith('c:')?'#4fbf8a':'#8a8f98')+'" onclick="location.hash=\'tags\'" title="'+g.count+' items in this tag">#'+esc(g.tag)+' <span class="mf-note">'+g.count+'</span></a>').join('')+'</div></div>':
         (t.in_pack?'<div class="mp-sec"><b>Tags</b> <div class="mf-note">No tags: to group it with others in JEI or in recipes, it would need one added.</div></div>':''))+
       (!now?'':'<div class="mp-sec"><b>In the game</b> <span class="mf-note">releases that have it; a whole line in one bubble when every release in it does</span><div class="mc-hist">'+_histCells(t.history,c)+'</div></div>')+
+      (t.enchantment?'<div class="mc-summary">'+(t.enchantment.desc?'<p>'+esc(t.enchantment.desc)+'</p>':'<p class="mf-note">No description captured for this one.</p>')+'<p class="mf-note">Up to level '+t.enchantment.max+' · goes on '+esc(t.enchantment.supported)+'</p></div>'+
+        '<div class="mp-sec"><b>Goes on</b> <span class="mf-note">'+t.enchantment.items.length+' items in '+esc(t.pack)+'</span><input class="mf-find" style="max-width:280px;display:block;margin:6px 0" placeholder="Find an item…" oninput="const q=this.value.toLowerCase();this.nextElementSibling.querySelectorAll(\'.th-tile\').forEach(a=>a.hidden=q&&!a.dataset.n.includes(q))"><div class="th-grid">'+
+        t.enchantment.items.map(x=>_tile('item',x,{name:_nm(x)})).join('')+'</div></div>':'')+
       (t.egg?'<div class="mp-sec"><b>Spawn egg</b> <span class="mf-note">how this mob gets into the world from an inventory</span><div class="mc-egg">'+_tile('item',t.egg.id,{name:t.egg.name,star:t.egg.in_pack})+
         '<div>'+(t.egg.recipes.length?'<div><b>'+t.egg.recipes.length+'</b> recipe'+(t.egg.recipes.length>1?'s':'')+' in '+esc(t.pack)+' make it:</div>'+t.egg.recipes.map(r=>'<div class="mf-note">'+esc(r.id)+(r.type?' · '+esc(r.type):'')+'</div>').join(''):
           '<div class="mc-warn" style="margin:0">No recipe makes it, in plain Minecraft or in '+esc(t.pack)+'. Players can only get it in creative mode. If this mob should be brought into the world, add a recipe for the egg.</div>')+'</div></div></div>':'')+
