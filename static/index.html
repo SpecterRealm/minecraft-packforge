@@ -134,6 +134,7 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .cat-sticky { position: sticky; top: -16px; z-index: 3; background: #16181c; padding: 20px 0 2px; margin: 0 0 6px; }
 .cat-sticky .cat-jump { position: static; margin: 4px 0; padding: 2px 0; }
 .cat-sticky .mc-findbar { margin: 4px 0; }
+.mc-findbar > .mf-note, .mc-findbar .th-pager { white-space: nowrap; flex: none; }
 .ca-grid .th-tile { height: 52px; overflow: hidden; }
 .cat-src { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px; }
 .lean-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; margin: 8px 0; gap: 2px; }
@@ -3048,7 +3049,7 @@ function _catSrcSel(){ return '<div class="cat-src"><span class="mf-note">Show</
   .map(([v,l])=>'<a class="pill-btn'+(_catSrc===v?' sel':'')+'" style="--c:#6aa7ff" onclick="_catSrc=\''+v+'\';_caOff=0;loadMc(\'all/item\')">'+l+'</a>').join('')+'</div>'; }
 const _CA_ROW_H=52, _CA_GAP=8; let _caPer=60, _caData=null;
 // How many tiles fill the space under the pinned bar: columns from the grid, rows from the height left (like Mods).
-function _caFit(){ const g=document.getElementById('ca-grid'), sc=g&&g.closest('.board-scroll'); if(!g||!sc||!g.offsetParent) return _caPer;
+function _caFit(id,dflt){ const g=document.getElementById(id||'ca-grid'), sc=g&&g.closest('.board-scroll'); if(!g||!sc||!g.offsetParent) return dflt||_caPer;
   const cols=Math.max(1,getComputedStyle(g).gridTemplateColumns.split(' ').length);
   const top=g.getBoundingClientRect().top-sc.getBoundingClientRect().top, rows=Math.max(2,Math.floor((sc.clientHeight-top-40+_CA_GAP)/(_CA_ROW_H+_CA_GAP)));
   return cols*rows; }
@@ -3069,32 +3070,51 @@ async function catAll(el,keepFocus){
 }
 function caStep(n){ const t=(_caData||{total:0}).total; _caOff=Math.min(Math.max(0,_caOff+n*_caPer),Math.max(0,t-1)); catAll(document.getElementById('mc-page')); }
 // The window changes size: refit (the page shown keeps its first item)
-new ResizeObserver(()=>{ const g=document.getElementById('ca-grid'); if(!g||!g.offsetParent||!_caData) return; if(_caFit()!==_caPer) catAll(document.getElementById('mc-page')); }).observe(document.getElementById('view-mc'));
+new ResizeObserver(()=>{ const g=document.getElementById('ca-grid'); if(g&&g.offsetParent&&_caData&&_caFit()!==_caPer) catAll(document.getElementById('mc-page'));
+  const k=document.getElementById('cat-grid'); if(k&&k.offsetParent&&_catSt&&_caFit('cat-grid',_catPer)!==_catPer) catDraw(); }).observe(document.getElementById('view-mc'));
+// Every other In the game kind pages like Items: a screen-sized grid, 'x–y of N', ‹ page i of n ›, and an A to Z bar
+// that jumps to the page holding that letter. Mobs and entities jump by group (Mobs, Boats…) instead of by letter.
+const _ENT_GROUPS=['Mobs','Boats, rafts and minecarts','Thrown, fired and effects','Other'];
+let _catSt=null, _catOff=0, _catPer=60;
 function mcCatalog(el,kind){
   return api('/api/minecraft/catalog?kind='+encodeURIComponent(kind)).then(d=>{
     if(!d.has_data){ el.innerHTML='<h2>In the game</h2><div class="up-box">Nothing scanned yet. Run <code>make mc-registries</code>.</div>'; return; }
+    if(window._catKind!==kind) _catOff=0;
     window._catKind=kind;
-    const c=_KIND_C[kind]||'#8a8f98', cur=d.things.filter(t=>!t.gone_after), gone=d.things.filter(t=>t.gone_after), pack=new Set(d.in_pack);
-    const lines=[...new Set(d.scanned.map(_mcLine))].reverse();
+    const ent=kind==='entity_type', key=t=>ent?(t.group||'Other'):(/[a-z]/i.test(t.name[0])?t.name[0].toUpperCase():'#');
+    const cur=d.things.filter(t=>!t.gone_after).sort((a,b)=>ent?(_ENT_GROUPS.indexOf(key(a))-_ENT_GROUPS.indexOf(key(b)))||a.name.localeCompare(b.name):a.name.localeCompare(b.name));
+    const gone=d.things.filter(t=>t.gone_after), lines=[...new Set(d.scanned.map(_mcLine))].reverse();
+    _catSt={kind,d,cur,key,pack:new Set(d.in_pack)};
     el.innerHTML='<div class="mp-head"><div><h2>In the game: '+esc(d.label)+'</h2><div class="mf-note">Plain Minecraft '+esc(d.newest)+', from the game\'s own data.'+(['item','block'].includes(kind)?' Type a name to also find '+esc(d.label.toLowerCase())+' from the mods in your pack.':' Mods\' things live on the Mods pages.')+'</div></div><a class="mp-back" onclick="location.hash=\'mc\'">← Minecraft</a></div>'+
       '<div class="cat-sticky" id="cat-sticky">'+(kind==='item'?_catSrcSel():'')+'<div class="mc-findbar"><input class="mf-find" id="cat-find" placeholder="Find a '+esc(d.label.toLowerCase())+' name…" value="'+esc(_catQ)+'" oninput="_catQ=this.value;catFilter()">'+
-      '<select id="cat-since" onchange="catFilter()"><option value="">any release</option>'+lines.map(l=>'<option value="'+esc(l)+'">new in '+esc(l)+'</option>').join('')+'</select><span class="mf-note" id="cat-n"></span></div></div>'+
-      (['item','block'].includes(kind)?'<div id="cat-mods"></div>':'')+'<div id="cat-list">'+(()=>{ const groups={}; cur.forEach(t=>{ const g=t.group||(/[a-z]/i.test(t.name[0])?t.name[0].toUpperCase():'#'); (groups[g]=groups[g]||[]).push(t); });
-        const keys=Object.keys(groups).sort((a,b)=>kind==='entity_type'?['Mobs','Boats, rafts and minecarts','Thrown, fired and effects','Other'].indexOf(a)-['Mobs','Boats, rafts and minecarts','Thrown, fired and effects','Other'].indexOf(b):a.localeCompare(b));
-        return (keys.length>4?'<div class="cat-jump">'+keys.map(k=>'<a class="mc-pg" onclick="_jumpTo(\'cg-'+esc(k.replace(/\W/g,''))+'\')">'+esc(k.length>2?k.split(' ')[0]:k)+'</a>').join('')+'</div>':'')+
-          keys.map(k=>'<div class="cat-group" id="cg-'+esc(k.replace(/\W/g,''))+'"><div class="cat-gh">'+esc(k)+' <span class="mf-note">'+groups[k].length+'</span></div><div class="th-grid">'+
-            groups[k].map(t=>_tile(kind,t.id,{name:t.name,icon:kind==='entity_type'&&t.egg?'-':null,line:t.since===d.oldest?'':_mcLine(t.since),tag:t.since!==d.oldest?'new in '+t.since:'',extra:t.item?'also an item':'',star:pack.has(t.id)||(t.egg&&pack.has(t.egg))})).join('')+'</div></div>').join(''); })()+'</div>'+
+      '<select id="cat-since" onchange="catFilter()"><option value="">any release</option>'+lines.map(l=>'<option value="'+esc(l)+'">new in '+esc(l)+'</option>').join('')+'</select>'+
+      '<span class="mf-note" id="cat-n"></span><span class="th-pager" id="cat-pager"></span></div><div id="cat-jump"></div></div>'+
+      '<div class="th-grid even ca-grid" id="cat-grid"></div>'+(['item','block'].includes(kind)?'<div id="cat-mods"></div>':'')+
       (gone.length?'<details class="mp-sec"><summary><b>Removed along the way</b> <span class="mf-note">'+gone.length+'</span></summary><div class="th-grid">'+gone.map(t=>_tile(kind,t.id,{name:t.name,gone:true,tag:'last in '+t.gone_after})).join('')+'</div></details>':'')+
       '<div class="mf-note" style="margin-top:8px">A release tag shows when it came in (since '+esc(d.oldest)+', the oldest scanned); no tag means it was already there. ★ = in your pack.</div>';
-    { const j=el.querySelector('#cat-list .cat-jump'); if(j) document.getElementById('cat-sticky').appendChild(j); }
-    catFilter();
+    catDraw();
+    clearTimeout(window._catMT); window._catMT=setTimeout(()=>catMods((_catQ||'').toLowerCase().trim()),200);
   });
 }
-function catFilter(){ const q=(_catQ||'').toLowerCase().trim(), l=(document.getElementById('cat-since')||{}).value||''; let n=0;
-  document.querySelectorAll('#cat-list .th-tile').forEach(a=>{ const ok=(!q||a.dataset.n.includes(q))&&(!l||a.dataset.l===l); a.hidden=!ok; if(ok) n++; });
-  document.querySelectorAll('#cat-list .cat-group').forEach(g=>g.hidden=!g.querySelector('.th-tile:not([hidden])'));
-  const e=document.getElementById('cat-n'); if(e) e.textContent=n+' shown';
-  clearTimeout(window._catMT); window._catMT=setTimeout(()=>catMods(q),200); }
+function _catShown(){ const S=_catSt, q=(_catQ||'').toLowerCase().trim(), l=(document.getElementById('cat-since')||{}).value||'';
+  return S.cur.filter(t=>(!q||t.name.toLowerCase().includes(q)||t.id.includes(q))&&(!l||(t.since!==S.d.oldest&&_mcLine(t.since)===l))); }
+function catDraw(){ const S=_catSt, grid=document.getElementById('cat-grid'); if(!S||!grid) return;
+  const sc=grid.closest('.board-scroll'); if(sc) sc.scrollTop=0;
+  _catPer=_caFit('cat-grid',_catPer);
+  const list=_catShown(), total=list.length; if(_catOff>=total) _catOff=Math.max(0,Math.floor((total-1)/_catPer)*_catPer);
+  const end=Math.min(total,_catOff+_catPer), pages=Math.max(1,Math.ceil(total/_catPer)), pg=Math.floor(_catOff/_catPer)+1, d=S.d;
+  grid.innerHTML=list.slice(_catOff,end).map(t=>_tile(S.kind,t.id,{name:t.name,icon:S.kind==='entity_type'&&t.egg?'-':null,line:t.since===d.oldest?'':_mcLine(t.since),tag:t.since!==d.oldest?'new in '+t.since:'',
+    extra:t.item?'also an item':'',star:S.pack.has(t.id)||(t.egg&&S.pack.has(t.egg))})).join('')||'<div class="mf-note" style="padding:16px">Nothing matches.</div>';
+  document.getElementById('cat-n').textContent=total?fmtN(_catOff+1)+'–'+fmtN(end)+' of '+fmtN(total):'none';
+  document.getElementById('cat-pager').innerHTML='<a class="mc-pg'+(pg>1?'':' off')+'" onclick="catStep(-1)" title="Previous page">‹</a><span class="mf-note">page '+pg+' of '+pages+'</span><a class="mc-pg'+(pg<pages?'':' off')+'" onclick="catStep(1)" title="Next page">›</a>';
+  const first={}, onPage=new Set(list.slice(_catOff,end).map(S.key)); list.forEach((t,i)=>{ const k=S.key(t); if(!(k in first)) first[k]=i; });
+  const K=Object.keys(first);
+  document.getElementById('cat-jump').innerHTML=K.length>1?'<div class="cat-jump">'+K.map(k=>'<a class="mc-pg'+(onPage.has(k)?' on':'')+'" title="'+esc(k)+'" onclick="_catOff='+first[k]+';catDraw()">'+esc(k.length>2?k.split(/[ ,]/)[0]:k)+'</a>').join('')+'</div>':'';
+  if(!catDraw._refit&&_caFit('cat-grid',_catPer)!==_catPer){ catDraw._refit=true; try{ catDraw(); } finally{ catDraw._refit=false; } }   // the bar's real height is known now
+}
+function catStep(n){ const t=_catSt?_catShown().length:0; _catOff=Math.min(Math.max(0,_catOff+n*_catPer),Math.max(0,t-1)); catDraw(); }
+function catFilter(){ _catOff=0; catDraw();
+  clearTimeout(window._catMT); window._catMT=setTimeout(()=>catMods((_catQ||'').toLowerCase().trim()),200); }
 // Items and blocks: a search also lists matches from the pack's mods (this page alone is plain Minecraft)
 async function catMods(q){ const box=document.getElementById('cat-mods'); if(!box) return;
   if(q.length<2){ box.innerHTML=''; return; }
