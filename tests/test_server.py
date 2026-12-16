@@ -141,6 +141,28 @@ class TagEdits(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
+    def test_used_in_follows_tags(self):
+        pd = self.pd
+        self.assertEqual(pd.get_item_detail("m:ingot")["used_in_total"], 0)
+        pd.tag_add("packforge:shiny", ["m:gem"])
+        pd.tag_add("packforge:shiny", ["m:ingot"])                                 # not the tag's first member
+        d = pd.get_item_detail("m:ingot")
+        self.assertEqual([r["id"] for r in d["used_in"]], ["m:tool_r"])
+        self.assertEqual(d["used_in_total"], 1)
+        pd.tag_revert("packforge:shiny")
+        self.assertEqual(pd.get_item_detail("m:ingot")["used_in_total"], 0)
+
+    def test_pack_lean_splits_each_mods_vote_by_share(self):
+        pd = self.pd
+        for item, label in (("m:ore", "Raw materials"), ("m:gem", "Raw materials"), ("m:ingot", "Raw materials"), ("m:tool", "Storage")):
+            self.assertIsNone(pd.label_items([item], [label])[1])
+        lean = pd.pack_lean()
+        self.assertEqual(lean["mods"], 1)
+        self.assertGreater(len(lean["groups"]), 1)                                   # one mod, its vote split
+        self.assertAlmostEqual(sum(g["mods"] for g in lean["groups"]), 1.0, delta=0.05 * len(lean["groups"]))
+        self.assertTrue(all(0 < g["mods"] < 1 for g in lean["groups"]))
+        self.assertEqual(lean["groups"][0]["group"], server._cat.label_group("Raw materials"))   # 3 of 4 items lead
+
     def test_reports(self):
         pd = self.pd
         counts = {r["id"]: r["count"] for r in pd.reports()}

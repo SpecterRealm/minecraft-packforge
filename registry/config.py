@@ -19,6 +19,7 @@ Prism instances named CP-<Pack>-Dev.
 """
 from __future__ import annotations
 
+import json
 import os
 import tomllib
 from dataclasses import dataclass, field
@@ -213,6 +214,18 @@ def load_registry(config: str | None = None, verdant_root: Path | None = None) -
     return parse(data, path.parent, str(path))
 
 
+def _has_tag_edits(path: Path) -> bool:
+    """True when the tag-edits file holds at least one tag with an add or a remove (a file can be left empty by reverts)."""
+    if not path.is_file():
+        return False
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return False
+    tags = data.get("tags", {}) if isinstance(data, dict) else {}
+    return any(isinstance(e, dict) and (e.get("add") or e.get("remove")) for e in tags.values())
+
+
 def pack_status(p: PackRef) -> dict:
     """Cheap facts for a picker or `instances` listing; never reads the snapshot itself."""
     snap = p.snapshot_path
@@ -230,7 +243,7 @@ def pack_status(p: PackRef) -> dict:
         "has_snapshot": snap.is_file(),
         "has_repo_snapshot": p.repo_snapshot_path.is_file(),
         "snapshot_mtime": snap.stat().st_mtime if snap.is_file() else None,
-        "has_edits": p.edits_path.is_file(),
+        "has_edits": p.edits_path.is_file() or _has_tag_edits(p.tag_edits_path),
         "has_quests": p.quests_dir.is_dir() or p.repo_quests_dir.is_dir(),
         "has_names": p.names_path.is_file(),
         "has_textures": p.textures_dir.is_dir(),

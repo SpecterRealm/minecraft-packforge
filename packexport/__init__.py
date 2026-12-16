@@ -7,7 +7,8 @@ The package lives in <workspace>/export/ and is the only thing the other steps r
     recipes.json                                    the edits, neutral format: {id: {op, recipe}} (for any importer)
     kubejs/server_scripts/packforge_recipes.js      ready-to-run KubeJS script
     kubejs/server_scripts/packforge_tags.js         item-tag edits as a KubeJS script (only when there are any;
-                                                    listed in data_files so deploy and repo import copy it)
+                                                    listed in data_files so deploy and repo import copy it; a repo
+                                                    adapter may put it elsewhere, cp-verdant puts both scripts in tweaks/)
 
   build      edits -> package                   (touches only the workspace)
   deploy     package -> instance's kubejs        (test in game; `undeploy` removes it)
@@ -113,15 +114,27 @@ def read_manifest(export_dir: Path) -> dict | None:
     return json.loads(p.read_text()) if p.is_file() else None
 
 
-def _file_state(dest: Path, expected_sha: str | None) -> str:
-    if not dest.is_file():
+def _dest_state(expected: dict[Path, str], leftover: list[Path]) -> str:
+    """absent: none of the expected files is there (and nothing left over); current: each is there with the
+    expected content and nothing left over; stale: anything in between."""
+    there = [f for f in expected if f.is_file()]
+    left = [f for f in leftover if f.is_file()]
+    if not there and not left:
         return "absent"
-    return "current" if expected_sha and _sha(dest.read_bytes()) == expected_sha else "stale"
+    if len(there) == len(expected) and not left and all(_sha(f.read_bytes()) == sha for f, sha in expected.items()):
+        return "current"
+    return "stale"
 
 
 def status(edits: dict[str, dict], export_dir: Path, mc_dir: Path | None, repo_target: Path | None,
-           extra_files: dict[str, bytes] | None = None, tag_edits: dict[str, dict] | None = None) -> dict:
-    """What a UI needs: is the package current with the edits, and is it in the instance / the repo.
+           extra_files: dict[str, bytes] | None = None, tag_edits: dict[str, dict] | None = None,
+           repo_locate=None) -> dict:
+    """What a UI needs: is the package current with the edits, and is the instance / the repo current with them.
+    The instance and repo are checked against what the edits make now (recipes script, tags script, loot
+    files), so changing a tag after a deploy shows the instance as out of date. A tags script still there
+    after every tag edit was reverted also counts as out of date.
+    repo_locate(rel) -> Path places a package file in the repo (repo_path); without it only the recipes
+    script at repo_target is checked.
     data_files lists the extra files (loot tables) only; the tags script is counted in tag_edit_count."""
     m = read_manifest(export_dir)
     cur_recipes = (json.dumps(edits, indent=2, sort_keys=True) + "\n").encode()
@@ -132,7 +145,17 @@ def status(edits: dict[str, dict], export_dir: Path, mc_dir: Path | None, repo_t
     current = built and m["files"].get("recipes.json") == _sha(cur_recipes) \
         and sorted(m.get("data_files", [])) == sorted(want) \
         and all(m["files"].get(rel) == _sha(d) for rel, d in want.items())
-    script_sha = (m or {}).get("files", {}).get(str(SCRIPT_REL))
+    want_sha = {str(SCRIPT_REL): _sha(render_script(edits).encode()), **{rel: _sha(d) for rel, d in want.items()}}
+    unwanted = [] if str(TAGS_REL) in want else [str(TAGS_REL)]
+    instance = None
+    if mc_dir:
+        instance = _dest_state({mc_dir / rel: sha for rel, sha in want_sha.items()}, [mc_dir / rel for rel in unwanted])
+    repo = None
+    if repo_target:
+        if repo_locate:
+            repo = _dest_state({repo_locate(rel): sha for rel, sha in want_sha.items()}, [repo_locate(rel) for rel in unwanted])
+        else:
+            repo = _dest_state({repo_target: want_sha[str(SCRIPT_REL)]}, [])
     return {
         "edit_count": len(edits),
         "tag_edit_count": len([t for t, e in (tag_edits or {}).items() if e.get("add") or e.get("remove")]),
@@ -141,8 +164,8 @@ def status(edits: dict[str, dict], export_dir: Path, mc_dir: Path | None, repo_t
         "built": built,
         "package_current": bool(current),
         "generated": (m or {}).get("generated"),
-        "instance": (None if not mc_dir else _file_state(mc_dir / "kubejs" / "server_scripts" / SCRIPT_NAME, script_sha)),
-        "repo": (None if not repo_target else _file_state(repo_target, script_sha)),
+        "instance": instance,
+        "repo": repo,
         "repo_target": str(repo_target) if repo_target else None,
         "instance_target": str(mc_dir / "kubejs" / "server_scripts" / SCRIPT_NAME) if mc_dir else None,
     }
@@ -156,9 +179,12 @@ def deploy(export_dir: Path, mc_dir: Path) -> Path:
     dest = mc_dir / "kubejs" / "server_scripts" / SCRIPT_NAME
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(export_dir / SCRIPT_REL, dest)
-    for rel in (read_manifest(export_dir) or {}).get("data_files", []):
+    data_files = (read_manifest(export_dir) or {}).get("data_files", [])
+    for rel in data_files:
         (mc_dir / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(export_dir / rel, mc_dir / rel)
+    if str(TAGS_REL) not in data_files and (mc_dir / TAGS_REL).is_file():      # every tag edit reverted since the last deploy
+        (mc_dir / TAGS_REL).unlink()
     return dest
 
 
@@ -179,31 +205,48 @@ def undeploy(mc_dir: Path, export_dir: Path | None = None) -> bool:
 
 # ── repo import: one adapter per repo layout ─────────────────────────────────
 
-def _cp_verdant_target(pack_dir: Path) -> Path:
-    return pack_dir / "kubejs" / "server_scripts" / "tweaks" / SCRIPT_NAME
+def _cp_verdant_path(pack_dir: Path, rel: str) -> Path:
+    """cp-verdant keeps generated KubeJS scripts in server_scripts/tweaks/; data files keep their game path."""
+    if rel in (str(SCRIPT_REL), str(TAGS_REL)):
+        return pack_dir / "kubejs" / "server_scripts" / "tweaks" / Path(rel).name
+    return pack_dir / rel
 
 
-ADAPTERS = {"cp-verdant": _cp_verdant_target}
+ADAPTERS = {"cp-verdant": _cp_verdant_path}
+
+
+def repo_path(adapter: str, pack_dir: Path, rel: str) -> Path:
+    """Where the package file rel (its path under the game folder) goes in the pack repo."""
+    if adapter not in ADAPTERS:
+        raise ExportError(f"unknown repo importer '{adapter}' (known: {', '.join(ADAPTERS)})")
+    return ADAPTERS[adapter](pack_dir, rel)
 
 
 def repo_target(adapter: str, pack_dir: Path) -> Path:
-    if adapter not in ADAPTERS:
-        raise ExportError(f"unknown repo importer '{adapter}' (known: {', '.join(ADAPTERS)})")
-    return ADAPTERS[adapter](pack_dir)
+    return repo_path(adapter, pack_dir, str(SCRIPT_REL))
 
 
 def repo_import(export_dir: Path, adapter: str, pack_dir: Path, confirm: bool) -> dict:
-    """Copy the package's script to where the repo layout wants it. Without confirm: only report the plan."""
-    if not read_manifest(export_dir):
+    """Copy the package's files to where the repo layout wants them. Without confirm: only report the plan.
+    A tags script left in the repo after every tag edit was reverted is removed."""
+    m = read_manifest(export_dir)
+    if not m:
         raise ExportError("nothing exported yet; build the export first")
     target = repo_target(adapter, pack_dir)
+    data_files = m.get("data_files", [])
+    tags_dest = repo_path(adapter, pack_dir, str(TAGS_REL))
     plan = {"adapter": adapter, "target": str(target), "exists": target.is_file(), "applied": False,
-            "data_files": read_manifest(export_dir).get("data_files", [])}
+            "data_files": data_files,
+            "data_targets": {rel: str(repo_path(adapter, pack_dir, rel)) for rel in data_files},
+            "removes": [str(tags_dest)] if str(TAGS_REL) not in data_files and tags_dest.is_file() else []}
     if confirm:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(export_dir / SCRIPT_REL, target)
-        for rel in read_manifest(export_dir).get("data_files", []):
-            (pack_dir / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(export_dir / rel, pack_dir / rel)
+        for rel in data_files:
+            dest = repo_path(adapter, pack_dir, rel)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(export_dir / rel, dest)
+        for f in plan["removes"]:
+            Path(f).unlink()
         plan["applied"] = True
     return plan

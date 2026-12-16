@@ -60,6 +60,19 @@ class ConfigTests(unittest.TestCase):
             self.assertFalse(s["has_snapshot"])
             self.assertFalse(s["has_repo_snapshot"])
 
+    def test_has_edits_counts_tag_edits(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            (d / "repo/packs/liminal").mkdir(parents=True)
+            (d / "repo/packs/liminal/pack.toml").write_text("")
+            ref = discover(d / "repo", d / "prism", d / "ws").packs[0]
+            self.assertFalse(pack_status(ref)["has_edits"])
+            ref.tag_edits_path.parent.mkdir(parents=True)
+            ref.tag_edits_path.write_text(json.dumps({"version": 1, "tags": {"c:x": {"add": [], "remove": []}}}))
+            self.assertFalse(pack_status(ref)["has_edits"])                       # left empty by reverts
+            ref.tag_edits_path.write_text(json.dumps({"version": 1, "tags": {"c:x": {"add": ["m:a"], "remove": []}}}))
+            self.assertTrue(pack_status(ref)["has_edits"])                        # only tag edits, no recipe edits
+
     def test_load_toml_file(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = Path(d) / "packforge.toml"

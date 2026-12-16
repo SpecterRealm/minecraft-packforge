@@ -108,8 +108,58 @@ class ExportTests(unittest.TestCase):
             self.assertFalse(px.status(EDITS, ex, mc, None, None, tag_edits=changed)["package_current"])
             px.deploy(ex, mc)
             self.assertTrue((mc / px.TAGS_REL).is_file())
+            self.assertEqual(px.status(EDITS, ex, mc, None, None, tag_edits=tags)["instance"], "current")
+            self.assertEqual(px.status(EDITS, ex, mc, None, None, tag_edits=changed)["instance"], "stale")  # tag changed after deploy
+            self.assertEqual(px.status(EDITS, ex, mc, None)["instance"], "stale")         # tags reverted, old script still there
             self.assertTrue(px.undeploy(mc))
             self.assertFalse((mc / px.TAGS_REL).exists())
+
+    def test_reverted_tags_leave_the_instance_on_deploy(self):
+        tags = {"c:x": {"add": ["m:a"], "remove": []}}
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            ex, mc = d / "export", d / "mc"
+            mc.mkdir()
+            px.build_export("p", EDITS, ex, tag_edits=tags)
+            px.deploy(ex, mc)
+            px.build_export("p", EDITS, ex)                                              # every tag edit reverted
+            px.deploy(ex, mc)
+            self.assertFalse((mc / px.TAGS_REL).exists())
+            self.assertEqual(px.status(EDITS, ex, mc, None)["instance"], "current")
+
+    def test_recipe_change_after_deploy_shows_stale(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            ex, mc = d / "export", d / "mc"
+            mc.mkdir()
+            px.build_export("p", EDITS, ex)
+            px.deploy(ex, mc)
+            self.assertEqual(px.status({**EDITS, "m:x": {"op": "delete"}}, ex, mc, None)["instance"], "stale")
+
+    def test_repo_import_puts_tags_in_tweaks(self):
+        tags = {"c:x": {"add": ["m:a"], "remove": []}}
+        loot = {"kubejs/data/m/loot_table/chests/c.json": b"{}\n"}
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            ex, pack = d / "export", d / "repo" / "packs" / "p"
+            px.build_export("p", EDITS, ex, None, loot, tag_edits=tags)
+            plan = px.repo_import(ex, "cp-verdant", pack, confirm=True)
+            tweaks = pack / "kubejs" / "server_scripts" / "tweaks"
+            self.assertTrue((tweaks / px.TAGS_SCRIPT_NAME).is_file())
+            self.assertFalse((pack / px.TAGS_REL).exists())
+            self.assertTrue((pack / "kubejs/data/m/loot_table/chests/c.json").is_file())   # data files keep their game path
+            self.assertEqual(plan["data_targets"][str(px.TAGS_REL)], str(tweaks / px.TAGS_SCRIPT_NAME))
+            locate = lambda rel: px.repo_path("cp-verdant", pack, rel)
+            target = px.repo_target("cp-verdant", pack)
+            self.assertEqual(px.status(EDITS, ex, None, target, loot, tag_edits=tags, repo_locate=locate)["repo"], "current")
+            changed = {"c:x": {"add": ["m:a", "m:b"], "remove": []}}
+            self.assertEqual(px.status(EDITS, ex, None, target, loot, tag_edits=changed, repo_locate=locate)["repo"], "stale")
+            px.build_export("p", EDITS, ex, None, loot)                                    # tags reverted
+            plan = px.repo_import(ex, "cp-verdant", pack, confirm=False)
+            self.assertEqual(plan["removes"], [str(tweaks / px.TAGS_SCRIPT_NAME)])
+            px.repo_import(ex, "cp-verdant", pack, confirm=True)
+            self.assertFalse((tweaks / px.TAGS_SCRIPT_NAME).exists())
+            self.assertEqual(px.status(EDITS, ex, None, target, loot, repo_locate=locate)["repo"], "current")
 
 
 if __name__ == "__main__":
