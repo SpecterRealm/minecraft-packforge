@@ -77,7 +77,8 @@ class BookTests(unittest.TestCase):
             b = self.make(Path(d))
             self.assertEqual(b.errors, [])
             t = b.tree()
-            self.assertEqual([g["title"] for g in t["groups"]], ["Group One"])   # empty group G0 not listed
+            self.assertEqual([g["title"] for g in t["groups"]], ["Group One", "G0"])   # empty group G0 listed, to be flagged
+            self.assertEqual(t["groups"][1]["chapters"], [])
             self.assertEqual(t["groups"][0]["chapters"][0]["title"], "Chapter One")
             self.assertEqual(t["groups"][0]["chapters"][0]["quest_count"], 2)
             self.assertEqual(t["groups"][0]["chapters"][0]["icon"], {"image": "ns:textures/i.png"})

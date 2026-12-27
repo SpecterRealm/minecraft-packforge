@@ -71,6 +71,7 @@ Getting changes out is two separate, deliberate steps, both on the **Export** ta
 - `mcmeta/` — Minecraft releases, loaders, Mojang's patch notes and each release's registries; `docs/minecraft-data.md`
 - `mod/` — the Pack Forge game mod (Java, Gradle); `headless/` — dedicated-server captures, one mod at a time
 - `library/` — the mod library shared across packs (`workspace/library/`)
+- `modlist/` — the mods our packs run, with a name and labelled links each (`modlist/mods.jsonl`). Everything else we know is private, in `workspace/modlist/`. `python3 -m modlist with create ae2` lists the mods that work with both, `paste` adds the mods linked in a page you copied, `github <mod>` finds projects that name a mod, `gaps` lists mods with no link besides CurseForge. Do not save CurseForge API data here, its terms forbid it
 - `layering/`, `compare/`, `overlap/`, `modcards/`, `packissues/`, `categories/` — the views' analysis
 - `loot/`, `configs/`, `keybindings/`, `generators/`, `quests/`, `questlayout/`, `tierboard/` — readers for each capture file
 - `tests/` — the web server's own tests; every package has its own `tests/`

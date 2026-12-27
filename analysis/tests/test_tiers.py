@@ -8,7 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from graph import SnapshotGraph  # noqa: E402
-from tiers import Milestones, compute_tiers, depths, ingredient_slots, propose, quest_items, tier_violations  # noqa: E402
+from tiers import Milestones, compute_tiers, depths, ingredient_slots, mods_needed, propose, quest_items, tier_violations  # noqa: E402
 
 FX = Path(__file__).parent / "fixtures" / "tiers"
 
@@ -47,6 +47,17 @@ class TestTiers(unittest.TestCase):
         g = SnapshotGraph(snap)
         t = compute_tiers(g, self.ms)
         self.assertNotIn("test:cyc_a", t)
+
+    def test_mods_needed_takes_the_route_with_fewest_mods(self):
+        snap = json.loads((FX / "snapshot.json").read_text())
+        snap["recipes"]["a:widget"] = {"type": "a:press", "ingredients": [{"item": "test:planks"}], "result": {"id": "a:widget"}}
+        snap["recipes"]["b:gear_milled"] = {"type": "c:mill", "ingredients": [{"item": "a:widget"}], "result": {"id": "b:gear"}}
+        snap["recipes"]["b:gear"] = {"type": "minecraft:crafting_shapeless", "ingredients": [{"item": "test:planks"}], "result": {"id": "b:gear"}}
+        snap["items"].update({"a:widget": {}, "b:gear": {}})          # a capture lists every item its recipes make
+        need = mods_needed(SnapshotGraph(snap))
+        self.assertEqual(need["a:widget"], {"a", "minecraft", "test"})  # its own mod, its machine, and the planks (crafted)
+        self.assertEqual(need["b:gear"], {"b", "minecraft", "test"})    # the crafting route beats the mill (a, b, c, test)
+        self.assertNotIn("test:island", need)                           # unreachable stays out
 
     def test_shaped_key_slots(self):
         r = {"pattern": ["II"], "key": {"I": {"tag": "c:ingots"}}, "result": {"id": "x:y"}}
@@ -114,3 +125,53 @@ class TestPropose(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestModRecipeShapes(unittest.TestCase):
+    """PF-87: outputs and item inputs are read whichever key the mod uses; fluids and chemicals are not items."""
+    CRUSH = {"type": "create:crushing", "ingredients": [{"item": "m:ore"}],
+             "results": [{"count": 2, "id": "m:crushed"}, {"chance": 0.75, "id": "m:xp"}]}
+    INFUSE = {"type": "mekanism:metallurgic_infusing", "chemical_input": {"amount": 10, "tag": "mekanism:redstone"},
+              "item_input": {"count": 1, "tag": "c:ingots/copper"}, "output": {"count": 1, "id": "m:alloy"}}
+    MI = {"type": "modern_industrialization:macerator", "item_inputs": [{"item": "m:ore", "amount": 1}],
+          "fluid_inputs": [{"fluid": "m:water", "amount": 100}], "item_outputs": [{"item": "m:dust", "amount": 2}]}
+    PRESS = {"type": "ae2:inscriber", "ingredients": {"top": {"item": "m:press"}, "middle": {"item": "m:gem"}},
+             "result": {"id": "m:circuit"}}
+    COMPOUND = {"type": "create:crushing", "results": [{"id": "m:plate"}],
+                "ingredients": [{"type": "neoforge:compound", "ingredients": [{"item": "m:a"}, {"item": "m:b"}]}]}
+
+    def test_outputs(self):
+        from graph import _result_id
+        self.assertEqual([_result_id(r) for r in (self.CRUSH, self.INFUSE, self.MI, self.PRESS)],
+                         ["m:crushed", "m:alloy", "m:dust", "m:circuit"])
+        self.assertIsNone(_result_id({"type": "x:melt", "result": {"fluid": "m:lava", "amount": 100}}))
+        reaction = {"type": "mekanism:reaction", "chemical_output": {"amount": 1000, "id": "m:waste"},
+                    "item_input": {"tag": "c:dusts/fluorite"}, "item_output": {"count": 1, "id": "m:pellet"}}
+        self.assertEqual(_result_id(reaction), "m:pellet")          # the chemical output is not the item
+
+    def test_inputs(self):
+        self.assertEqual(ingredient_slots(self.INFUSE), [["#c:ingots/copper"]])   # the chemical is not a slot
+        self.assertEqual(ingredient_slots(self.MI), [["m:ore"]])                  # nor the fluid
+        self.assertEqual(ingredient_slots(self.PRESS), [["m:press"], ["m:gem"]])
+        self.assertEqual(ingredient_slots(self.COMPOUND), [["m:a", "m:b"]])
+
+    def test_unreadable_inputs_are_not_free(self):
+        snap = {"items": {"m:ore": {}, "m:crushed": {}, "m:thing": {}}, "recipes": {
+            "a": self.CRUSH, "b": {"type": "x:odd", "mystery": {"item": "m:ore"}, "result": {"id": "m:thing"}}},
+            "sources": {"blocks": {"t": {"pools": [{"entries": [{"type": "minecraft:item", "name": "m:ore"}]}]}}}}
+        t = compute_tiers(SnapshotGraph(snap), Milestones({"tiers": [{"name": "0"}]}))
+        self.assertIn("m:crushed", t)
+        self.assertNotIn("m:thing", t)
+
+
+class TestWorldMade(unittest.TestCase):
+    """A recipe done to a block in the world is obtainable; items given from the start seed the ages."""
+    def test_crook_on_leaves_and_given_items(self):
+        snap = {"items": {"m:worm": {}, "m:thing": {}}, "recipes": {
+            "crook": {"type": "x:crook", "block_predicate": {"block_tag": "minecraft:leaves"}, "result": {"id": "m:worm"}},
+            "hand": {"type": "packforge:by_hand", "ingredients": [{"item": "packforge:world"}], "result": {"id": "m:thing"}}}}
+        g = SnapshotGraph(snap)
+        ms = Milestones({"tiers": [{"name": "0"}]})
+        self.assertIn("m:worm", compute_tiers(g, ms))
+        self.assertNotIn("m:thing", compute_tiers(g, ms))
+        self.assertIn("m:thing", compute_tiers(g, ms, given={"packforge:world"}))

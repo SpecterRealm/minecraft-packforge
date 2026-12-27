@@ -50,3 +50,20 @@ class LoseTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RoleTests(unittest.TestCase):
+    def test_pillars_add_ons_and_libraries(self):
+        from modcards import roles
+        req = {"mek": set(), "mekgen": {"mek"}, "lib": set(), "small": {"lib"}, "ae2": {"guide"}, "guide": set(),
+               "a1": {"ae2"}, "a2": {"ae2"}, "a3": {"ae2"}}
+        items = {"mek": 400, "mekgen": 20, "small": 12, "ae2": 90, "guide": 1, "a1": 15, "a2": 15, "a3": 15}
+        req["deco"] = set()
+        items["deco"] = 300
+        r = roles(req, items, {"mek": 4})
+        self.assertEqual(r["mek"], "pillar")       # many items, and the quests use them
+        self.assertEqual(r["deco"], "mod")         # many blocks no quest uses
+        self.assertEqual(r["ae2"], "pillar")       # three add-ons build on it; needing a smaller mod is fine
+        self.assertEqual(r["mekgen"], "add-on")
+        self.assertEqual(r["lib"], "library")
+        self.assertEqual(r["small"], "mod")        # needs only a library

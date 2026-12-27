@@ -140,8 +140,11 @@ class Milestones:
 # Recipe ingredient slots
 # ---------------------------------------------------------------------------
 
+_NOT_ITEM = ("fluid", "chemical", "gas", "infuse_type", "pigment", "slurry")
+
+
 def _alternatives(v: Any) -> list[str]:
-    """Flatten one ingredient value to alternatives; tags are '#namespace:tag'."""
+    """Flatten one ingredient value to alternatives; tags are '#namespace:tag'. Fluids and chemicals give none."""
     if isinstance(v, str):
         return [v]
     if isinstance(v, list):
@@ -150,33 +153,51 @@ def _alternatives(v: Any) -> list[str]:
             out.extend(_alternatives(e))
         return out
     if isinstance(v, dict):
+        if any(k in v for k in _NOT_ITEM):
+            return []
         if isinstance(v.get("item"), str):
             return [v["item"]]
         if isinstance(v.get("id"), str):
             return [v["id"]]
         if isinstance(v.get("tag"), str):
             return ["#" + v["tag"]]
+        for k in ("ingredient", "item", "stack", "ingredients", "children"):   # {amount, ingredient: {...}}, compounds
+            if isinstance(v.get(k), (dict, list)):
+                return _alternatives(v[k])
     return []
+
+
+def _is_ingredient(v: dict) -> bool:
+    return any(k in v for k in ("item", "tag", "id", "ingredient", "ingredients", "children", "stack") + _NOT_ITEM)
+
+
+# where recipes keep their item inputs, across mods (PF-87): one slot per key, or one per entry for a list
+_ONE_SLOT = ("ingredient", "base", "addition", "template", "item_input", "input", "main_input", "extra_input",
+             "reagent", "cast")
+_LIST_SLOTS = ("ingredients", "item_inputs", "inputs", "input_items", "pedestalItems", "sources")
 
 
 def ingredient_slots(recipe: dict[str, Any]) -> list[list[str]]:
     """Each slot is a list of alternatives; every slot is required."""
     slots: list[list[str]] = []
-    for key in ("ingredient", "base", "addition", "template"):
+    for key in _ONE_SLOT:
         if key in recipe:
             alts = _alternatives(recipe[key])
             if alts:
                 slots.append(alts)
-    ing = recipe.get("ingredients")
-    if isinstance(ing, list):
-        for e in ing:
-            alts = _alternatives(e)
+    for key in _LIST_SLOTS:
+        ing = recipe.get(key)
+        if isinstance(ing, dict) and not _is_ingredient(ing):        # named slots: AE2 inscriber {top, middle, bottom}
+            ing = list(ing.values())
+        if isinstance(ing, list):
+            for e in ing:
+                alts = _alternatives(e)
+                if alts:
+                    slots.append(alts)
+        elif ing is not None:
+            alts = _alternatives(ing)
             if alts:
                 slots.append(alts)
-    elif ing is not None:
-        alts = _alternatives(ing)
-        if alts:
-            slots.append(alts)
     key = recipe.get("key")
     if isinstance(key, dict):
         for v in key.values():
@@ -186,25 +207,39 @@ def ingredient_slots(recipe: dict[str, Any]) -> list[list[str]]:
     return slots
 
 
-def _result_ids(g: SnapshotGraph) -> dict[str, list[list[list[str]]]]:
-    """Output item id -> list of recipes, each as its ingredient slots."""
-    from_graph = g.producers
-    return {out: [ingredient_slots(g.recipes[rid]) for rid in rids] for out, rids in from_graph.items()}
+def _world_made(recipe: dict[str, Any]) -> bool:
+    """A recipe done to a block in the world (a crook on leaves, a barrel on mycelium): no items go in."""
+    if "block_predicate" in recipe:
+        return True
+    return any(isinstance(recipe.get(k), dict) and ("block" in recipe[k] or "block_tag" in recipe[k])
+               for k in ("block", "catalyst", "input"))
+
+
+def _result_ids(g: SnapshotGraph) -> dict[str, list[list[list[str]] | None]]:
+    """Output item id -> list of recipes, each as its ingredient slots: [] when done in the world with no
+    items, None when its inputs can't be read."""
+    out: dict[str, list[list[list[str]] | None]] = {}
+    for item, rids in g.producers.items():
+        for rid in rids:
+            r = g.recipes[rid]
+            slots = ingredient_slots(r)
+            out.setdefault(item, []).append(slots if slots or _world_made(r) else None)
+    return out
 
 
 # ---------------------------------------------------------------------------
 # Tier computation
 # ---------------------------------------------------------------------------
 
-def compute_tiers(g: SnapshotGraph, ms: Milestones) -> dict[str, tuple[int, str | None]]:
+def compute_tiers(g: SnapshotGraph, ms: Milestones, given: Any = ()) -> dict[str, tuple[int, str | None]]:
     """item id -> (tier, milestone that sets it, or None when tier 0 / raw).
 
     Items that cannot be reached are absent. Relaxation lowers tiers until it
-    settles, so recipe cycles are safe.
+    settles, so recipe cycles are safe. given: items had from the start, like loot.
     """
     producers = _result_ids(g)
     tier: dict[str, tuple[int, str | None]] = {}
-    for item in g.loot_drops:
+    for item in set(g.loot_drops) | set(given):
         tier[item] = (0, None)
     for item, idx in ms.item_tier.items():
         cur = tier.get(item)
@@ -232,6 +267,8 @@ def compute_tiers(g: SnapshotGraph, ms: Milestones) -> dict[str, tuple[int, str 
         for out, recipes in producers.items():
             floor = ms.item_tier.get(out, 0)
             for slots in recipes:
+                if slots is None:                # inputs it can't read: not free, just not followed (PF-87)
+                    continue
                 worst: tuple[int, str | None] = (0, None)
                 ok = True
                 for slot in slots:
@@ -358,6 +395,61 @@ def tier_violations(g: SnapshotGraph, ms: Milestones, chapters_dir: str | Path) 
 # ---------------------------------------------------------------------------
 # tiers propose
 # ---------------------------------------------------------------------------
+
+def mods_needed(g: SnapshotGraph, mod_of: Any = None, size: Any = None) -> dict[str, frozenset[str]]:
+    """Item -> the mods a player needs to get it, along the route that needs the fewest.
+
+    An item needs its own mod; a recipe adds the mod of its recipe type (the machine or station) and
+    whatever its ingredients need, each slot taking its cheapest alternative. Loot items need only their
+    own mod. Items that cannot be reached are absent. mod_of maps a namespace to a mod id (default: the
+    namespace itself). Between routes needing as many mods, the one through bigger mods wins (size: mod id ->
+    how many items it has), as the player most likely has those already; then the names decide, so the answer
+    is the same every run. Each item's choice only ever gets better, so recipe cycles settle.
+    """
+    mod_of = mod_of or (lambda ns: ns)
+    size = size or (lambda m: 0)
+
+    def rank(mods: frozenset[str]) -> tuple:
+        return (len(mods), -sum(size(m) or 0 for m in mods), tuple(sorted(mods)))
+    own: dict[str, frozenset[str]] = {}
+
+    def mods(ident: str) -> frozenset[str]:
+        ns = ident.split(":", 1)[0] if ":" in ident else "minecraft"
+        if ns not in own:
+            own[ns] = frozenset([mod_of(ns)])
+        return own[ns]
+
+    producers = {out: [(mods(str(g.recipes[rid].get("type", "minecraft:crafting"))), ingredient_slots(g.recipes[rid]))
+                       for rid in rids] for out, rids in g.producers.items()}
+    need: dict[str, frozenset[str]] = {i: mods(i) for i in g.loot_drops}
+    cache: dict[str, set[str]] = {}
+
+    def alt_need(alt: str) -> frozenset[str] | None:
+        if alt.startswith("#"):
+            tag = alt[1:]
+            if tag not in cache:
+                cache[tag] = g.tag_members(tag)
+            sets = [need[m] for m in cache[tag] if m in need]
+            return min(sets, key=rank) if sets else None
+        return need.get(alt)
+
+    changed = True
+    while changed:
+        changed = False
+        for out in sorted(producers):
+            for station, slots in producers[out]:
+                total, ok = mods(out) | station, True
+                for slot in slots:
+                    sets = [x for x in (alt_need(a) for a in slot) if x is not None]
+                    if not sets:
+                        ok = False
+                        break
+                    total |= min(sets, key=rank)
+                if ok and (out not in need or rank(total) < rank(need[out])):
+                    need[out] = total
+                    changed = True
+    return need
+
 
 def depths(g: SnapshotGraph) -> dict[str, int]:
     """Item -> crafting depth from raw (loot items are depth 0)."""

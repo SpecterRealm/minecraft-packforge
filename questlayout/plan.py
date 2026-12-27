@@ -6,12 +6,21 @@ from dataclasses import dataclass, field
 from .graph import Graph
 from .lint import MAX_HEIGHT, MAX_WIDTH, DEFECTS, box_at, extent, lint, longest_line
 from .patterns import PATTERNS, layout, suggest_pattern
+from .shapes import shapes_for
 
 PATTERN_INFO = {
+    "flow": ("Auto", "Tries thousands of arrangements for one screen: nothing overlaps, few lines cross, and it reads left to right."),
     "ltr": ("Left to right", "Start on the left, each step one column to the right. Best for chains and tech trees."),
     "centre": ("Centre out", "Start in the middle; branches fan out around it. Best for a hub with many branches."),
     "cluster": ("Cluster", "Centre out, but a quest with several leaf quests gathers them in a tight group."),
     "rings": ("Rings", "Quests step out one square ring at a time from the middle."),
+    "star": ("Star", "The busiest quest in the middle, every branch an arm of its own."),
+    "ring": ("Ring", "The main line runs round a circle; side quests sit inside and outside it."),
+    "gear": ("Gear", "A ring with teeth. Needs a very long main line."),
+    "spiral": ("Spiral out", "The main line starts in the middle and winds outwards."),
+    "spiral_in": ("Spiral in", "The main line starts outside and winds in to the last quest."),
+    "snake": ("Snake", "The main line runs back and forth in rows. Best for long lines."),
+    "wave": ("Wave", "The main line rises and falls from left to right."),
 }
 
 
@@ -46,13 +55,16 @@ def _contained(g: Graph, pos: dict, centre: tuple, max_w: float, max_h: float) -
 
 
 def pick_focus(g: Graph, pos: dict, max_w: float, max_h: float) -> tuple[str | None, bool]:
-    """(quest to open the chapter centred on, everything visible?). Keeps the chapter's own autofocus quest when the
+    """(quest to open the chapter centred on, everything visible?). None when the chapter is drawn round 0, 0: with no
+    such quest the game opens on the middle of everything, and the background picture sits at 0, 0 too. Else keeps the chapter's own autofocus quest when the
     frame centred on it shows every quest; otherwise the quest nearest the middle of the chapter that does."""
+    boxes = [box_at(g, pos, i) for i in pos]
+    mx = (min((b[0] for b in boxes), default=0) + max((b[2] for b in boxes), default=0)) / 2
+    my = (min((b[1] for b in boxes), default=0) + max((b[3] for b in boxes), default=0)) / 2
+    if max(abs(mx), abs(my)) <= 0.5 and _contained(g, pos, (0.0, 0.0), max_w, max_h):
+        return None, True
     if g.autofocus in pos and _contained(g, pos, pos[g.autofocus], max_w, max_h):
         return g.autofocus, True
-    boxes = [box_at(g, pos, i) for i in pos]
-    mx = (min(b[0] for b in boxes) + max(b[2] for b in boxes)) / 2
-    my = (min(b[1] for b in boxes) + max(b[3] for b in boxes)) / 2
     order = sorted(pos, key=lambda i: (pos[i][0] - mx) ** 2 + (pos[i][1] - my) ** 2)
     for i in order:
         if _contained(g, pos, pos[i], max_w, max_h):
@@ -91,8 +103,33 @@ def rank(s: dict):
     return (not s["fits"], s["overflow"], s["defects"], s["crossings"], s["long_lines"], s["longest_line"])
 
 
+def offered(g: Graph) -> list[str]:
+    """The templates worth showing for this chapter. Star replaces the older centre-out ones, which it tidies up."""
+    return ["flow", "ltr", *shapes_for(g)] if g.quests else []
+
+
+def auto_layout(chapter: dict, max_width: float = MAX_WIDTH, max_height: float = MAX_HEIGHT, shape: str | None = None) -> dict:
+    """One chapter's drawing: ``shape`` when the chapter still suits it and it comes out clean, else Auto. Ready to save: {"pattern", "score", "split", "positions", "sigil", "autofocus"}.
+    ``split`` is True when the best drawing found still has overlaps, crossed lines or quests off the screen."""
+    g, used = graph_of(chapter), "flow"
+    pos = layout(g, shape) if shape in shapes_for(g) else {}
+    s = _score(g, pos, shape, max_width, max_height) if pos else None
+    if s and not needs_split(s):
+        used = shape
+    else:
+        pos = layout(g, "flow")
+        s = _score(g, pos, "flow", max_width, max_height)
+    g.autofocus = s["focus"]
+    return {"pattern": used, "score": s, "split": needs_split(s), "positions": {i: list(p) for i, p in pos.items()},
+            "sigil": list(sigil_centre(g, pos, max_width, max_height)), "autofocus": s["focus"]}
+
+
+def needs_split(s: dict) -> bool:
+    return bool(s["defects"] or s["crossings"] or not s["fits"])
+
+
 def plan_chapter(chapter: dict, max_width: float = MAX_WIDTH, max_height: float = MAX_HEIGHT) -> dict:
-    """Every template laid on this chapter, scored for a screen of ``max_width`` x ``max_height`` quest units.
+    """Every plain template laid on this chapter, scored for a screen of ``max_width`` x ``max_height`` quest units.
 
     -> {"count", "screen", "current": score, "suggested", "why", "best", "templates": [{pattern, label, blurb,
     score, positions{id: [x, y]}}]}; templates are best first. Quest ids and dependencies never change, only x/y.
@@ -108,7 +145,7 @@ def plan_chapter(chapter: dict, max_width: float = MAX_WIDTH, max_height: float 
         label, blurb = PATTERN_INFO[name]
         out.append({"pattern": name, "label": label, "blurb": blurb, "score": _score(g, pos, name, max_width, max_height),
                     "positions": {i: [p[0], p[1]] for i, p in pos.items()}})
-    out.sort(key=lambda t: rank(t["score"]))
+    out.sort(key=lambda t: (rank(t["score"])[:5], t["pattern"] != "flow", rank(t["score"])))
     suggested, why = suggest_pattern(g)
     return {"count": len(g.quests), "screen": [max_width, max_height],
             "current": _score(g, cur, "ltr", max_width, max_height, own_focus=True),

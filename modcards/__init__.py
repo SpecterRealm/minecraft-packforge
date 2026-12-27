@@ -33,6 +33,30 @@ def cascade(mod: str, users: dict[str, set[str]]) -> set[str]:
     return seen
 
 
+ROLE_WEIGHT = {"pillar": 10, "mod": 3, "add-on": 1, "library": 1}
+
+
+def roles(req: dict[str, set[str]], items: dict[str, int], quests: dict[str, int]) -> dict[str, str]:
+    """{mod: pillar | mod | add-on | library}: how much the pack leans on it, for weighing what a move would lose.
+    library: adds under 10 items (a guide book at most; it counts through the mods that need it). add-on: needs a mod
+    that adds more items than it. pillar: 3+ mods with items build on it, 10+ quest items, or 150+ items that the
+    quests use at all (a big block set nobody's quests touch is decoration, not a pillar). Everything else is a mod."""
+    users = needed_by(req)
+    out = {}
+    for m in req:
+        n = items.get(m, 0)
+        if n < 10:
+            out[m] = "library"
+        elif any(items.get(d, 0) > n for d in req[m]):
+            out[m] = "add-on"
+        elif (quests.get(m, 0) >= 10 or (n >= 150 and quests.get(m, 0) >= 3)
+              or sum(1 for u in users.get(m, ()) if items.get(u, 0) >= 10) >= 3):
+            out[m] = "pillar"
+        else:
+            out[m] = "mod"
+    return out
+
+
 def slots(recipe: dict, item_tags: dict) -> list[list[str]]:
     """Each item ingredient of a recipe as the list of items that can fill it (a tag expands to its members)."""
     out: list[list[str]] = []

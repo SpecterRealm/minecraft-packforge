@@ -162,5 +162,33 @@ class ExportTests(unittest.TestCase):
             self.assertEqual(px.status(EDITS, ex, None, target, loot, repo_locate=locate)["repo"], "current")
 
 
+class QuestFileExportTests(unittest.TestCase):
+    CH = "config/ftbquests/quests/chapters/"
+
+    def test_deploy_keeps_the_instance_chapters_and_undeploy_puts_them_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            ex, mc, repo = d / "export", d / "mc", d / "repo"
+            for root in (mc, repo):
+                (root / self.CH).mkdir(parents=True)
+                (root / self.CH / "b.snbt").write_text("own b")
+                (root / self.CH / "a.snbt").write_text("own a")
+            px.build_export("p", {}, ex, extra_files={self.CH + "b.snbt": b"merged b"}, remove_files=[self.CH + "a.snbt"])
+            st = px.status({}, ex, mc, None, {self.CH + "b.snbt": b"merged b"}, remove_files=[self.CH + "a.snbt"])
+            self.assertTrue(st["package_current"])
+            px.deploy(ex, mc)
+            self.assertEqual((mc / self.CH / "b.snbt").read_text(), "merged b")
+            self.assertFalse((mc / self.CH / "a.snbt").exists())                  # FTB Quests no longer reads it
+            self.assertTrue((mc / self.CH / ("a.snbt" + px.REMOVED)).is_file())
+            px.undeploy(mc, ex)
+            self.assertEqual([(mc / self.CH / n).read_text() for n in ("a.snbt", "b.snbt")], ["own a", "own b"])
+
+            plan = px.repo_import(ex, "cp-verdant", repo, confirm=False)
+            self.assertEqual(plan["removes"], [str(repo / self.CH / "a.snbt")])
+            px.repo_import(ex, "cp-verdant", repo, confirm=True)
+            self.assertEqual(((repo / self.CH / "b.snbt").read_text(), (repo / self.CH / "a.snbt").exists()),
+                             ("merged b", False))
+
+
 if __name__ == "__main__":
     unittest.main()

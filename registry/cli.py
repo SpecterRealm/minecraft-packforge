@@ -149,11 +149,9 @@ def cmd_names(reg, pack: str) -> int:
 def cmd_capture_hint(reg, pack: str) -> int:
     p = reg.get(pack)
     print(f"In {p.repo}:\n  make capture-install PACK={p.name}"
-          + (f" LAB_INSTANCE='{p.mc_dir}'" if p.mc_dir else "")
-          + f"\n  (open {p.instance or 'the instance'}, make a throwaway world, wait for [LABDUMP] done, quit)\n"
-          f"  make capture-finish PACK={p.name}"
-          + (f" LAB_INSTANCE='{p.mc_dir}'" if p.mc_dir else "")
-          + f"\nThen, in Pack Forge:\n  python3 -m registry import --pack {p.name}")
+          f"\n  (open {p.mc_dir.parent.name if p.mc_dir else 'the dev instance'}, make a throwaway world, wait for [LABDUMP] done, quit)"
+          f"\n  make capture-finish PACK={p.name}"
+          f"\nThen, in {Path(__file__).resolve().parents[1]}:\n  python3 -m registry import --pack {p.name}")
     return 0
 
 

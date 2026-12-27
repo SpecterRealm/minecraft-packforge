@@ -36,9 +36,15 @@ def require_instance(mc_dir: Path) -> bool:
     if mc_dir.is_dir():
         return True
     print(f"✗ instance game folder not found: {mc_dir}\n"
-          "  Create and install the dev instance first (make PACK=liminal dev), or set LAB_INSTANCE to its "
+          f"  Create and install the dev instance first (make PACK={_pack()} dev), or set LAB_INSTANCE to its "
           "minecraft folder.", file=sys.stderr)
     return False
+
+
+def _pack() -> str:
+    """The pack the make target runs for: make runs this tool inside packs/<pack>."""
+    here = Path.cwd()
+    return here.name if here.parent.name == "packs" else "<pack>"
 
 
 def install(mc_dir: Path) -> int:
@@ -56,7 +62,7 @@ def install(mc_dir: Path) -> int:
           "     The exporter runs as the world loads; the KubeJS log (logs/kubejs/server.log) ends with "
           "'[LABDUMP] done'.\n"
           "  3. Save and Quit to Title (or quit the game).\n"
-          "  4. Run: make capture-finish PACK=liminal")
+          f"  4. Run: make capture-finish PACK={_pack()}")
     return 0
 
 
@@ -66,7 +72,7 @@ def finish(mc_dir: Path, pack: Path, capture_dir: Path) -> int:
     exporter = exporter_path(mc_dir)
     if not exporter.is_file():
         print(f"✗ the exporter is not installed in {mc_dir}, so there is no new dump to finish.\n"
-              "  Run make capture-install PACK=liminal first.", file=sys.stderr)
+              f"  Run make capture-install PACK={_pack()} first.", file=sys.stderr)
         return 1
     installed_at = exporter.stat().st_mtime
     # The KubeJS server log is only rewritten when a world opens, so an older one can hold a past run's done line.
@@ -77,12 +83,12 @@ def finish(mc_dir: Path, pack: Path, capture_dir: Path) -> int:
     if rc != 0:
         print("✗ no finished dump in the instance; the exporter is still installed.\n"
               "  Open a single-player world in the instance, wait for '[LABDUMP] done' in logs/kubejs/server.log, "
-              "quit, then run make capture-finish PACK=liminal again.", file=sys.stderr)
+              f"quit, then run make capture-finish PACK={_pack()} again.", file=sys.stderr)
         return rc
     exporter.unlink(missing_ok=True)
     print(f"✓ exporter removed from {mc_dir}\n"
           "Next: delete the throwaway world in the game if you like, then compare with "
-          "make PACK=liminal diff-current-vs-previous.")
+          f"make PACK={_pack()} diff-current-vs-previous.")
     return 0
 
 

@@ -40,7 +40,7 @@ def newer_releases(current: str, tags: list[dict]) -> list[str]:
 
 
 def describe(jars: dict[str, Path]) -> dict[str, dict]:
-    """Look jars up on Modrinth by SHA-1 (metadata only): {key: {title, description, url}} for the ones Modrinth knows."""
+    """Look jars up on Modrinth by SHA-1 (metadata only): {key: {title, description, url, source}} for the ones Modrinth knows."""
     hashes = {k: sha1(p) for k, p in jars.items()}
     known = _call("/version_files", {"hashes": list(hashes.values()), "algorithm": "sha1"}) if hashes else {}
     pids = sorted({v["project_id"] for v in known.values() if v.get("project_id")})
@@ -49,12 +49,14 @@ def describe(jars: dict[str, Path]) -> dict[str, dict]:
     for k, h in hashes.items():
         p = projects.get((known.get(h) or {}).get("project_id"))
         if p:
-            out[k] = {"title": p.get("title", ""), "description": p.get("description", ""), "url": f"https://modrinth.com/mod/{p.get('slug') or p['id']}"}
+            out[k] = {"title": p.get("title", ""), "description": p.get("description", ""), "url": f"https://modrinth.com/mod/{p.get('slug') or p['id']}",
+                      "source": p.get("source_url") or ""}
     return out
 
 
 def check(mods_dir: Path, mods_by_jar: dict[str, list[str]], current: str, loader: str = "neoforge") -> dict:
-    """{checked, current, loader, jars: {jar: {mods, hash, project, version}}, targets: {mc: {jar: version_number}}}."""
+    """{checked, current, loader, jars: {jar: {mods, hash, project, version}}, targets: {mc: {jar: version_number}},
+    updates: {jar: newer version_number on the current Minecraft}}."""
     hashes = {j: sha1(Path(mods_dir) / j) for j in mods_by_jar}
     known = _call("/version_files", {"hashes": list(hashes.values()), "algorithm": "sha1"})
     targets = newer_releases(current, _call("/tag/game_version"))
@@ -63,6 +65,9 @@ def check(mods_dir: Path, mods_by_jar: dict[str, list[str]], current: str, loade
                         "version": (known.get(h) or {}).get("version_number")} for j, h in hashes.items()}}
     on = [h for j, h in hashes.items() if h in known]
     back = {h: j for j, h in hashes.items()}
+    # updates on the pack's own Minecraft version: the newest build when it is not the jar the pack has
+    got = _call("/version_files/update", {"hashes": on, "algorithm": "sha1", "loaders": [loader], "game_versions": [current]}) if on else {}
+    out["updates"] = {back[h]: v.get("version_number") for h, v in got.items() if v.get("id") != (known.get(h) or {}).get("id")}
     for mc in targets:
         got = _call("/version_files/update", {"hashes": on, "algorithm": "sha1", "loaders": [loader], "game_versions": [mc]})
         out["targets"][mc] = {back[h]: v.get("version_number") for h, v in got.items()}

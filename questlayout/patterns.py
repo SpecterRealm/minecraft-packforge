@@ -11,8 +11,10 @@ from __future__ import annotations
 import math
 import random
 
+from .flow import layout_flow
 from .geometry import EPS, segment_hits_box, segments_cross
 from .lint import MAX_HEIGHT, MAX_WIDTH, box_at, edge_blockers
+from .shapes import SHAPES, draw as on_shape
 
 REPAIR_PASSES = 16
 
@@ -650,7 +652,7 @@ def layout_cluster(graph, pitch, grid=0.5, gap=0.5):
     return _layout_centre(graph, grid, gap, cluster=True)
 
 
-PATTERNS = {"ltr": layout_ltr, "centre": layout_centre, "cluster": layout_cluster, "rings": layout_rings}
+PATTERNS = {"flow": layout_flow, "ltr": layout_ltr, "centre": layout_centre, "cluster": layout_cluster, "rings": layout_rings}
 
 
 HUB_MIN = 3        # a chapter is hub-shaped when its hub has at least this many dependents
@@ -671,6 +673,8 @@ def suggest_pattern(graph):
 
 
 def layout(graph, pattern="ltr", grid=0.5, gap=0.5):
+    if pattern in SHAPES:
+        return on_shape(graph, pattern, grid)
     if pattern not in PATTERNS:
         raise ValueError(f"unknown pattern {pattern!r}; choose from {', '.join(PATTERNS)}")
     pitch = pitch_for(graph, grid, gap)

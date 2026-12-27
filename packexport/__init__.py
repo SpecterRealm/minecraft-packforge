@@ -9,6 +9,11 @@ The package lives in <workspace>/export/ and is the only thing the other steps r
     kubejs/server_scripts/packforge_tags.js         item-tag edits as a KubeJS script (only when there are any;
                                                     listed in data_files so deploy and repo import copy it; a repo
                                                     adapter may put it elsewhere, cp-verdant puts both scripts in tweaks/)
+    config/ftbquests/quests/chapters/*.snbt         chapters changed by the quest clean-up (PF-69), listed in data_files;
+                                                    chapters it merged away are listed in remove_files
+
+Removing: deploy renames a removed file to <name>.packforge-removed in the instance (FTB Quests only reads .snbt),
+and undeploy puts it back; repo import deletes it from the repo.
 
   build      edits -> package                   (touches only the workspace)
   deploy     package -> instance's kubejs        (test in game; `undeploy` removes it)
@@ -26,6 +31,8 @@ SCRIPT_NAME = "packforge_recipes.js"
 SCRIPT_REL = Path("kubejs") / "server_scripts" / SCRIPT_NAME
 TAGS_SCRIPT_NAME = "packforge_tags.js"
 TAGS_REL = Path("kubejs") / "server_scripts" / TAGS_SCRIPT_NAME
+REMOVED = ".packforge-removed"
+ORIGINAL = ".packforge-original"    # an instance file a deployed file replaced, put back by undeploy
 
 
 class ExportError(Exception):
@@ -74,7 +81,8 @@ def _tag_files(tag_edits: dict[str, dict] | None) -> dict[str, bytes]:
 
 
 def build_export(pack: str, edits: dict[str, dict], export_dir: Path, snapshot_meta: dict | None = None,
-                 extra_files: dict[str, bytes] | None = None, tag_edits: dict[str, dict] | None = None) -> dict:
+                 extra_files: dict[str, bytes] | None = None, tag_edits: dict[str, dict] | None = None,
+                 remove_files: list[str] | None = None) -> dict:
     """Write the package; returns the manifest. Replaces whatever was in export_dir.
     extra_files: {path under the pack's game folder: bytes}, such as kubejs/data/<ns>/loot_table/<path>.json.
     tag_edits: the item-tag edits (edits/tags.py), written as kubejs/server_scripts/packforge_tags.js."""
@@ -102,6 +110,7 @@ def build_export(pack: str, edits: dict[str, dict], export_dir: Path, snapshot_m
         "files": {"recipes.json": _sha(recipes_bytes), str(SCRIPT_REL): _sha(script_bytes),
                   **{rel: _sha(d) for rel, d in sorted(extra_files.items())}},
         "data_files": sorted(extra_files),
+        "remove_files": sorted(remove_files or []),
         "changes": [{"id": i, "op": e["op"],
                      "result": (e.get("recipe") or {}).get("result", {}).get("id")} for i, e in sorted(edits.items())],
     }
@@ -128,7 +137,7 @@ def _dest_state(expected: dict[Path, str], leftover: list[Path]) -> str:
 
 def status(edits: dict[str, dict], export_dir: Path, mc_dir: Path | None, repo_target: Path | None,
            extra_files: dict[str, bytes] | None = None, tag_edits: dict[str, dict] | None = None,
-           repo_locate=None) -> dict:
+           repo_locate=None, remove_files: list[str] | None = None) -> dict:
     """What a UI needs: is the package current with the edits, and is the instance / the repo current with them.
     The instance and repo are checked against what the edits make now (recipes script, tags script, loot
     files), so changing a tag after a deploy shows the instance as out of date. A tags script still there
@@ -144,9 +153,10 @@ def status(edits: dict[str, dict], export_dir: Path, mc_dir: Path | None, repo_t
     want = {**extra_files, **tag_files}
     current = built and m["files"].get("recipes.json") == _sha(cur_recipes) \
         and sorted(m.get("data_files", [])) == sorted(want) \
+        and sorted(m.get("remove_files", [])) == sorted(remove_files or []) \
         and all(m["files"].get(rel) == _sha(d) for rel, d in want.items())
     want_sha = {str(SCRIPT_REL): _sha(render_script(edits).encode()), **{rel: _sha(d) for rel, d in want.items()}}
-    unwanted = [] if str(TAGS_REL) in want else [str(TAGS_REL)]
+    unwanted = ([] if str(TAGS_REL) in want else [str(TAGS_REL)]) + list(remove_files or [])
     instance = None
     if mc_dir:
         instance = _dest_state({mc_dir / rel: sha for rel, sha in want_sha.items()}, [mc_dir / rel for rel in unwanted])
@@ -160,6 +170,7 @@ def status(edits: dict[str, dict], export_dir: Path, mc_dir: Path | None, repo_t
         "edit_count": len(edits),
         "tag_edit_count": len([t for t, e in (tag_edits or {}).items() if e.get("add") or e.get("remove")]),
         "data_files": sorted(extra_files),
+        "remove_files": sorted(remove_files or []),
         "counts": {op: sum(1 for e in edits.values() if e["op"] == op) for op in ("replace", "add", "delete")},
         "built": built,
         "package_current": bool(current),
@@ -181,18 +192,36 @@ def deploy(export_dir: Path, mc_dir: Path) -> Path:
     shutil.copyfile(export_dir / SCRIPT_REL, dest)
     data_files = (read_manifest(export_dir) or {}).get("data_files", [])
     for rel in data_files:
-        (mc_dir / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(export_dir / rel, mc_dir / rel)
+        f = mc_dir / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        keep = f.with_name(f.name + ORIGINAL)
+        if f.is_file() and not keep.exists():      # the instance's own file (a quest chapter): kept for undeploy
+            shutil.copyfile(f, keep)
+        shutil.copyfile(export_dir / rel, f)
     if str(TAGS_REL) not in data_files and (mc_dir / TAGS_REL).is_file():      # every tag edit reverted since the last deploy
         (mc_dir / TAGS_REL).unlink()
+    for rel in (read_manifest(export_dir) or {}).get("remove_files", []):
+        f = mc_dir / rel
+        if f.is_file():
+            f.replace(f.with_name(f.name + REMOVED))
     return dest
 
 
 def undeploy(mc_dir: Path, export_dir: Path | None = None) -> bool:
     removed = False
+    for rel in ((read_manifest(export_dir) or {}).get("remove_files", []) if export_dir else []):
+        kept = mc_dir / rel
+        kept = kept.with_name(kept.name + REMOVED)
+        if kept.is_file():
+            kept.replace(mc_dir / rel)
+            removed = True
     for rel in ((read_manifest(export_dir) or {}).get("data_files", []) if export_dir else []):
         f = mc_dir / rel
-        if f.is_file():
+        keep = f.with_name(f.name + ORIGINAL)
+        if keep.is_file():
+            keep.replace(f)
+            removed = True
+        elif f.is_file():
             f.unlink()
             removed = True
     for name in (SCRIPT_NAME, TAGS_SCRIPT_NAME):
@@ -238,7 +267,8 @@ def repo_import(export_dir: Path, adapter: str, pack_dir: Path, confirm: bool) -
     plan = {"adapter": adapter, "target": str(target), "exists": target.is_file(), "applied": False,
             "data_files": data_files,
             "data_targets": {rel: str(repo_path(adapter, pack_dir, rel)) for rel in data_files},
-            "removes": [str(tags_dest)] if str(TAGS_REL) not in data_files and tags_dest.is_file() else []}
+            "removes": ([str(tags_dest)] if str(TAGS_REL) not in data_files and tags_dest.is_file() else []) +
+                       [str(p) for p in (repo_path(adapter, pack_dir, rel) for rel in m.get("remove_files", [])) if p.is_file()]}
     if confirm:
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(export_dir / SCRIPT_REL, target)

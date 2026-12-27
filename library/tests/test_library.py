@@ -52,8 +52,30 @@ class ModrinthDescribe(unittest.TestCase):
             calls.append(path)
             if path == "/version_files":
                 return {"h-a": {"project_id": "P1"}}
-            return [{"id": "P1", "slug": "alpha", "title": "Alpha", "description": "Does a thing."}]
+            return [{"id": "P1", "slug": "alpha", "title": "Alpha", "description": "Does a thing.",
+                     "source_url": "https://github.com/x/alpha"}]
         with mock.patch.object(modrinth, "_call", fake), mock.patch.object(modrinth, "sha1", lambda p: "h-" + str(p)):
             out = modrinth.describe({"alpha": Path("a"), "beta": Path("b")})
-        self.assertEqual(out, {"alpha": {"title": "Alpha", "description": "Does a thing.", "url": "https://modrinth.com/mod/alpha"}})
+        self.assertEqual(out, {"alpha": {"title": "Alpha", "description": "Does a thing.", "url": "https://modrinth.com/mod/alpha",
+                                         "source": "https://github.com/x/alpha"}})
         self.assertTrue(calls[1].startswith("/projects?ids="))
+
+
+class ModrinthUpdates(unittest.TestCase):
+    def test_updates_list_only_jars_with_a_newer_build_on_the_current_version(self):
+        from unittest import mock
+
+        from library import modrinth
+
+        def fake(path, body=None):
+            if path == "/version_files":
+                return {"h-a.jar": {"id": "V1", "project_id": "P1", "version_number": "1.0"},
+                        "h-b.jar": {"id": "W1", "project_id": "P2", "version_number": "2.0"}}
+            if path == "/tag/game_version":
+                return [{"version": "1.21.1", "version_type": "release"}]
+            if path == "/version_files/update" and body["game_versions"] == ["1.21.1"]:
+                return {"h-a.jar": {"id": "V2", "version_number": "1.1"}, "h-b.jar": {"id": "W1", "version_number": "2.0"}}
+            return {}
+        with mock.patch.object(modrinth, "_call", fake), mock.patch.object(modrinth, "sha1", lambda p: "h-" + Path(p).name):
+            out = modrinth.check(Path("."), {"a.jar": ["a"], "b.jar": ["b"]}, "1.21.1")
+        self.assertEqual(out["updates"], {"a.jar": "1.1"})

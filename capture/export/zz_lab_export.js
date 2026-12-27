@@ -106,8 +106,9 @@ function labRegistryTags(kind) {
     for (var i = 0; i < sets.length; i++) {
       try {
         var named = sets[i];
-        // 1.21.1 returns HolderSet.Named (key()); an older shape returns a Pair of key and holder set.
-        var key = named.key ? named.key() : named.getFirst().key();
+        // 1.21.1 returns HolderSet.Named (key() is the TagKey). Some loads return a Pair of TagKey and holder set.
+        var key = named.key ? named.key() : named.getFirst();
+        if (!key.location && key.key) key = key.key();
         var holders = (named.stream ? named : named.getSecond()).stream().toArray();
         var members = [];
         for (var j = 0; j < holders.length; j++)
@@ -278,7 +279,13 @@ ServerEvents.recipes(function (event) {
 ServerEvents.loaded(function (event) {
   if (LAB.finished) return;
   if (!LAB.recipesSeen) {
-    labErr('loaded before recipes', 'the recipe event had not run');
+    // A new world loads the scripts twice and the recipe event ran in the first load, which this one cannot see.
+    // The recipes and tags it printed are in the log (capture.py reads them); collect what the registries give here.
+    LAB.methods.recipes = 'log';
+    LAB.methods.item_tags = labRegistryTags('item') ? 'BuiltInRegistries' : 'log';
+    LAB.methods.block_tags = labRegistryTags('block') ? 'BuiltInRegistries' : 'none';
+    LAB.methods.fluid_tags = labRegistryTags('fluid') ? 'BuiltInRegistries' : 'none';
+    labItems();
   }
   if (labLoot(event.server)) {
     LAB.methods.loot = 'reloadableRegistries';

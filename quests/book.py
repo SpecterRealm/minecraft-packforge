@@ -13,8 +13,12 @@ def _num(v, default=0.0) -> float:
 
 
 class Book:
-    def __init__(self, quests_dir: Path):
+    def __init__(self, quests_dir: Path, overrides: dict[str, str] | None = None, gone: set[str] | None = None):
+        """overrides: {path under quests_dir: text} read in place of the file (a draft laid over the live book);
+        gone: paths under quests_dir the draft deletes, left out."""
         self.dir = quests_dir
+        self.overrides = overrides or {}
+        self.gone = gone or set()
         self.errors: list[str] = []
         self.lang: dict[str, object] = {}
         self.group_order: list[str] = []
@@ -23,7 +27,8 @@ class Book:
 
     def _read(self, path: Path):
         try:
-            return loads(path.read_text(encoding="utf-8"))
+            rel = path.relative_to(self.dir).as_posix()
+            return loads(self.overrides[rel] if rel in self.overrides else path.read_text(encoding="utf-8"))
         except (OSError, SnbtError) as e:
             self.errors.append(f"{path.name}: {e}")
             return None
@@ -34,7 +39,11 @@ class Book:
             self.lang = lang
         groups = self._read(self.dir / "chapter_groups.snbt") or {}
         self.group_order = [g["id"] for g in groups.get("chapter_groups", []) if isinstance(g, dict) and "id" in g]
-        for path in sorted((self.dir / "chapters").glob("*.snbt")):
+        self.group_titles = {g["id"]: g["title"] for g in groups.get("chapter_groups", []) if isinstance(g, dict) and "id" in g and g.get("title")}
+        made = [self.dir / rel for rel in self.overrides if rel.startswith("chapters/")]   # chapters made in the draft
+        for path in sorted(set((self.dir / "chapters").glob("*.snbt")) | set(made)):
+            if path.relative_to(self.dir).as_posix() in self.gone:
+                continue
             ch = self._read(path)
             if isinstance(ch, dict) and "id" in ch:
                 ch.setdefault("filename", path.stem)
@@ -54,7 +63,8 @@ class Book:
     # -- listing ------------------------------------------------------------
 
     def tree(self) -> dict:
-        """{'groups': [{id, title, chapters: [...]}], 'errors': [...]}; chapters without a known group go last."""
+        """{'groups': [{id, title, chapters: [...]}], 'errors': [...]}; chapters without a known group go last.
+        Empty groups are listed too: an empty group or chapter is something to fix before shipping."""
         def brief(c: dict) -> dict:
             return {"id": c["id"], "filename": c["filename"], "order": c.get("order_index", 0),
                     "title": self._text(f"chapter.{c['id']}.title", c.get("title")) or c["filename"],
@@ -63,12 +73,12 @@ class Book:
         by_group: dict[str, list[dict]] = {}
         for c in self.chapters.values():
             by_group.setdefault(c.get("group", ""), []).append(brief(c))
-        ids = [g for g in self.group_order if g in by_group] + [g for g in by_group if g not in self.group_order]
+        ids = list(self.group_order) + [g for g in by_group if g not in self.group_order]
         groups = []
         for gid in ids:
-            title = self._text(f"chapter_group.{gid}.title") or ("Chapters" if not gid else gid)
+            title = self._text(f"chapter_group.{gid}.title", self.group_titles.get(gid)) or ("Chapters" if not gid else gid)
             groups.append({"id": gid, "title": title,
-                           "chapters": sorted(by_group[gid], key=lambda x: (x["order"], x["filename"]))})
+                           "chapters": sorted(by_group.get(gid, []), key=lambda x: (x["order"], x["filename"]))})
         return {"groups": groups, "errors": self.errors}
 
     @staticmethod
@@ -107,6 +117,7 @@ class Book:
                 "hidden": bool(q.get("hide")),
                 "dependencies": [d for d in q.get("dependencies", []) if isinstance(d, str)],
                 "dependency_requirement": q.get("dependency_requirement"),
+                "min_required_dependencies": q.get("min_required_dependencies"),
                 "tasks": tasks, "rewards": rewards,
             })
         return {
@@ -132,6 +143,9 @@ class Book:
         if isinstance(item, dict):
             out["item"] = item.get("id")
             out["item_count"] = t.get("count", item.get("count", 1))
+            flt = (item.get("components") or {}).get("ftbfiltersystem:filter")
+            if isinstance(flt, str):
+                out["filter"] = flt
         elif isinstance(item, str):
             out["item"], out["item_count"] = item, t.get("count", 1)
         for k in ("advancement", "stat", "value", "entity", "dimension", "biome", "structure", "block"):
