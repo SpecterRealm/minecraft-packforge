@@ -48,6 +48,16 @@ on the Configs page.
 | Items given at login, welcome messages | KubeJS (`PlayerEvents.loggedIn`) or the mod that gives them; `login.json` shows what actually arrives |
 | Behaviour with no setting and no data (how a machine works) | a mod change, or KubeJS events if the addon mod exposes them |
 
+## Starting a whole pack
+
+The quickest check after mods change: does the pack start, in a brand-new world, with no new errors? On 23 December 2026 all four packs did
+this in 25 to 53 seconds each. The client takes two to three minutes, and an old world adds thousands of errors about mods that left.
+
+- Leave out client-only mods. Sodium stops a server from starting. The pack files mark them `side = "client"`.
+- Use the headless server for: does it start, recipes, tags, loot, configs, errors, anything a script can place and check.
+- Use the real game for: JEI, menus, tooltips, looks, and playing by hand.
+- The world here is a normal one, not the pack's own start.
+
 ## Reading a run's log
 
 Each run keeps its `server.log`. The Mod Impact page shows the server start time and the warning and error counts per run (hover the

@@ -300,11 +300,75 @@ html, body { margin: 0; height: 100%; background: var(--surface-000); font-famil
 .qs-group:first-child .qs-group-head { border-top: 0; }
 .qs-caret { font-size: 9px; transition: transform .12s; } .qs-group.collapsed .qs-caret { transform: rotate(-90deg); } .qs-group.collapsed .qs-chapters { display: none; }
 .qs-n { margin-left: auto; font: 500 10px var(--font-mono); color: var(--ink-subtle); }
+.qs-chapter .qs-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs-chapter .qs-empty, .qs-chapter .qs-n { flex-shrink: 0; }
 .qs-chapter { display: flex; align-items: center; gap: 8px; padding: 7px 12px 7px 22px; font-size: 13px; cursor: pointer; border-left: 3px solid transparent; }
 .qs-chapter:hover { background: var(--surface-200); } .qs-chapter.active { background: var(--surface-200); border-left-color: var(--primary); color: #fff; }
 .qs-icon { width: 18px; height: 18px; flex: none; display: flex; align-items: center; justify-content: center; } .qs-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qs-bad { background: var(--fail); color: #fff; border-radius: 50%; width: 14px; height: 14px; font: 700 10px/14px var(--font-sans); text-align: center; }
 .q-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.q-tabs { padding: 6px 14px 0; margin: 0; border-bottom: 1px solid var(--line); flex: none; }
+.q-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.q-pane[hidden] { display: none; }
+.q-pane > .board-scroll { flex: 1; overflow: auto; }
+.qs-new { padding: 8px 12px 4px; }
+.rail-unsettled { margin: 2px 8px 8px; border: 1px dashed var(--line); border-radius: 8px; padding: 2px 0; opacity: .85; }
+.qs-map { margin: 6px 12px 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 13px; }
+.qs-map:hover { background: var(--surface-200); } .qs-map.active { border-color: var(--primary); background: var(--surface-200); color: #fff; }
+.qs-map + .qs-group { border-top: 1px solid var(--line); padding-top: 4px; }
+.cp-top { flex: none; padding: 14px 22px 0; border-bottom: 1px solid var(--line); }
+.cp-top[hidden] { display: none; }
+.cp-top .cp-tabs { margin-bottom: 0; border-bottom: none; }
+.cp-set { display: grid; gap: 14px; max-width: 640px; }
+.cp-set .qb-field { display: grid; grid-template-columns: 120px 1fr; align-items: start; gap: 10px; }
+.cs-icon { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.cs-cur { display: flex; width: 52px; height: 52px; align-items: center; justify-content: center; border: 1px dashed var(--border); border-radius: 8px; cursor: pointer; }
+.ip-dlg { width: min(760px, 92vw); }
+.qr-dlg { width: min(620px, 92vw); }
+.qr-list { max-height: 26vh; overflow-y: auto; }
+.qr-list .qb-row.on { outline: 2px solid var(--primary); }
+.qr-dlg h4 { margin: 0; }
+.qr-then { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--surface-100); font-size: 13px; }
+.ip-bar { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+.ip-up { white-space: nowrap; cursor: pointer; }
+.ip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; max-height: 50vh; overflow-y: auto; padding: 2px; }
+.ip-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 11px; text-align: center; word-break: break-word; }
+.ip-tile:nth-child(odd) { background: var(--surface-100); }
+.ip-tile:hover { border-color: var(--primary); }
+.ip-tile img { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; }
+.cs-hits { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+.cs-hit { padding: 3px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
+.cs-hit:hover { border-color: var(--accent, #6aa7ff); }
+.qs-empty { font: 700 10px var(--font-sans); color: #fff; background: #d04848; border-radius: 4px; padding: 1px 5px; margin-left: 4px; white-space: nowrap; }
+.exp-warn { border-color: #d04848 !important; }
+.exp-warn h3 { color: #ff8080; }
+.qs-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+.qs-dot[style="background:"] { display: none; }
+.cp-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.cp-stat { background: var(--surface-200); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; display: flex; flex-direction: column; min-width: 70px; }
+.cp-stat b { font-size: 18px; } .cp-stat span { font-size: 11px; color: var(--ink-subtle); }
+.cp-notes { width: 100%; min-height: 80px; box-sizing: border-box; background: var(--surface-000, #111); color: var(--ink); border: 1px solid var(--line-control); border-radius: 6px; padding: 8px; font: 13px var(--font-sans); }
+.cp-add { margin-bottom: 10px; } .cp-addbox { margin-top: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.cp-out { font-size: 11px; color: var(--ink-subtle); } .cp-out:hover { color: #e06060; }
+/* chapters map (static/chaptermap.js) */
+#q-map { max-width: 1550px; box-sizing: border-box; }
+#cm-svg-box { overflow-x: auto; }
+.cmap { display: block; border: 1px solid var(--line); border-radius: 8px; }
+.cmap text { fill: var(--ink); font: 500 13px var(--font-sans); }
+.cmap-band { fill: var(--surface-000); } .cmap-band.odd { fill: var(--surface-100); }
+.cmap .cmap-gname { font-weight: 700; font-size: 14px; } .cmap .cmap-sub { fill: var(--ink-subtle); font-size: 12px; }
+.cmap-line { fill: none; stroke: #b8c0d8; stroke-width: 2.5; stroke-linejoin: round; pointer-events: none; }
+.cmap-line.two { stroke-dasharray: 1 6; stroke-linecap: round; stroke-width: 3; } .cmap-line.up { stroke-dasharray: 7 5; }
+.cmap-arrow { fill: #b8c0d8; pointer-events: none; }
+.cmap-halo { fill: none; stroke: var(--surface-000); stroke-width: 8; }
+.cmap-touch { fill: none; stroke: transparent; stroke-width: 9; }
+.cmap-hot .cmap-line { stroke-width: 3.5; }
+.cmap-box { cursor: pointer; } .cmap-box rect { fill: var(--surface-200); stroke-width: 1.5; }
+.cmap-box:hover rect, .cmap-box.on rect { stroke-width: 3; }
+.cmap-box.empty rect { stroke: #d04848; stroke-dasharray: 5 3; stroke-width: 2; }
+.cmap.dim .cmap-lines { opacity: .13; } .cmap.dim .cmap-box:not(.lit) { opacity: .28; }
+.cmap-all { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; cursor: pointer; }
+.cmap-say { position: sticky; top: 0; z-index: 2; height: 66px; overflow-y: auto; box-sizing: border-box; padding: 6px 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); background: var(--surface-000); } .cmap-say b { color: var(--ink); }
 .q-bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line); }
 .q-bar-title { font: 700 15px var(--font-sans); } .q-bar-n { font: 500 11px var(--font-mono); color: var(--ink-subtle); } .q-sp { flex: 1; }
 .q-tog { font-size: 11px; color: var(--ink-muted); display: flex; align-items: center; gap: 4px; margin-right: 8px; }
@@ -384,6 +448,19 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .board-lane { font: 700 10px var(--font-sans); letter-spacing: .08em; text-transform: uppercase; color: var(--lane); border-left: 3px solid var(--lane); padding-left: 6px; margin: 8px 0 3px; }
 .board-lane:first-child { margin-top: 2px; }
 .board-activity { border-style: dashed; background: transparent; } .board-kind { font: 600 9px var(--font-sans); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-subtle); margin-left: 4px; }
+.age-tools { display:flex; gap:6px; }
+.age-meaning { font:400 12px/16px var(--font-sans); color:var(--ink-muted); padding:0 2px; } .age-none { color:var(--ink-subtle); font-style:italic; }
+.age-pills { display:flex; flex-wrap:wrap; gap:4px; }
+.age-pill { font:600 10px var(--font-sans); padding:2px 8px; border-radius:10px; border:1px solid var(--lane,var(--line)); color:var(--ink-subtle); }
+.age-pill.age-ok { background:var(--lane); color:#111; } .age-pill.age-miss { border-style:dashed; opacity:.8; }
+.age-need { font:500 11px var(--font-sans); color:var(--ink-subtle); } .age-need.age-short { color:var(--warn); }
+.age-ed { display:flex; flex-direction:column; gap:3px; padding:8px; border:1px solid var(--line); border-radius:4px; background:var(--surface-200); font-size:11px; }
+.age-ed input, .age-ed textarea, .age-ed select, .age-add input, .age-add select { font:400 12px var(--font-sans); background:var(--surface-100); color:var(--ink); border:1px solid var(--line-control); border-radius:3px; padding:3px 5px; box-sizing:border-box; width:100%; }
+.age-add { display:flex; flex-direction:column; gap:3px; }
+.age-hits { display:flex; flex-direction:column; } .age-hit { font:400 12px var(--font-sans); padding:3px 4px; cursor:pointer; border-radius:3px; display:flex; gap:5px; align-items:center; }
+.age-hit:hover { background:var(--surface-200); } .age-hit span { color:var(--ink-subtle); font-size:11px; margin-left:auto; }
+.board-card { position:relative; } .age-x { position:absolute; top:2px; right:3px; border:0; background:none; color:var(--ink-subtle); cursor:pointer; font-size:13px; line-height:1; display:none; }
+.board-card:hover .age-x { display:block; }
 .board-empty { font: 400 11px var(--font-sans); color: var(--ink-subtle); padding: 8px 4px; }
 .q-select { height: 24px; background: var(--surface-200); color: var(--ink); border: 1px solid var(--line-control); border-radius: 3px; font: 500 11px var(--font-sans); }
 .q-off { font: 500 11px var(--font-mono); color: var(--pass); margin-right: 6px; } .q-off-warn { color: #ffb347; }
@@ -776,6 +853,133 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 .mod-tile-body{flex:1;min-width:0}
 .mod-tile-pills{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
 .mod-tile .mod-lose{flex-basis:100%}
+
+/* ── Ages map (static/agemap.js) ── */
+.ages-tabs{margin:0 16px 4px}
+#agemap{padding:6px 16px 30px}
+.am-scroll{overflow:auto}
+.am-svg text{fill:var(--ink);font-family:var(--font-sans)}
+.am-age{font-weight:700;font-size:14px}.am-sub{fill:var(--ink-muted);color:var(--ink-muted);font-size:11px}
+.am-link{fill:var(--ink-subtle)}.am-band{cursor:pointer}
+.am-path{fill:#111 !important;font-weight:700;font-size:12px}
+.am-pill{cursor:pointer}.am-fade{opacity:.25}
+.am-title{font-size:12px}.am-open{font-weight:700}.am-opt{fill:var(--ink-muted) !important}
+.am-warn{fill:#f0b429 !important;font-size:13px;font-weight:700}
+.am-badge{fill:var(--surface-000) !important;font-size:9.5px;font-weight:700}
+.am-note{color:var(--ink-muted);font-size:12px;margin:4px 0 10px}.am-bad{color:#ff6b6b}
+.am-panel{border:1px solid var(--line);border-left:4px solid var(--primary);border-radius:6px;padding:10px 12px;margin-bottom:10px;background:var(--surface-100);display:grid;gap:5px;font-size:13px}
+.am-panel a{color:var(--primary);cursor:pointer}.am-warn-t{color:#f0b429}
+.am-bad-t{fill:#ff6b6b !important;font-size:11px;font-weight:700}.am-bad-t2{color:#ff6b6b;font-weight:600}
+
+/* ── Quest page (static/questpage.js) ── */
+.qp{padding:14px 22px 40px;max-width:980px}
+.qp-crumbs{font-size:12px;color:var(--ink-muted);margin-bottom:10px}.qp-crumbs a,.qp a{color:var(--primary);cursor:pointer}
+.qp-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}.qp-title{font-size:20px;font-weight:700}
+.qp-probs{border:1px solid #f0b42966;background:#f0b4290f;border-radius:6px;padding:8px 12px;display:grid;gap:6px;font-size:13px;margin-bottom:8px}
+.qp-good{border:1px solid #4caf7d66;background:#4caf7d14;border-radius:6px;padding:8px 12px;font-size:13px;margin-bottom:8px;color:#7fd3a3}
+.qp-check{padding:8px 10px;border-radius:6px;font-size:13px}.qp-check:nth-child(odd){background:var(--surface-100)}
+.qp-item{display:inline-flex;gap:4px;align-items:center;vertical-align:middle}
+.qp-rely{border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:8px 0;font-size:13px}
+.qp-rely-head{font-weight:600;margin-bottom:4px}.qp-rely-row{margin:3px 0 0 6px}
+.qp-line{padding:6px 10px;border-radius:6px;font-size:13px}.qp-line:nth-child(even){background:var(--surface-100)}
+.qp-ok{color:#7fd3a3}.qp-bad{color:#ff6b6b;font-weight:600}
+.qp-tabs{margin-top:6px}
+.am-quests{display:flex;flex-wrap:wrap;gap:4px}.am-quests a{font-size:12px;padding:2px 8px;border-radius:10px;background:var(--surface-200);color:var(--ink)}
+
+/* ── Chapter page (static/chapterpage.js) ── */
+.cp-arts{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px}.cp-art{margin:0;max-width:300px}
+.cp-art img{max-width:300px;max-height:180px;border:1px solid var(--line);border-radius:6px;image-rendering:pixelated;background:var(--surface-100)}
+.cp-q{display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:6px;cursor:pointer;font-size:13px}
+.cp-q:nth-child(even){background:var(--surface-100)}.cp-q:hover{background:var(--surface-200)}
+.cp-step{min-width:20px;text-align:center;font:600 11px var(--font-mono);color:var(--ink-muted)}
+.cp-q-title{flex:0 1 auto}.cp-tag{font-size:10.5px;border:1px solid var(--line-control);border-radius:9px;padding:0 7px;color:var(--ink-muted)}
+.cp-after{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.cp-addgrp{margin:4px 0}.cp-addgrp>summary{cursor:pointer;font-weight:600;padding:4px 2px}.cp-addgrp .cp-q:nth-child(odd){background:var(--surface-100)}
+#cp-add-list{max-height:50vh;overflow-y:auto}
+.cp-warn{border-color:#f0b42988;color:#f0b429}.cp-bad{border-color:#ff6b6b88;color:#ff6b6b}.cp-loop .cp-q-title{color:#ff6b6b}
+
+.up-vers{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin:8px 0 10px}
+.up-ver{display:flex;flex-direction:column;gap:4px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer;font-size:13px}
+.up-ver:hover{border-color:var(--line-control)}.up-ver.on{border-color:var(--primary);background:#2b4a7a55}
+.up-ver .up-bar{width:100%}
+.up-best{cursor:pointer}.up-best.on{border-color:var(--primary)}.up-best-head{display:flex;gap:12px;align-items:center}
+.up-all{display:flex;gap:6px;align-items:center;margin:6px 0}.up-num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.up-grid{padding:8px 0}.up-grid .mod-card{min-width:0;overflow:hidden}.up-grid .cat-pill{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.cl-bar{display:flex;gap:10px;align-items:center;margin:8px 0}.cl-q,#mods-q{flex:1;max-width:360px;background:var(--surface-100);color:inherit;border:1px solid var(--line-control);border-radius:6px;padding:5px 9px;font:inherit;font-size:13px}
+.cl-q:focus,#mods-q:focus{outline:none;border-color:var(--primary)}.cl-pager{display:flex;gap:6px;align-items:center}
+.cl-foot{justify-content:flex-end}
+.ql-icon{display:flex;align-items:center;justify-content:center;overflow:hidden}
+#ql-wrap{padding:0 16px}
+.mf-mono{font-family:var(--font-mono,ui-monospace,monospace);font-size:12px;word-break:break-word}
+.up-pages{display:flex;gap:4px;align-items:center;margin-top:8px}.up-pages a{padding:2px 9px;border:1px solid var(--line);border-radius:6px;cursor:pointer;font-size:12px}
+.up-pages a.on{border-color:var(--primary);background:#2b4a7a}.up-pages .mf-note{margin-left:8px}
+.rail-label{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-muted);margin:14px 12px 4px;padding-top:10px;border-top:1px solid var(--line)}
+/* ── Quest builder (static/questbuilder.js) ── */
+.qb-modes{display:flex;gap:4px;align-items:center;margin:0 0 10px}.qb-modes a{padding:3px 12px;border-radius:12px;border:1px solid var(--line);cursor:pointer;font-size:12.5px;color:var(--ink-muted)}
+.qb-modes a.on{background:#2b4a7a;border-color:#3f6aa8;color:var(--ink)}.qb-modes .q-sub{margin-left:8px}
+.qb-title{font-size:20px;font-weight:700;background:transparent;border:1px solid transparent;color:var(--ink);padding:2px 6px;border-radius:6px;width:100%}
+.qb-sub-in{font-size:12.5px;color:var(--ink-muted);background:transparent;border:1px solid transparent;padding:2px 6px;border-radius:6px;width:100%}
+.qb-title:hover:not(:disabled),.qb-title:focus,.qb-sub-in:hover:not(:disabled),.qb-sub-in:focus{border-color:var(--line);background:var(--surface-100);outline:none;color:var(--ink)}
+.qb-side{display:flex;flex-direction:column;gap:6px;align-items:flex-end}.qb-grow{flex:1;min-width:0}
+.qb-noicon{display:inline-flex;width:44px;height:44px;align-items:center;justify-content:center;border-radius:8px;background:var(--surface-200);color:var(--ink-muted)}
+.qb-card{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;background:var(--surface-50,transparent)}
+.qb-card h4{margin:0 0 8px;font-size:13px;display:flex;gap:8px;align-items:center}
+.qb-rows>.qb-row:nth-child(odd){background:var(--surface-100)}
+.qb-row{display:flex;gap:8px;align-items:flex-start;padding:7px 8px;border-radius:6px;font-size:13px}
+.qb-line{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.qb-pill{display:inline-block;font-size:11px;padding:1px 8px;border-radius:10px;border:1px solid var(--line-control);color:var(--ink-muted);white-space:nowrap;margin-top:3px}
+.qb-pill.t-item{border-color:#6aa7ff88;color:#9cc4ff}.qb-pill.t-do{border-color:#7fd3a388;color:#7fd3a3}.qb-pill.t-place{border-color:#f0b42988;color:#f0b429}
+.qb-pill.t-prog{border-color:#ff9f6a88;color:#ffb98f}.qb-pill.t-mod{border-color:#8a93aa;color:#c3c8d4}
+.qb-types{border:1px solid var(--line);border-radius:8px;padding:6px 10px 10px;margin-bottom:8px}
+.qb-group{font-size:11px;color:var(--ink-muted);margin:8px 0 2px;text-transform:uppercase;letter-spacing:.05em}
+.qb-typegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px;margin-top:6px}
+.qb-typegrid button{text-align:left;background:var(--surface-200);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:6px 9px;font-size:12.5px;cursor:pointer}
+.qb-typegrid button:hover{border-color:var(--primary)}.qb-typegrid small{display:block;color:var(--ink-muted);font-size:11px}
+.qb-search{position:relative;display:inline-flex;gap:4px;align-items:center}.qb-search input{width:150px}
+.qb-res{position:absolute;z-index:30;top:100%;left:0;background:var(--surface-200);border:1px solid var(--line);border-radius:8px;max-height:260px;overflow:auto;width:340px}
+.qb-res div{padding:5px 9px;display:flex;gap:6px;align-items:center;cursor:pointer;font-size:12.5px}.qb-res div:hover{background:var(--surface-100)}
+.qb-flt{border-left:2px solid #c99bff66;padding-left:10px;margin:4px 0}.qb-say{font-size:12.5px;color:#d9b8ff}
+.qb-tag-warn{font-size:11px;border:1px solid #f0b42988;color:#f0b429;border-radius:9px;padding:0 7px}
+.qb-desc{width:100%;min-height:110px;resize:vertical}
+.qb-shapes{display:flex;gap:4px;flex-wrap:wrap}.qb-shapes button{background:var(--surface-200);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:2px 8px;font-size:12px;cursor:pointer}
+.qb-shapes button.on{border-color:var(--primary);background:#2b4a7a}
+.qb-checks{border-radius:8px;padding:10px 12px;margin-top:14px;font-size:13px}.qb-checks .qb-c{padding:4px 0}
+.qb-bad{border:1px solid #f0b42966;background:#f0b4290f}.qb-bad .qb-c b{color:#f0b429}
+.qb-good{border:1px solid #4caf7d66;background:#4caf7d14;color:#7fd3a3}.qb-muted{border:1px dashed var(--line);color:var(--ink-muted)}
+.qb-draft{border-color:#c99bff !important;color:#d9b8ff !important}.qb-gone{border-color:#ff6b6b !important;color:#ff6b6b !important}
+.qb-pri{background:#2b4a7a !important;border-color:#3f6aa8 !important}
+.qb-click{cursor:pointer}.qb-click:hover{outline:1px solid var(--line-control)}
+.qb-handle{cursor:grab;color:var(--ink-muted);user-select:none;padding:2px 2px 0;letter-spacing:-2px}
+.qb-dragging{opacity:.4}.qb-dropat{box-shadow:inset 0 2px 0 var(--primary)}
+.qb-trash{background:transparent;border:1px solid transparent;color:var(--ink-muted);border-radius:6px;padding:3px 5px;cursor:pointer;line-height:0}
+.qb-trash:hover{color:#ff6b6b;border-color:#ff6b6b66;background:#ff6b6b14}
+.qb-addrow{margin-top:6px;padding:8px;border:1px dashed var(--line-control);border-radius:6px;color:var(--ink-muted);font-size:13px;cursor:pointer;text-align:center}
+.qb-addrow:hover{border-color:var(--primary);color:var(--ink)}.qb-empty{padding:6px 8px}
+.qb-modal{position:fixed;inset:0;z-index:100;background:#0009;display:flex;align-items:flex-start;justify-content:center;padding-top:8vh}
+.qb-dlg{background:var(--surface-100,#1c1f26);border:1px solid var(--line);border-radius:12px;width:min(520px,92vw);max-height:80vh;display:flex;flex-direction:column;box-shadow:0 20px 60px #000a}
+.qb-dlg h3{margin:0;padding:14px 16px 10px;font-size:15px;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
+.qb-dlg-body{padding:12px 16px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+.qb-dlg input:not([type=checkbox]),.qb-dlg select{background:var(--surface-200,#24272f);color:inherit;border:1px solid var(--line-control);border-radius:6px;padding:5px 8px;font:inherit;font-size:13px}
+.qb-dlg input:focus,.qb-dlg select:focus{outline:none;border-color:var(--primary)}.qb-kind{width:100%}
+.qb-dlg .qb-search{display:flex;flex-wrap:wrap}.qb-dlg .qb-search input{flex:1;min-width:180px}
+.qb-dlg .qb-res{position:static;width:100%;margin-top:4px}
+.qb-wide{width:100%;box-sizing:border-box}.qb-choice{position:relative}
+.qb-clist:not(:empty){margin-top:4px;border:1px solid var(--line);border-radius:8px;max-height:240px;overflow:auto;background:var(--surface-200)}
+.qb-copt{display:flex;gap:6px;align-items:center;padding:5px 9px;cursor:pointer;font-size:12.5px}.qb-copt:hover{background:var(--surface-100)}.qb-copt .cat-pill{margin-left:auto}
+.qb-chead{padding:4px 9px}
+.qb-browse{margin-top:6px;border:1px solid var(--line);border-radius:8px;padding:4px 8px}
+.qb-bgrid{display:grid;grid-template-columns:repeat(auto-fill,40px);gap:4px}.qb-bgrid a{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:6px;cursor:pointer;background:var(--surface-200)}
+.qb-bgrid a:hover{outline:1px solid var(--primary)}
+.qb-go{cursor:pointer;color:inherit;text-decoration:underline dotted;text-underline-offset:3px}.qb-go:hover{color:var(--primary)}
+.qb-sett>summary{list-style:none;cursor:pointer}.qb-sett>summary h4{display:inline}.qb-sett>summary::before{content:"▾ ";color:var(--ink-muted)}.qb-sett:not([open])>summary::before{content:"▸ "}
+.qb-sgrid{display:flex;flex-direction:column;margin-top:6px}
+.qb-srow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:5px 8px;border-radius:6px}.qb-srow:nth-child(odd){background:#ffffff06}
+.qb-srow>span{display:flex;flex-direction:column}.qb-srow small{font-size:11px}.qb-srow.set>span::after{content:"changed from default";font-size:10.5px;color:#e0a040}
+.qb-sett select,.qb-sett input:not([type=checkbox]),.qb-card .qb-field input,.qb-desc{background:var(--surface-200,#24272f);color:inherit;border:1px solid var(--line-control);border-radius:6px;padding:4px 8px;font:inherit;font-size:13px}
+.qb-dlg-foot{display:flex;gap:8px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+.qb-field{display:flex;flex-direction:column;gap:4px;font-size:13px}.qb-field>span{color:var(--ink-muted);font-size:12px}
+.qb-pick{max-height:45vh;overflow:auto}.qb-pick .qb-row{cursor:pointer}.qb-pick .qb-row.on{outline:1px solid var(--primary);background:#2b4a7a55 !important}
+.qb-mods { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 </style>
 </head>
 <body>
@@ -820,29 +1024,16 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <nav class="sec-nav">
         <div class="rail-group"><a id="nav-pack-ov" class="nav-main" onclick="goView('pack')" title="The pack at a glance">Overview</a></div>
         <div class="rail-group">
-          <a id="nav-tiers" class="nav-main" onclick="goView('tiers')" title="The phases of the game and the items that mark each one">Progression</a>
-          <div class="rail-sub">
-            <a id="nav-check" onclick="goView('check')" title="Items that sit in a phase earlier than what makes them">Tier Check</a>
-            <a id="nav-mach" onclick="goView('mach')" title="The machine or station each kind of recipe is made in">Machines</a>
-            <a id="nav-compare" onclick="goView('compare')" title="Put items that do one job side by side, ordered by when they arrive">Compare</a>
-          </div>
+          <a id="nav-tiers" class="nav-main" onclick="goView('tiers')" title="The ages of the pack and the openers that start each one">Ages</a>
         </div>
         <div class="rail-group">
-          <a id="nav-quests" class="nav-main" onclick="goView('quests')" title="Quest chapters and quests">Quests</a>
-          <div class="rail-sub">
-            <a id="nav-qmap" onclick="goView('qmap')" title="Quests laid out as a map">Quest Map</a>
-            <a id="nav-qlist" onclick="goView('qlist')" title="Every quest in a list">Quest List</a>
-          </div>
+          <a id="nav-quests" class="nav-main" onclick="goView('quests')" title="The quest chapters: what each holds and where it sits">Chapters</a>
         </div>
         <div class="rail-group">
-          <a id="nav-packmods" class="nav-main" onclick="goView('impact')" title="The pack's mods: what each adds alone and together">Its mods</a>
-          <div class="rail-sub">
-            <a id="nav-overlap" onclick="goView('overlap')" title="Which items several mods can make, and what each mod makes that no other does">Overlap</a>
-            <a id="nav-impact" onclick="goView('impact')" title="What each mod adds on its own and together, from headless server runs">Mod Impact</a>
-            <a id="nav-cfg" onclick="goView('cfg')" title="Every setting in the pack's config files: what can be tuned without a script">Configs</a>
-            <a id="nav-keys" onclick="goView('keys')" title="Every key binding in the pack, who owns it, and which ones fight over a key">Key Bindings</a>
-          </div>
+          <a id="nav-qlist" class="nav-main" onclick="goView('qlist')" title="Every quest in a list">Quests</a>
         </div>
+        <div class="rail-group"><a id="nav-keys" class="nav-main" onclick="goView('keys')" title="Every key binding in the pack, who owns it, and which ones fight over a key">Key Bindings</a></div>
+        <div class="rail-label">Reports</div>
         <div class="rail-group">
           <a id="nav-health" class="nav-main" onclick="goView('health')" title="Everything wrong with the pack that the captured data can show, worst first">Health<span class="nav-count" id="health-count"></span></a>
           <div class="rail-sub">
@@ -851,6 +1042,18 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
         </div>
         <div class="rail-group"><a id="nav-upgrade" class="nav-main" onclick="goView('upgrade')" title="Which mods have builds for newer Minecraft versions">Upgrade check</a></div>
         <div class="rail-group"><a id="nav-export" class="nav-main" onclick="goView('export')">Export<span class="nav-dot" id="export-dot" style="display:none"></span></a></div>
+        <div class="rail-label rail-unsettled-l" title="Tools we haven't agreed on yet. They work, but where they belong and what they should be is still open">Not settled yet</div>
+        <div class="rail-unsettled">
+          <div class="rail-group">
+          <a id="nav-packmods" class="nav-main" onclick="goView('impact')" title="The pack's mods: what each adds alone and together">Its mods</a>
+          <div class="rail-sub">
+            <a id="nav-compare" onclick="goView('compare')" title="Put items that do one job side by side, ordered by when they arrive">Compare</a>
+            <a id="nav-overlap" onclick="goView('overlap')" title="Which items several mods can make, and what each mod makes that no other does">Overlap</a>
+            <a id="nav-impact" onclick="goView('impact')" title="What each mod adds on its own and together, from headless server runs">Mod Impact</a>
+            <a id="nav-cfg" onclick="goView('cfg')" title="Every setting in the pack's config files: what can be tuned without a script">Configs</a>
+          </div>
+        </div>
+        </div>
       </nav>
     </aside>
 
@@ -863,6 +1066,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <nav class="sec-nav">
         <div class="rail-group"><a id="nav-rb" class="nav-main" onclick="location.hash='recipes'" title="Build a recipe: pick a machine below">Recipe builder</a>
           <div class="rail-sub" id="rb-mach"></div></div>
+        <div class="rail-group"><a id="nav-mach" class="nav-main" onclick="goView('mach')" title="The machine or station each kind of recipe is made in">Machines</a></div>
         <div class="rail-group"><a id="nav-map" class="nav-main" onclick="goView('map')" title="Items nobody has said how to make yet, most useful to fix first">Mapping</a></div>
         <div class="rail-group"><a id="nav-loot" class="nav-main" onclick="goView('loot')" title="Where items drop: mobs, blocks, chests and the rest">Loot</a></div>
       </nav>
@@ -1045,21 +1249,32 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
 
     <div class="full-view" id="view-tiers">
       <div class="board-toolbar">
-        <b>Phase Board</b><span>What the player works toward in each phase of the pack. Drag a card to another phase to move it. Hover anything for what it means.</span>
+        <b>Ages</b><span id="ages-blurb">Every quest chapter in the age its items and needs put it, and the lines between them.</span>
         <span style="margin-left:auto;font-size:12px" id="board-status"></span>
-        <button class="btn-sm" id="board-reset" onclick="resetBoard()" style="display:none" title="Throw away your moves and read the pack repo's file again">Reset board</button>
+        <button class="btn-sm" id="board-reset" onclick="resetBoard()" style="display:none" title="Throw away every change on this page and read the pack repo's file again">Reset ages</button>
       </div>
-      <div class="board-scroll">
+      <div class="mp-tabs ages-tabs"><a class="mp-tab on" data-t="map" onclick="ageView('map')">Map</a><a class="mp-tab" data-t="openers" onclick="ageView('openers')">Openers</a></div>
+      <div class="board-scroll" id="ages-map-view"><div id="agemap"><div class="loading">Loading…</div></div></div>
+      <div class="board-scroll" id="ages-openers-view" style="display:none">
         <div id="board-provisional-note"></div>
         <div class="board-columns" id="board-columns"><div class="loading">Loading…</div></div>
       </div>
+    </div>
+
+
+    <div class="full-view" id="view-quest">
+      <div class="board-scroll"><div id="quest-page" class="qp"><div class="loading">Loading…</div></div></div>
     </div>
 
     <div class="full-view" id="view-quests">
       <div class="qv">
         <div class="q-side" id="q-side"><div class="loading">Loading…</div></div>
         <div class="q-main">
-          <div class="q-bar"><span class="q-bar-title" id="q-title"></span><span class="q-bar-n" id="q-count"></span><span class="q-sp"></span>
+          <div class="cp-top qp" id="cp-top" hidden></div>
+          <div class="q-pane" data-t="map"><div class="board-scroll"><div id="q-map" class="qp"><div class="loading">Loading…</div></div></div></div>
+          <div class="q-pane" data-t="chapter"><div class="board-scroll"><div id="chapter-page" class="qp"><div class="q-sub">Pick a chapter on the left.</div></div></div></div>
+          <div class="q-pane q-pane-layout" data-t="layout">
+          <div class="q-bar"><span class="q-bar-title" id="q-title" hidden></span><a class="btn-sm" onclick="qbNew(_qChapter&&_qChapter.id)" title="Build a new quest in the draft">+ New quest</a><span class="q-bar-n" id="q-count"></span><span class="q-sp"></span>
             <span class="q-off" id="q-off" style="display:none"></span>
             <select class="q-select" id="q-res" title="Screen the player sees (what the game shows when it opens this chapter)" onchange="qSetRes(this.value)">
               <option value="free">Free view</option>
@@ -1075,6 +1290,7 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
             <button class="craft-btn" onclick="qZoom(1/1.25)">−</button><button class="craft-btn" onclick="qZoom(1.25)">+</button>
             <button class="craft-btn" onclick="qFit()">Fit</button></div>
           <div class="q-canvas" id="q-canvas"></div>
+          </div>
         </div>
         <div class="q-detail" id="q-detail"></div>
       </div>
@@ -1084,35 +1300,41 @@ table.ql td { padding: 5px 12px; border-top: 1px solid var(--line); } table.ql t
       <div class="export-scroll" id="export-scroll"><div class="loading">Loading…</div></div>
     </div>
 
-    <div class="full-view" id="view-qmap"><div class="qm-bar"><h2>Quest Map</h2><span class="q-sub" id="qm-sub"></span><span class="qm-legend" id="qm-legend"></span></div><div class="qm-wrap" id="qm-wrap"></div></div>
     <div class="full-view" id="view-qlist">
       <div class="ql-bar"><h2>Quest List</h2><span class="q-sub" id="ql-sub"></span>
-        <input class="ql-search" id="ql-q" placeholder="Search quests, items, chapters…" oninput="qlRender()">
         <select class="q-select" id="ql-ch" onchange="qlRender()"><option value="">All chapters</option></select>
         <select class="q-select" id="ql-type" onchange="qlRender()"><option value="">Any task</option></select></div>
       <div class="ql-wrap" id="ql-wrap"></div></div>
-    <div class="full-view" id="view-check">
-      <div class="check-toolbar">
-        <span id="check-violations"></span>
-        <span id="check-unresolved"></span>
-        <span id="check-checked"></span>
-      </div>
-      <div class="check-scroll" id="check-scroll"><div class="loading">Loading…</div></div>
-    </div>
 
   </div>
 </div>
 
+<script src="/static/agemap.js"></script>
+<script src="/static/chaptermap.js"></script>
+<script src="/static/questpage.js"></script>
+<script src="/static/questbuilder.js"></script>
+<script src="/static/chapterpage.js"></script>
 <script>
 // ── Utils ──────────────────────────────────────────────────────────────────────
 
+// The server says which pack it has in X-Pack; when that isn't the pack this page loaded (switched in another tab or
+// from the command line), reload so the picker and every page show the same pack.
+let _pagePack = null;
+function _packCheck(r) {
+  const p = r.headers.get('X-Pack');
+  if (!p) return;
+  if (_pagePack === null) _pagePack = p;
+  else if (p !== _pagePack) { _pagePack = p; location.reload(); }
+}
 async function api(path) {
   const r = await fetch(path);
+  _packCheck(r);
   if (!r.ok) throw new Error(r.status + ' ' + path);
   return r.json();
 }
 async function post(path, body) {
   const r = await fetch(path, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  _packCheck(r);
   return r.json();
 }
 function esc(s) {
@@ -1244,7 +1466,7 @@ function goSearch() {   // the Recipe editor's builder, with the item panel on t
 }
 
 let _mcSub='';
-const PACK_VIEWS=new Set(['pack','upgrade','tiers','check','mach','compare','quests','qmap','qlist','health','issues','export','impact','overlap','cfg','keys']);
+const PACK_VIEWS=new Set(['pack','upgrade','tiers','compare','quests','quest','qlist','health','issues','export','impact','overlap','cfg','keys']);
 // Each top section (Minecraft, Mods, Modpack) has the same left rail: its name, its pages and their sub-pages.
 const _MC_KINDS=[['entity_type','Mobs and entities'],['item','Items'],['block','Blocks'],['worldgen/biome','Biomes'],['worldgen/structure','Structures'],['enchantment','Enchantments'],['mob_effect','Effects'],['advancement','Advancements']];
 let _mcRailFilled=false;
@@ -1270,13 +1492,13 @@ function _mcRailPage(title,tabs,after){ const g=document.getElementById('mc-page
   document.getElementById(after).after(g); g.style.display=''; g.classList.add('group-active');
   document.getElementById('nav-mc-cur').textContent=title;
   document.getElementById('mc-page-tabs').innerHTML=tabs.map((t,n)=>'<a class="rail-tab'+(n?'':' active')+'" data-t="'+t[0]+'" onclick="mpTab(\''+t[0]+'\')'+(t[3]?';'+esc(t[3]):'')+'">'+esc(t[1])+(t[2]!=null?'<span class="mf-note">'+t[2]+'</span>':'')+'</a>').join(''); }
-const _RAIL_IC={'nav-pack-ov':'overview','nav-tiers':'progression','nav-check':'tier-check','nav-mach':'machines','nav-compare':'compare','nav-quests':'quests',
-  'nav-qmap':'quest-map','nav-qlist':'quest-list','nav-packmods':'pack-mods','nav-overlap':'overlap','nav-impact':'mod-impact','nav-cfg':'configs','nav-keys':'key-bindings',
+const _RAIL_IC={'nav-pack-ov':'overview','nav-tiers':'progression','nav-mach':'machines','nav-compare':'compare','nav-quests':'quests',
+  'nav-qlist':'quest-list','nav-packmods':'pack-mods','nav-overlap':'overlap','nav-impact':'mod-impact','nav-cfg':'configs','nav-keys':'key-bindings',
   'nav-health':'health','nav-issues':'log-issues','nav-upgrade':'upgrade-check','nav-export':'export','nav-mc-ver':'versions-and-loaders','nav-mc-ld':'loader-neoforge','nav-mc-game':'in-the-game',
   'nav-mods-all':'pack-mods','nav-rb':'recipes','nav-tags':'tags','nav-map':'mapping','nav-loot':'loot'};
 function _railIcons(){ for(const [id,ic] of Object.entries(_RAIL_IC)){ const a=document.getElementById(id); if(a&&!a.querySelector('.ic')) a.insertAdjacentHTML('afterbegin',_ic(ic)); } }
 document.addEventListener('DOMContentLoaded',_railIcons);
-const REC_VIEWS=new Set(['browse','map','loot']);
+const REC_VIEWS=new Set(['browse','map','loot','mach']);
 const MC_VIEWS=new Set(['mc','tags']);
 function _rails(view){
   document.getElementById('mc-rail').classList.toggle('hidden',!MC_VIEWS.has(view));
@@ -1301,7 +1523,7 @@ function goView(name) {
   document.querySelectorAll('.full-view').forEach(v=>v.classList.remove('active'));
   document.getElementById('view-'+name).classList.add('active');
   setNavActive('nav-'+name);
-  if(!(name==='mc'&&_mcSub)&&!(name==='tags'&&_tagsFilterActive)&&!(name==='reports'&&_repCur)) window.location.hash=name;
+  if(!(name==='mc'&&_mcSub)&&!(name==='tags'&&_tagsFilterActive)&&!(name==='reports'&&_repCur)&&name!=='quest'&&!(name==='quests'&&_qTabCur!=='map')) window.location.hash=name;
   if(name==='reports') loadReports();
   if(name==='glossary') loadGlossary();
   if(name==='tiers'&&!_boardLoaded) loadBoard();
@@ -1319,10 +1541,8 @@ function goView(name) {
   if(name==='compare') loadCompare();
   if(name==='cfg') loadCfg();
   if(name==='issues') loadIssues();
-  if(name==='check'&&!_checkLoaded) loadCheck();
   if(name==='export') loadExport();
-  if(name==='quests') { loadQuests(); if(_qChapter) setTimeout(qFit,0); }
-  if(name==='qmap') loadQMap();
+  if(name==='quests') { loadQuests().then(()=>qTab(_qTabCur)); }
   if(name==='qlist') loadQList();
   if(name==='tags') loadTags();
 }
@@ -1337,13 +1557,13 @@ setTimeout(updateNavCounts,800);
 function handleHash() {
   const h=window.location.hash.slice(1);
   if(h==='export'){ goView('export'); return; }
-  if(h==='quests'){ goView('quests'); return; }
-  if(h==='qmap'){ goView('qmap'); return; }
+  if(h==='quests'){ _qTabCur='map'; goView('quests'); return; }
+  if(h==='qmap'){ location.replace('#tiers'); return; }   // the chapter map is gone: the ages map shows the chapters
   if(h==='qlist'){ goView('qlist'); return; }
   if(h==='tiers'){ goView('tiers'); return; }
   if(h==='map'){ goView('map'); return; }
   if(h==='mach'){ goView('mach'); return; }
-  if(h==='check'){ goView('check'); return; }
+  if(h==='check'){ location.replace('#tiers'); return; }   // Age Check is gone: the ages map and each quest's checks show it
   if(h==='tags'){ _tagsFilterActive=null; goView('tags'); return; }
   if(h==='glossary'){ goView('glossary'); return; }
   if(h==='reports'||h.startsWith('reports/')){ _repCur=h.startsWith('reports/')?decodeURIComponent(h.slice(8)):null; goView('reports'); return; }
@@ -1352,6 +1572,8 @@ function handleHash() {
   if(h==='recipes'){ goSearch(); return; }
   if(h==='gens'){ goView('compare'); return; }   // the Generators table lives under Compare's cobble group now
   if(h.startsWith('mc/')){ _mcSub=h.slice(3); goView('mc'); return; }
+  if(h.startsWith('chapter/')){ openChapterPage(decodeURIComponent(h.slice(8))); return; }
+  if(h.startsWith('quest/')){ openQuestPage(decodeURIComponent(h.slice(6))); return; }
   if(h.startsWith('mod/')){ openModPage(decodeURIComponent(h.slice(4))); return; }
   if(h.startsWith('item/')){ history.replaceState(null,'','#mc/t/item/'+h.slice(5)); handleHash(); return; }   // the one item page is Minecraft's
   if(h.startsWith('recipe/')){ goSearch(); rbLoad(decodeURIComponent(h.slice(7))); return; }
@@ -2204,8 +2426,16 @@ async function tgRevert(tag){
 
 let _boardLoaded=false,_boardData=null,_dragItem=null,_dragFromTier=null;
 
+function ageView(v){
+  document.querySelectorAll('.ages-tabs .mp-tab').forEach(t=>t.classList.toggle('on',t.dataset.t===v));
+  document.getElementById('ages-map-view').style.display=v==='map'?'':'none';
+  document.getElementById('ages-openers-view').style.display=v==='openers'?'':'none';
+  document.getElementById('ages-blurb').textContent=v==='map'?'Every quest chapter in the age its items and needs put it, and the lines between them.':
+    'The ages of the pack, in order, and the opener items that start each one on each path. Drag a card to another age to move it. Hover anything for what it means.';
+}
 async function loadBoard() {
   _boardLoaded=true;
+  loadAgeMap();
   const data=await api('/api/tiers');
   _boardData=data;
   if(data.provisional) document.getElementById('board-provisional-note').innerHTML='<div class="board-provisional">⚠ '+esc(data.note)+'</div>';
@@ -2214,18 +2444,18 @@ async function loadBoard() {
 
 const _LANE_COL={mechanical:'#4caf7d',magic:'#d98cff',lab:'#4dd0e1',combat:'#ff6b6b',shared:'#8a93aa'};
 async function resetBoard() {
-  if(!confirm('Throw away your phase moves and go back to the pack repo\'s milestones?')) return;
+  if(!confirm('Throw away every change on this page (ages you added, names, meanings, openers and moves) and go back to the pack repo\'s milestones?')) return;
   await post('/api/tiers/reset',{});
   _boardData=await api('/api/tiers'); renderBoard(); document.getElementById('board-status').textContent='Board reset';
 }
-const GENERIC_PHASES=['Getting started','First base','First automation','Multiplying output','Power and advanced tools','Endgame'];
 const TIP={
-  phase:'A phase is a stage of the game, from the start to the endgame. The items in it are what the player should be able to make or do by then.',
-  quests:'Quest chapters checked against this phase: Check flags a quest that asks for an item from a later phase.',
-  gate:'A gate is something progression needs. It sets the phase of everything that depends on it.',
-  activity:'An activity gives the player something to do in this phase. It is never required to move on.',
-  lane:{shared:'Counts in every lane.',combat:'Feeds every sub-pack and never gates progress.'},
-  laneAny:'Each lane feeds one sub-pack of the pack; the cards under it are what that route needs in this phase.',
+  phase:'An age is a stage of the game, like the Stone Age or the Industrial Age. An opener starts it; the items in it are what the player can make or do once it is open.',
+  opensAfter:'How many paths need an opener before the age counts as open. It matches the quest book: the first quest of the next chapter opens after this many of the paths are done.',
+  quests:'Quest chapters in this age, placed by the items their quests ask for and the chapters they need. The Map tab shows why.',
+  gate:'An opener is an item that opens this age: make it and the age is open. Anything that needs it belongs to this age or a later one.',
+  activity:'Something to do in this age. It is never needed to move on.',
+  lane:{shared:'Counts for every path.',combat:'Something to do on every path; it never opens an age.'},
+  laneAny:'A path is one way through the ages (one sub-pack of the pack); the cards under it are its openers and things to do in this age.',
   depth:(d,why)=>d==null?'No path from raw materials found in the data.'+(why?'\n'+why:'')+'\nIt may come from a source not modelled yet (a mob, world generation, a machine not mapped).'
     :d===0?'Depth 0: a raw material, found in the overworld in any biome and gathered by hand or with simple tools. Chest loot does not count.'
     :'Depth '+d+': '+d+' processing step'+(d===1?'':'s')+' from raw materials (craft, smelt, sieve, hammer, machine). A shallow item in a late phase, or a deep one in an early phase, is worth a second look.'
@@ -2621,7 +2851,8 @@ function _modLogo(m,cls){
   return m.logo?'<img class="'+cls+'" loading="lazy" src="/api/library/logo/'+esc(m.id)+'.png" alt="">':'<div class="'+cls+' mod-logo-txt">'+esc(init)+'</div>';
 }
 function _catPill(c,n,tip){ return '<span class="cat-pill sm" style="--c:'+_catColor(c.replace(/^✓ /,''))+'"'+(tip?' title="'+esc(tip)+'"':'')+'>'+esc(_catShort(c))+(n?' '+n:'')+'</span>'; }
-function modTile(m){
+function modTile(m,opt){
+  opt=opt||{};
   const fn=(m.categories||[]).filter(c=>!['Decoration','Adventure and RPG'].includes(c.name)||m.decorative_only).slice(0,3);
   const pills=(m.decorative_only?'<span class="cat-pill sm" style="--c:#d08fb0" title="'+esc(_modsMeta.definitions['Building blocks only'])+'">building blocks</span>':'')+
     fn.filter(c=>!(m.decorative_only&&c.name==='Decoration')).map(c=>_catPill(c.name,0,c.name+(c.count?': '+c.count+' items':'')+' ('+c.source+')')).join('')+
@@ -2629,14 +2860,14 @@ function modTile(m){
     _modThemes(m).map(t=>'<span class="cat-pill sm theme'+((m.themes||[]).length?'':' guess')+'" style="--c:'+_themeColor+'" title="Theme'+((m.themes||[]).length?'':' (a guess from its items)')+'">'+esc(t)+'</span>').join('')+
     Object.keys(m.power||{}).map(u=>'<span class="cat-pill sm" style="--c:#e0a040" title="'+m.power[u]+' items use '+esc(u)+'">⚡'+esc(u)+'</span>').join('')+
     (m.status&&m.status!=='in a pack'?'<span class="cat-pill sm" style="--c:#e0a040">'+esc(m.status)+'</span>':'')+
-    (m.errors?'<span class="cat-pill sm" style="--c:#e06060" title="Errors in its test run log">'+m.errors+' errors</span>':'')+
+    (m.errors?'<span class="cat-pill sm" style="--c:#e06060" title="Errors in its test run log: open to see them" onclick="event.stopPropagation();location.hash=\'mod/'+esc(m.id)+'\';setTimeout(()=>{const e=document.getElementById(\'mp-testrun\');if(e)e.scrollIntoView({block:\'center\'})},600)">'+m.errors+' error'+(m.errors===1?'':'s')+'</span>':'')+
     ((m.conflicts||[]).length?'<span class="cat-pill sm" style="--c:#e06060" title="'+esc(m.conflicts.map(c=>c.with+': '+c.why).join('\n'))+'">conflicts: '+esc(m.conflicts.map(c=>c.with).join(', '))+'</span>':'')+
     (_recommended(m)?'<span class="cat-pill sm" style="--c:#4fbf8a" title="'+esc(m.recommend.why.join('\n'))+'">recommended</span>':'')+
     (((m.recommend||{}).blocked||[]).length?'<span class="cat-pill sm" style="--c:#e06060" title="'+esc(m.recommend.blocked.join('\n'))+'">can\'t load here</span>':'');
   const stats=m.lib?esc(((m.recommend||{}).why||[])[0]||((m.recommend||{}).blocked||[])[0]||m.summary||''):(fmtN(m.items)+' items · '+fmtN(m.recipes)+' recipes'+(m.needed_by.length?' · '+m.needed_by.length+' mods need it':''));
   return '<div class="mod-card mod-tile" onclick="location.hash=\'mod/'+esc(m.id)+'\'">'+_modLogo(m,'mod-logo')+
-    '<div class="mod-tile-body"><div class="mod-card-head"><b>'+esc(m.name)+'</b> <span class="mod-id">'+esc(m.mc||'')+'</span></div><div class="mod-tile-pills">'+pills+'</div>'+
-    '<div class="mod-stats">'+stats+'</div></div></div>';
+    '<div class="mod-tile-body"><div class="mod-card-head"><b>'+esc(m.name)+'</b> <span class="mod-id">'+esc(m.mc||'')+'</span></div><div class="mod-tile-pills">'+(opt.pills||'')+pills+'</div>'+
+    '<div class="mod-stats">'+(opt.stats!=null?opt.stats:stats)+'</div></div></div>';
 }
 async function openModPage(id){
   document.getElementById('sidebar').classList.add('hidden'); document.getElementById('detail-wrap').classList.add('hidden');
@@ -2669,6 +2900,11 @@ async function openModPage(id){
   if(nk) ov+='<div class="mp-sec"><b>What its items are</b><div class="mp-kinds">'+[['plain','plain blocks and decoration','#d08fb0'],['machines','machines, pipes that move things, generators','#e0a040'],['gear','tools, armor, weapons','#e06060'],['storage','storage','#6aa7ff'],['food','food','#f0c060']]
       .map(([k,l,c])=>'<span class="cat-pill" style="--c:'+c+'">'+(K[k]||0)+' '+l+'</span>').join('')+'</div>'+
       (d.decorative_only?'<div class="mf-note">Called building blocks only because nearly all of its items are plain blocks and none do a job. Check the Items tab if in doubt.</div>':'')+'</div>';
+  if(d.test_run){ const T2=d.test_run, rows=T2.rows||[];
+    ov+='<div class="mp-sec" id="mp-testrun"><b>Test run</b> <span class="mf-note">a test server with only '+esc(T2.loaded.join(', '))+' loaded: '+
+      (T2.errors?'<span class="cfg-chg">'+T2.errors+' error'+(T2.errors===1?'':'s')+'</span>'+(T2.errors>T2.own_errors?' ('+(T2.own_errors||'none')+' from this mod itself)':''):'no errors')+(T2.warnings?', '+T2.warnings+' warning'+(T2.warnings===1?'':'s'):'')+'</span>'+
+      (rows.length?'<div class="qb-rows">'+rows.map(e=>'<div class="qb-row"><span class="cat-pill sm" style="--c:'+(e.level==='error'?'#e06060':'#e0a040')+'">'+e.level+'</span>'+
+        '<a class="cat-pill sm" style="--c:#8a93aa" onclick="location.hash=\'mod/'+esc(e.mod)+'\'">'+esc(e.mod)+'</a><span class="qb-grow mf-mono">'+esc(e.message)+'</span>'+(e.count>1?'<span class="mf-note">×'+e.count+'</span>':'')+'</div>').join('')+'</div>':'')+'</div>'; }
   const themeRow=(t,sub)=>'<span class="cat-pill'+(themes.includes(t)?' on':'')+(sub?' sm':'')+'" style="--c:'+_themeColor+'" onclick="modTheme(\''+esc(d.id)+'\',\''+esc(t).replace(/'/g,"\\'")+'\')">'+esc(t)+'</span>';
   ov+='<div class="mp-sec"><b>Theme</b> <span class="mf-note">how it feels; click to set'+(!themes.length&&(d.theme_hints||[]).length?' (its items look like: '+esc(d.theme_hints.join(', '))+')':'')+'</span><div class="mp-themes">'+
     Object.keys(d.themes_all||{}).sort(_az).map(p=>'<div>'+themeRow(p)+((d.themes_all[p]||[]).length?' <span class="mf-note">→</span> '+d.themes_all[p].slice().sort(_az).map(k=>themeRow(k,true)).join(' '):'')+'</div>').join('')+'</div></div>';
@@ -2873,19 +3109,87 @@ async function mpTags(id){
     '<a class="cmp-act" style="margin:8px 0 0" onclick="location.hash=\'tags\'">All tags</a>';
   _tgStartCycle();
 }
+// The upgrade check, two jobs in two tabs: updates on the pack's own Minecraft, and moving the whole pack to a newer one.
+// Mods are listed one per line (click for the mod's page), a page at a time.
+const UP={d:null,sel:null,tab:'updates',sub:'kept',all:false,page:0};
+const UP_ROLE={pillar:['Pillar','#e0a040'],mod:['Mod','#6aa7ff'],'add-on':['Add-on','#8a93aa'],library:['Library','#8a93aa']};
 async function loadUpgrade(){
   const el=document.getElementById('upgrade-page'); el.innerHTML='<div class="loading">Loading…</div>';
-  const d=await api('/api/upgrade');
+  const [d,C,M]=await Promise.all([api('/api/upgrade'),api('/api/modcards?sort=name').catch(()=>({mods:[]})),_modsMeta||api('/api/modmeta').catch(()=>null)]);
+  if(M) _modsMeta=M;
+  UP.cards=Object.fromEntries((C.mods||[]).map(m=>[m.id,m]));
   if(!d.has_data){ el.innerHTML='<h2>Upgrade check</h2><div class="up-box">No upgrade check yet. Run <code>make upgrade-check</code>: it asks Modrinth which of your jars have newer builds (metadata only, nothing is downloaded).</div>'; return; }
-  const pill=(m,c)=>'<a class="cat-pill sm" style="--c:'+c+'" onclick="location.hash=\'mod/'+esc(m.id)+'\'" title="'+m.items+' items'+(m.quests?', named in '+m.quests+' quest items':'')+(m.needed_by?', '+m.needed_by+' mods need it':'')+'">'+esc(m.name)+(m.items?' · '+m.items:'')+'</a>';
-  el.innerHTML='<h2>Should I upgrade from Minecraft '+esc(d.current)+'?</h2><div class="mf-note">Checked '+esc(d.checked)+' against Modrinth. '+d.unknown.length+' of '+d.mods+' mods are not on Modrinth (CurseForge only?), so they are not counted either way. Click a version for what you would lose.</div><div class="up-box">'+
-    d.rows.map(r=>{ const all=r.lost.length+r.also.length;
-      return '<details class="up-row"><summary><b>'+esc(r.mc)+'</b><span class="up-bar"><i style="width:'+Math.round(100*r.have/Math.max(1,d.mods-d.unknown.length))+'%"></i></span>'+
-        '<span>'+r.have+' mods ready</span><span class="'+(all?'cfg-chg':'')+'">'+(all?all+' lost':'nothing lost')+(r.items_lost?' · '+fmtN(r.items_lost)+' items':'')+(r.quests_lost?' · '+r.quests_lost+' quest items':'')+'</span></summary>'+
-        (r.lost.length?'<div class="up-list"><span class="mf-note">No build yet:</span> '+r.lost.map(m=>pill(m,'#e06060')).join(' ')+'</div>':'')+
-        (r.also.length?'<div class="up-list"><span class="mf-note">Go too, because they need those:</span> '+r.also.map(m=>pill(m,'#e0a040')).join(' ')+'</div>':'')+'</details>'; }).join('')+
-    '</div><div class="mf-note">What each version adds to Minecraft itself is not here yet.</div>'+
-    '<details class="mp-sec"><summary><b>'+d.unknown.length+' mods not on Modrinth</b> <span class="mf-note">not counted either way</span></summary><div class="up-list">'+d.unknown.map(m=>'<a class="cat-pill sm" style="--c:#8a8f98" onclick="location.hash=\'mod/'+esc(m)+'\'">'+esc(m)+'</a>').join(' ')+'</div></details>';
+  UP.d=d; if(!UP.sel||!d.rows.some(r=>r.mc===UP.sel)) UP.sel=d.best; upRender();
+}
+function upGo(k,v){ UP[k]=v; if(k!=='page') UP.page=0; upRender(); }
+// The standard card list (docs/design/ui-standard.md): a search box scoped to this list, with suggestions as you type,
+// and ‹ page › buttons above and below that wrap around at either end. Only the list redraws, so typing keeps focus.
+const CL={};
+function cardList(id,items,tile,opt){
+  opt=opt||{}; const old=CL[id]; CL[id]={items,tile,per:opt.per||24,q:old&&old.what===opt.what?old.q:'',page:old&&old.what===opt.what?old.page:0,what:opt.what||'items',
+    key:opt.key||(m=>[m.name,m.id].join(' ')),act:opt.act||null};
+  const c=CL[id], names=[...new Set(items.map(m=>m.name||m.id))].sort((a,b)=>a.localeCompare(b));
+  return '<div class="cl" id="cl-'+id+'"><div class="cl-bar"><input class="cl-q" type="search" list="cl-dl-'+id+'" value="'+esc(c.q)+'" placeholder="Search the '+items.length+' '+esc(c.what)+'" oninput="clSearch(\''+id+'\',this.value)">'+
+    '<datalist id="cl-dl-'+id+'">'+names.map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'+(c.act?'<span id="cl-act-'+id+'">'+c.act(c.q.trim())+'</span>':'')+'<span class="cl-pager" id="cl-pg-'+id+'">'+_clPager(id)+'</span></div>'+
+    '<div id="cl-body-'+id+'">'+_clBody(id)+'</div></div>';
+}
+function _clHits(id){ const c=CL[id], q=c.q.trim().toLowerCase(); if(!q) return c.items;
+  const words=q.split(/\s+/); return c.items.filter(m=>{ const k=c.key(m).toLowerCase(); return words.every(w=>k.includes(w)); }); }
+function _clPages(id){ return Math.max(1,Math.ceil(_clHits(id).length/CL[id].per)); }
+function _clPager(id){ const n=_clPages(id), p=Math.min(CL[id].page,n-1), hits=_clHits(id).length;
+  return (n>1?'<a class="mc-pg" onclick="clPage(\''+id+'\',-1)" title="Previous page (from the first, the last)">‹</a><span class="mf-note">page '+(p+1)+' of '+n+'</span><a class="mc-pg" onclick="clPage(\''+id+'\',1)" title="Next page (from the last, the first)">›</a>':'')+
+    '<span class="mf-note">'+(CL[id].q.trim()?hits+' of '+CL[id].items.length:hits)+' '+esc(CL[id].what)+'</span>'; }
+function _clBody(id){ const c=CL[id], hits=_clHits(id), n=_clPages(id), p=Math.min(c.page,n-1);
+  const tiles=hits.slice(p*c.per,p*c.per+c.per).map(c.tile).join('');
+  return (tiles?'<div class="mod-grid up-grid">'+tiles+'</div>':'<div class="mf-note qb-empty">'+(c.q.trim()?'Nothing matches “'+esc(c.q)+'”.':'None.')+(c.act?' '+c.act(c.q.trim()):'')+'</div>')+
+    (n>1?'<div class="cl-bar cl-foot"><span class="cl-pager">'+_clPager(id)+'</span></div>':''); }
+function _clDraw(id){ const b=document.getElementById('cl-body-'+id), g=document.getElementById('cl-pg-'+id), a=document.getElementById('cl-act-'+id);
+  if(b) b.innerHTML=_clBody(id); if(g) g.innerHTML=_clPager(id); if(a&&CL[id].act) a.innerHTML=CL[id].act(CL[id].q.trim()); }
+function clSearch(id,q){ CL[id].q=q; CL[id].page=0; _clDraw(id); }
+function clPage(id,step){ const n=_clPages(id); CL[id].page=((Math.min(CL[id].page,n-1)+step)%n+n)%n; _clDraw(id);
+  const el=document.getElementById('cl-'+id); if(el&&el.getBoundingClientRect().top<0) el.scrollIntoView({block:'start'}); }
+function upRows(list,extra,what){
+  // the Mods page's cards: logo, categories and themes, plus the mod's role here and (for updates) have -> new
+  const pl=(n,w)=>fmtN(n)+' '+w+(n===1?'':'s');
+  const tile=m=>{ const r=UP_ROLE[m.role]||UP_ROLE.mod, c=UP.cards[m.id]||{id:m.id,name:m.name||m.id,categories:[],needed_by:[]};
+    const role=m.role?'<span class="cat-pill sm" style="--c:'+r[1]+'" title="Its role in this pack, which weighs the upgrade score">'+r[0]+'</span>':'';
+    const stats=extra?extra(m):(m.items?pl(m.items,'item'):'no items')+(m.quests?' · '+pl(m.quests,'quest item'):'')+(m.needed_by?' · '+(m.needed_by===1?'1 mod needs it':m.needed_by+' mods need it'):'');
+    try{ return modTile(c,{pills:role,stats}); }catch(e){ return '<div class="mod-card" onclick="location.hash=\'mod/'+esc(m.id)+'\'"><b>'+esc(m.name||m.id)+'</b> '+role+'<div class="mod-stats">'+stats+'</div></div>'; } };
+  // search by name, id, role and category
+  const key=m=>[m.name,m.id,m.role,...((UP.cards[m.id]||{}).categories||[]).map(c=>c.name)].join(' ');
+  return cardList('up',list,tile,{what,key});
+}
+function upRender(){
+  const d=UP.d, el=document.getElementById('upgrade-page'), U=d.updates, on=d.mods-d.unknown.length;
+  const LOADER={neoforge:'NeoForge',forge:'Forge',fabric:'Fabric',quilt:'Quilt'}[d.loader]||d.loader;
+  let h='<h2>Upgrade check</h2><div class="mf-note">This pack: <b>Minecraft '+esc(d.current)+'</b>'+(LOADER?' · '+esc(LOADER):'')+' · '+d.mods+' mods · checked against Modrinth '+esc(d.checked)+'</div>'+
+    '<div class="mp-tabs" style="margin-top:10px">'+[['updates','Updates on '+d.current,U==null?'?':U.length],['move','Move to a newer Minecraft',d.best||'']].map(t=>
+      '<a class="mp-tab'+(t[0]===UP.tab?' on':'')+'" onclick="upGo(\'tab\',\''+t[0]+'\')">'+esc(t[1])+' <span class="mf-note">'+esc(t[2])+'</span></a>').join('')+'</div>';
+  if(UP.tab==='updates'){
+    h+=U==null?'<div class="up-box">This check is from before updates were counted. Run <code>make upgrade-check</code> again.</div>'
+      :'<div class="mf-note" style="margin:8px 0">Mods with a newer build for Minecraft '+esc(d.current)+'. Click one to open its page. What changed between the builds and any known problems are not read yet.</div>'+
+       upRows(U,m=>'<span class="up-num">'+esc(m.have||'?')+'</span> → <b class="up-num">'+esc(m.new||'')+'</b>','mods with updates');
+  } else {
+    const best=d.rows.find(r=>r.mc===d.best), r=d.rows.find(x=>x.mc===UP.sel);
+    const lost=x=>x.lost.length+x.also.length;
+    h+='<div class="mf-note" style="margin:8px 0">For a new version of the pack on a newer Minecraft. Versions are scored by how much of the pack comes along, '+
+      'and a pillar mod ('+d.pillars+' here: one the quests lean on, or that other mods build on) counts ten times an add-on or library, three times any other mod. '+d.unknown.length+' mods are not on Modrinth and are not counted.</div>';
+    if(best) h+='<div class="qb-card up-best'+(UP.sel===best.mc?' on':'')+'" onclick="upGo(\'sel\',\''+esc(best.mc)+'\')"><div class="up-best-head"><span class="mf-note">Most compatible</span><b class="pk-big">'+esc(best.mc)+'</b>'+
+      '<span class="up-bar" style="flex:1"><i style="width:'+best.score+'%"></i></span><b>'+best.score+'%</b></div>'+
+      '<div class="mf-note">'+best.have+' of '+on+' mods come along · '+lost(best)+' lost'+(best.pillars_lost?' · <span class="cfg-chg">'+best.pillars_lost+' pillar'+(best.pillars_lost>1?'s':'')+' lost</span>':' · no pillar lost')+'</div></div>';
+    h+='<label class="mf-note up-all"><input type="checkbox" '+(UP.all?'checked':'')+' onchange="upGo(\'all\',this.checked)"> Show every newer version</label>';
+    if(UP.all) h+='<div class="up-vers">'+d.rows.map(x=>'<a class="up-ver'+(x.mc===UP.sel?' on':'')+'" onclick="upGo(\'sel\',\''+esc(x.mc)+'\')"><b>'+esc(x.mc)+(x.mc===d.best?' ★':'')+'</b>'+
+      '<span class="up-bar"><i style="width:'+x.score+'%"></i></span><span class="mf-note">'+x.score+'% · '+x.have+' mods'+(x.pillars_lost?' · <span class="cfg-chg">'+x.pillars_lost+' pillars lost</span>':'')+'</span></a>').join('')+'</div>';
+    if(r){
+      const subs=[['kept','Come along',r.kept],['lost','No build yet',r.lost],['also','Go too',r.also],['unknown','Not on Modrinth',d.unknown]];
+      const cur=subs.find(x=>x[0]===UP.sub)||subs[0];
+      h+='<div class="qb-card"><h4>Minecraft '+esc(r.mc)+(r.items_lost?' <span class="mf-note">· '+fmtN(r.items_lost)+' items and '+r.quests_lost+' quest items go with the lost mods</span>':'')+'</h4>'+
+        '<div class="mp-tabs">'+subs.map(t=>'<a class="mp-tab'+(t[0]===cur[0]?' on':'')+'" onclick="upGo(\'sub\',\''+t[0]+'\')">'+t[1]+' <span class="mf-note">'+t[2].length+'</span></a>').join('')+'</div>'+
+        (cur[0]==='also'&&r.also.length?'<div class="mf-note" style="margin:6px 0">These have a build, but need a mod that has none, so they go too.</div>':'')+
+        upRows(cur[2],null,{kept:'mods that come along',lost:'mods with no build yet',also:'mods that go too',unknown:'mods not on Modrinth'}[cur[0]])+'</div>';
+    }
+  }
+  el.innerHTML=h;
 }
 async function pkLean(){ const d=await api('/api/packlean'), box=document.getElementById('pk-lean'); if(!box||!d.groups.length) return;
   box.innerHTML='<div class="mp-sec"><b>What the pack mostly is</b> <span class="mf-note">each of its '+d.mods+' mods has one vote, split across groups by what share of its items are in each; hover a group for the mods that lean most into it</span>'+
@@ -2904,10 +3208,11 @@ async function loadPackPage(){
     (P.tagline||P.about.length?'<div class="mc-summary">'+(P.tagline?'<p><b>'+esc(P.tagline)+'</b></p>':'')+P.about.map(a=>'<p>'+esc(a)+'</p>').join('')+(P.status?'<p class="mf-note">Status: '+esc(P.status)+'</p>':'')+'</div>':'')+
     '<div class="pk-cards">'+
     card('impact','Mods',fmtN(d.mods),'what each adds alone and together')+
-    card('tiers','Progression',fmtN(d.items)+' items','phases and the items that mark each')+
-    card('quests','Quests',fmtN(d.quests),'quests that name an item')+
+    card('tiers','Ages',d.ages?fmtN(d.ages)+' ages':'not set yet',fmtN(d.items)+' items in the pack · the ages and what opens each')+
+    card('quests','Quests',fmtN(d.quests_all||d.quests),fmtN(d.quests)+' of them ask for or give an item')+
     card('health','Health',(I.high||0)+' high','· '+(I.medium||0)+' medium · '+(I.low||0)+' low',I.high?'#e06060':'')+
-    card('upgrade','Upgrade check',U&&U.best?U.best.mc:'—',U&&U.best?(U.best.have+' mods ready, '+U.best.lost+' lost (best of '+U.versions+' newer versions)'):'run make upgrade-check')+
+    card('upgrade','Upgrade check',!U?'—':U.updates==null?'? updates':fmtN(U.updates)+' updates',
+      !U?'run make upgrade-check':(U.updates==null?'run make upgrade-check again to count updates':'mods with a newer build for '+esc(d.minecraft))+(U&&U.best?' · best newer Minecraft: '+esc(U.best.mc):''))+
     card('export','Export','→','write changes to the pack')+'</div>'+
     '<div id="pk-lean"></div>'+
     '<div class="mf-note" style="margin-top:12px">Change the pack at the top right. A wizard that starts a new pack from a few questions (version, loader, theme, pillar mods) is planned.</div>';
@@ -3177,9 +3482,15 @@ function mcThing(el,kind,id){
     const tabs=[['ov','Overview'],...(t.in_pack&&['item','block'].includes(kind)?[['rec','Recipes',null,"thRecipes('"+t.id+"')"]]:[]),
       ...((t.machines||[]).length?[['mach','Machines it needs',t.machines.length]]:[]),...((t.enchants||[]).length?[['ench','Enchantments',t.enchants.length]]:[]),
       ...((t.tags||[]).length||t.in_pack?[['tags','Tags',(t.tags||[]).length]]:[]),
-      ...(t.in_pack&&['item','block'].includes(kind)?[['cats','Categories',null,"itemCats('"+t.id+"')"]]:[]),['packs','Modpacks',(t.packs||[]).length]];
+      ...(t.in_pack&&['item','block'].includes(kind)?[['cats','Categories',null,"itemCats('"+t.id+"')"]]:[]),
+      ...(t.in_pack?[['quests','Quests',(t.quests||[]).length]]:[]),['packs','Modpacks',(t.packs||[]).length]];
+    const QT=t.quests||[], qAsk=QT.filter(q=>q.role==='task').length, qGive=QT.length-qAsk;
     const tabBar=_topTabs(tabs,'ov');
-    el.innerHTML='<div class="mp-head"><div class="th-head"><span class="th-big" style="--c:'+c+'">'+pic+'<b'+(pic?' style="display:none"':'')+'>'+esc(t.name[0])+'</b></span><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+' <a class="copy-btn" title="Copy the id (to use in game commands, configs or recipes)" onclick="copyText(\''+esc(t.id)+'\',this)">copy</a></div><div class="pill-wrap" style="margin-top:6px">'+srcBadge+(t.in_pack?'<a class="pill-btn" style="--c:#4fbf8a" title="Open your modpack" onclick="openPack(\''+esc(t.pack)+'\')">★ in '+esc(t.pack)+'</a>':'')+'</div></div></div>'+back+'</div>'+
+    el.innerHTML='<div class="mp-head"><div class="th-head"><span class="th-big" style="--c:'+c+'">'+pic+'<b'+(pic?' style="display:none"':'')+'>'+esc(t.name[0])+'</b></span><div><h2>'+esc(t.name)+'</h2><div class="mod-id">'+esc(t.id)+' <a class="copy-btn" title="Copy the id (to use in game commands, configs or recipes)" onclick="copyText(\''+esc(t.id)+'\',this)">copy</a></div><div class="pill-wrap" style="margin-top:6px">'+srcBadge+(t.in_pack?'<a class="pill-btn" style="--c:#4fbf8a" title="Open your modpack" onclick="openPack(\''+esc(t.pack)+'\')">★ in '+esc(t.pack)+'</a>':'')+
+      (qAsk?'<a class="pill-btn" style="--c:#6aa7ff" title="Quests that ask for it" onclick="mpTab(\'quests\')">task in '+qAsk+' quest'+(qAsk===1?'':'s')+'</a>':'')+
+      (qGive?'<a class="pill-btn" style="--c:#e0a040" title="Quests that give it" onclick="mpTab(\'quests\')">reward in '+qGive+' quest'+(qGive===1?'':'s')+'</a>':'')+
+      (t.in_pack&&!QT.length?'<span class="pill-btn" style="--c:#8a8f98" title="No quest in this pack asks for or gives it">in no quest</span>':'')+
+      (t.in_pack&&kind==='item'?'<a class="pill-btn" style="--c:#4fbf8a" title="Start a quest in the draft that asks for or gives this item; pick its chapter later" onclick="qbNew(\'\',{id:\''+esc(t.id)+'\',name:\''+esc(t.name).replace(/'/g,"\\'")+'\'})">+ Make a quest for it</a>':'')+'</div></div></div>'+back+'</div>'+
       (!now?'':
       '<div class="mc-strip" style="grid-template-columns:1fr 1fr 1fr"><div class="mc-stat"><div class="mc-stat-h">Kind</div><a class="pill-btn" style="--c:'+c+'" onclick="location.hash=\'mc/all/'+encodeURIComponent(kind)+'\'">All '+esc(t.label.toLowerCase())+' →</a></div>'+
       '<div class="mc-stat"><div class="mc-stat-h">First seen</div><div class="mc-stat-n">'+esc(first?first.mc:'—')+'</div><div class="mf-note">'+(first&&first.mc===t.oldest?'already in the oldest scanned release, so it may be older':'')+'</div></div>'+
@@ -3215,6 +3526,9 @@ function mcThing(el,kind,id){
         (t.in_pack?'<div class="mp-sec"><b>Tags</b> <div class="mf-note">No tags: to group it with others in JEI or in recipes, it would need one added.</div></div>':''))+'</div>'+
       '<div class="mp-pane" data-t="cats" hidden><div id="it-cats" class="loading">Loading…</div></div>'+
       '<div class="mp-pane" data-t="rec" hidden><div id="th-rec" class="loading">Loading recipes…</div></div>'+
+      '<div class="mp-pane" data-t="quests" hidden>'+(QT.length?'<div class="mp-sec"><b>Quests</b> <span class="mf-note">in '+esc(t.pack)+': '+qAsk+' ask for it, '+qGive+' give it</span><div class="qb-rows">'+
+        QT.map(q=>'<div class="qb-row qb-click" onclick="openQuestPage(\''+esc(q.id)+'\')"><span class="cat-pill sm" style="--c:'+(q.role==='task'?'#6aa7ff':'#e0a040')+'">'+(q.role==='task'?'task':'reward')+'</span><b class="qb-grow">'+esc(q.title.replace(/\\&/g,'&'))+'</b><span class="q-sub">'+esc(q.chapter)+'</span></div>').join('')+'</div></div>'
+        :'<div class="mf-note">No quest in '+esc(t.pack)+' asks for it or gives it.</div>')+'</div>'+
       '<div class="mp-pane" data-t="packs" hidden>'+((t.packs||[]).length?'<div class="mp-lines">'+t.packs.map(p=>'<div class="mc-chg">'+_packBtn(p)+'<span>'+esc((p.mc||'')+' '+(p.loader||''))+'</span><span class="cat-pill sm" style="--c:'+(p.mine!==false?'#4fbf8a':'#8a8f98')+'">'+(p.mine!==false?'yours':'scanned to learn from')+'</span></div>').join('')+'</div>':'<div class="mf-note">No modpack Pack Forge knows of has it.</div>')+'</div>';
     if(t.in_pack&&kind==='item') loadSources(t.id);
   });
@@ -3547,8 +3861,9 @@ function renderBoard() {
   colsEl.innerHTML='';
   document.getElementById('board-reset').style.display=_boardData.edited?'':'none';
   const laneOrder=['shared',...(_boardData.lanes||[]).map(l=>l.id)];
-  _boardData.columns.forEach(col=>{
-    const n=(col.id||'').replace(/\D/g,'');
+  const paths=_boardData.paths||[], pathName=Object.fromEntries(paths.map(p=>[p.id,p.name]));
+  _boardData.columns.forEach((col,ci)=>{
+    const n=ci%6;
     const colEl=document.createElement('div'); colEl.className='board-col'; colEl.dataset.tier=col.id;
     const distinct=new Set(col.items.map(i=>i.id)).size;
     const byLane={}; col.items.forEach(i=>(byLane[i.lane]=byLane[i.lane]||[]).push(i));
@@ -3556,18 +3871,33 @@ function renderBoard() {
     const card=item=>
       '<div class="board-card'+(item.kind==='activity'?' board-activity':'')+'" draggable="true" data-id="'+esc(item.id)+'" data-tier="'+esc(col.id)+'" title="'+esc(item.id)+
       (item.note?'\n'+esc(item.note):'')+'" onclick="goItem(\''+item.id+'\')">'+
-        '<div class="board-card-name">'+esc(item.name)+(item.kind==='activity'?' <span class="board-kind" title="'+esc(TIP.activity)+'">activity</span>':'')+'</div>'+
-        '<div class="board-card-meta">'+esc(item.mod)+' · <span title="'+esc(TIP.depth(item.layer,item.stuck))+'">'+(item.layer!=null?'depth '+item.layer:'–')+'</span></div>'+
+        '<button class="age-x" title="Take '+esc(item.name)+' out of this age" onclick="event.stopPropagation();ageEntry(\''+esc(col.id)+'\',\''+esc(item.id)+'\',\''+esc(item.lane)+'\',true)">×</button>'+
+        '<div class="board-card-name">'+esc(item.name)+' <span class="board-kind" title="'+esc(item.kind==='activity'?TIP.activity:TIP.gate)+'">'+(item.kind==='activity'?'to do':'opener')+'</span></div>'+
+        '<div class="board-card-meta">'+esc(item.mod)+' · <span title="'+esc(TIP.depth(item.layer,item.stuck))+'">'+(item.layer!=null?item.layer+' step'+(item.layer===1?'':'s'):'–')+'</span></div>'+
       '</div>';
+    const cov=col.coverage||{paths:[],missing:[],opens_after:1,short:false};
+    const pills=col.lane_neutral?'<span class="age-pill" title="Where everyone starts: no opener needed">start</span>':
+      paths.map(p=>'<span class="age-pill '+(cov.paths.includes(p.id)?'age-ok':'age-miss')+'" style="--lane:'+(_LANE_COL[p.id]||'#8a93aa')+'" title="'+esc(cov.paths.includes(p.id)?p.name+' has an opener into this age':p.name+' has no opener into this age')+'">'+esc(p.name)+'</span>').join('');
+    const need=col.lane_neutral?'':'<div class="age-need'+(cov.short?' age-short':'')+'" title="'+esc(TIP.opensAfter)+'">'+
+      (cov.short?'⚠ ':'')+'Opens after '+cov.opens_after+' of '+paths.length+' paths'+(cov.short?': only '+cov.paths.length+(cov.paths.length===1?' has':' have')+' an opener':'')+'</div>';
+    const addRow=col.lane_neutral?'':'<div class="age-add">'+
+      '<select id="age-path-'+esc(col.id)+'" title="Which path the opener belongs to"><option value="shared">Every path</option>'+(_boardData.lanes||[]).map(l=>'<option value="'+esc(l.id)+'">'+esc(l.name)+'</option>').join('')+'</select>'+
+      '<input id="age-q-'+esc(col.id)+'" placeholder="Add an opener: item name" oninput="ageSearch(\''+esc(col.id)+'\')" autocomplete="off">'+
+      '<div class="age-hits" id="age-hits-'+esc(col.id)+'"></div></div>';
     colEl.innerHTML=
-      '<div class="board-col-head" title="'+esc(TIP.phase+(col.detail?'\n\n'+col.detail:''))+'" style="background:var(--tier-'+n+');color:var(--on-tier-'+n+')">'+
-        '<div class="board-col-title"><span class="board-col-n">'+(+n+1)+'</span> '+esc(GENERIC_PHASES[+n]||('Phase '+(+n+1)))+' <span class="board-col-count" title="Items in this phase">'+distinct+'</span></div>'+
-        (col.title?'<div class="board-col-sub">'+esc(col.title)+'</div>':'')+
+      '<div class="board-col-head" title="'+esc(TIP.phase)+'" style="background:var(--tier-'+n+');color:var(--on-tier-'+n+')">'+
+        '<div class="board-col-title"><span class="board-col-n">'+(ci+1)+'</span> '+esc(col.title||col.name)+' <span class="board-col-count" title="Items in this age">'+distinct+'</span></div>'+
+        (col.detail?'<div class="board-col-sub">'+esc(col.detail)+'</div>':'')+
       '</div>'+
+      '<div class="age-tools"><button class="btn-sm" onclick="ageEdit(\''+esc(col.id)+'\')">Edit</button> <button class="btn-sm" onclick="ageAdd(\''+esc(col.id)+'\')" title="Put a new age after this one">Add age after</button></div>'+
+      '<div id="age-ed-'+esc(col.id)+'"></div>'+
+      (col.meaning?'<div class="age-meaning">'+esc(col.meaning)+'</div>':'<div class="age-meaning age-none">No meaning yet: Edit to say what this age is for the player.</div>')+
+      '<div class="age-pills">'+pills+'</div>'+need+
       '<div class="board-col-meta" title="'+esc(TIP.quests)+'">'+(col.chapters.length?'Quests: '+col.chapters.map(esc).join(', '):'No quest chapters')+
-        (col.layer_range?'<br>Depth '+col.layer_range[0]+(col.layer_range[1]!==col.layer_range[0]?'–'+col.layer_range[1]:'')+' of the items that gate it':'')+'</div>'+
+        (col.layer_range?'<br>Openers are '+col.layer_range[0]+(col.layer_range[1]!==col.layer_range[0]?'–'+col.layer_range[1]:'')+' steps from raw':'')+'</div>'+
+      addRow+
       '<div class="board-col-items" data-tier="'+esc(col.id)+'">'+
-        (lanes.length?lanes.map(l=>'<div class="board-lane" title="'+esc(TIP.lane[l]||TIP.laneAny)+'" style="--lane:'+(_LANE_COL[l]||'#8a93aa')+'">'+esc((byLane[l][0]||{}).lane_name||l)+'</div>'+byLane[l].map(card).join('')).join(''):'<div class="board-empty">nothing here</div>')+
+        (lanes.length?lanes.map(l=>'<div class="board-lane" title="'+esc(TIP.lane[l]||TIP.laneAny)+'" style="--lane:'+(_LANE_COL[l]||'#8a93aa')+'">'+esc(l==='shared'?'Every path':((byLane[l][0]||{}).lane_name||l))+'</div>'+byLane[l].map(card).join('')).join(''):'<div class="board-empty">nothing here</div>')+
       '</div>';
     colsEl.appendChild(colEl);
   });
@@ -3585,6 +3915,43 @@ function renderBoard() {
       moveCard(_dragItem,toTier);
     });
   });
+}
+// Ages: edit one, add one after it, add or take out an opener
+async function _ageDo(path,body,msg){
+  const r=await post(path,body).catch(e=>({error:String(e)}));
+  const st=document.getElementById('board-status');
+  if(r.error){ st.textContent='Not saved: '+r.error; return false; }
+  _boardData=await api('/api/tiers'); renderBoard(); loadAgeMap(); st.textContent=msg; return true;
+}
+function ageEdit(id){
+  const col=_boardData.columns.find(c=>c.id===id), el=document.getElementById('age-ed-'+id);
+  if(el.innerHTML){ el.innerHTML=''; return; }
+  const np=(_boardData.paths||[]).length, oa=(col.coverage||{}).opens_after||1;
+  el.innerHTML='<div class="age-ed"><label>Name</label><input id="age-n-'+esc(id)+'" value="'+esc(col.name)+'">'+
+    '<label>What it means for the player</label><textarea id="age-m-'+esc(id)+'" rows="3">'+esc(col.meaning||'')+'</textarea>'+
+    (col.lane_neutral?'':'<label title="'+esc(TIP.opensAfter)+'">Opens after how many paths</label><select id="age-o-'+esc(id)+'">'+
+      Array.from({length:Math.max(np,1)},(_,i)=>'<option'+(i+1===oa?' selected':'')+'>'+(i+1)+'</option>').join('')+'</select>')+
+    '<div><button class="btn-sm" onclick="ageSave(\''+esc(id)+'\')">Save</button> '+
+    (col.items.length?'':'<button class="btn-sm" onclick="ageRemove(\''+esc(id)+'\')">Remove this age</button>')+'</div></div>';
+}
+function ageSave(id){
+  const o=document.getElementById('age-o-'+id);
+  _ageDo('/api/ages/edit',{age:id,name:document.getElementById('age-n-'+id).value,meaning:document.getElementById('age-m-'+id).value,
+    ...(o?{opens_after:+o.value}:{})},'Age saved');
+}
+function ageAdd(after){ const name=prompt('Name of the new age'); if(name) _ageDo('/api/ages/add',{after,name},'Age added: '+name); }
+function ageRemove(id){ if(confirm('Remove this empty age?')) _ageDo('/api/ages/remove',{age:id},'Age removed'); }
+function ageEntry(age,item,path,remove){ _ageDo('/api/ages/entry',{age,item,path,remove},remove?'Taken out':'Opener added'); }
+let _ageT=null;
+function ageSearch(id){
+  clearTimeout(_ageT);
+  _ageT=setTimeout(async()=>{
+    const q=document.getElementById('age-q-'+id).value.trim(), box=document.getElementById('age-hits-'+id);
+    if(q.length<2){ box.innerHTML=''; return; }
+    const d=await api('/api/items?q='+encodeURIComponent(q)+'&limit=8');
+    box.innerHTML=(d.items||[]).map(it=>'<div class="age-hit" onclick="ageEntry(\''+esc(id)+'\',\''+esc(it.id)+'\',document.getElementById(\'age-path-'+esc(id)+'\').value,false)">'+
+      _craftImg(it.id,16)+' '+esc(it.name)+' <span>'+esc(it.mod)+'</span></div>').join('')||'<div class="board-empty">No item matches</div>';
+  },250);
 }
 
 // ── Quest Check ────────────────────────────────────────────────────────────────
@@ -3613,6 +3980,13 @@ async function loadExport() {
     '<h2>Export</h2>'+
     '<p class="exp-lead">Everything you change stays in Pack Forge (<code>'+esc(st.workspace)+'</code>). Nothing reaches the game or the pack repo until you push it below.</p>'+
     '<div class="exp-card"><h3>Changes <small>'+st.edit_count+' · '+c.replace+' edited, '+c.add+' custom, '+c.delete+' retired</small></h3>'+changes+lootFiles+tagEd+'</div>'+
+    ((st.empty&&(st.empty.groups.length||st.empty.chapters.length))?'<div class="exp-card exp-warn"><h3>⚠ Empty in the quest book: fix before shipping</h3>'+
+      (st.empty.chapters.length?'<p>Chapters with no quests: '+st.empty.chapters.map(c=>'<a onclick="openChapterPage(\''+esc(c.id)+'\')">'+esc(c.title)+'</a> <span class="q-sub">('+esc(c.group||'no group')+')</span>').join(', ')+'</p>':'')+
+      (st.empty.groups.length?'<p>Chapter groups with no chapters: '+st.empty.groups.map(g=>'<b>'+esc(g.title)+'</b>').join(', ')+' <a onclick="location.hash=\'quests\'">open Chapters</a></p>':'')+
+      '<p class="q-sub">They would ship as empty headings and pages in the quest book. Put quests in them, or delete them. Export still works: it asks first.</p></div>':'')+
+    ((st.quest_problems&&st.quest_problems.length)?'<div class="exp-card exp-warn"><h3>⚠ Quests that fail their checks ('+st.quest_problems.length+')</h3><p>'+
+      st.quest_problems.map(q=>'<a onclick="openQuestPage(\''+esc(q.id)+'\')">'+esc(q.title)+'</a> <span class="q-sub">('+esc(q.kinds.map(k=>k.replace(/_/g,' ')).join(', '))+')</span>').join(', ')+
+      '</p><p class="q-sub">Export still works: it asks first.</p></div>':'')+
     '<div class="exp-card"><h3>1. Build the export</h3><p>'+pkg+'</p>'+
       '<button class="exp-btn exp-primary" onclick="expAct(\'build\')">Build export</button></div>'+
     '<div class="exp-card"><h3>2. Test in the game instance '+state(st.instance)+'</h3>'+
@@ -3630,7 +4004,19 @@ function _paintExportDot(st) {
   if(d) d.style.display=((st.edit_count||st.tag_edit_count)&&!(st.package_current&&st.instance!=='stale'))?'':'none';
 }
 function _expMsg(t,err) { const m=document.getElementById('exp-msg'); if(m){ m.textContent=t; m.className='exp-msg'+(err?' exp-err':''); } }
+// before anything leaves Pack Forge: if checks found problems, list them and ask; the user can go ahead anyway
+async function _expSure(what) {
+  let st; try { st=await api('/api/export/status'); } catch(e) { return true; }
+  const e=st.empty||{groups:[],chapters:[]}, qp=st.quest_problems||[], lines=[];
+  e.chapters.forEach(c=>lines.push('• Chapter "'+c.title+'" has no quests'));
+  e.groups.forEach(g=>lines.push('• Chapter group "'+g.title+'" has no chapters'));
+  qp.forEach(q=>lines.push('• Quest "'+q.title+'": '+q.kinds.map(k=>k.replace(/_/g,' ')).join(', ')));
+  if(!lines.length) return true;
+  return confirm('Checks found '+lines.length+' problem'+(lines.length>1?'s':'')+':\n\n'+lines.slice(0,15).join('\n')+(lines.length>15?'\n…and '+(lines.length-15)+' more':'')+
+    '\n\n'+what+' anyway?');
+}
 async function expAct(action,body) {
+  if((action==='build'||(action==='deploy'&&!(body&&body.undeploy))) && !await _expSure(action==='build'?'Build the export':'Deploy to the instance')) return;
   try {
     const r=await _post('/api/export/'+action,body||{});
     await loadExport();
@@ -3639,6 +4025,7 @@ async function expAct(action,body) {
   } catch(e) { _expMsg(e.message,true); }
 }
 async function expRepo() {
+  if(!await _expSure('Write to the pack repo')) return;
   try {
     const plan=await _post('/api/export/repo-import',{confirm:false});
     if(!confirm('Write into the pack repo?\n\n'+plan.target+(plan.exists?'\n(replaces the existing file)':'')+
@@ -3652,7 +4039,7 @@ api('/api/export/status').then(_paintExportDot).catch(()=>{});
 
 // ── Quests view (FTB Quests book, laid out like the in-game screen) ───────────
 
-let _qTree=null, _qChapter=null, _qSel=null, _qView={x:0,y:0,k:1}, _qLoaded=false, _qLabels=false;
+let _qLoading=null, _qTabCur='map', _qTree=null, _qChapter=null, _qSel=null, _qView={x:0,y:0,k:1}, _qLoaded=false, _qLabels=false;
 const QU=56;   // pixels per quest unit at zoom 1 (SVG space)
 // Game screen model, measured in game (cp-verdant quest_layout_lib): at 1920x1080, GUI scale 2 one quest unit is
 // 56 screen px (28 GUI px); the pinned chapter list covers 4.3 units on the left; the game centres the chapter on
@@ -3711,16 +4098,19 @@ function _qFrameUpdate() {
     '<rect x="'+X(v.x0)+'" y="'+Y(v.y0)+'" width="'+(X(v.x1)-X(v.x0))+'" height="'+(Y(v.y1)-Y(v.y0))+'" fill="none" stroke="#ffd966" stroke-width="1" stroke-dasharray="6 5" opacity=".7"/>';
 }
 
-async function loadQuests() {
-  if(_qLoaded) return;
-  _qLoaded=true;
+function loadQuests() {
+  // once per pack; every caller waits on the same load
+  if(!_qLoaded) { _qLoaded=true; _qLoading=_loadQuests(); }
+  return _qLoading;
+}
+async function _loadQuests() {
   const side=document.getElementById('q-side');
   try { _qTree=await api('/api/quests'); } catch(e) { side.innerHTML='<div class="loading">'+esc(e.message)+'</div>'; return; }
   if(_qTree.missing) { side.innerHTML='<div class="pane-hint" style="padding:12px">No quest book found for this pack. Run <code>python3 -m registry import</code>.</div>'; return; }
   document.getElementById('q-res').value=_qRes; document.getElementById('q-gui').value=_qGuiSel;
   _renderQSide();
   const first=_qTree.groups.flatMap(g=>g.chapters)[0];
-  if(first) openChapter(first.id);
+  if(first&&!_qChapter) await openChapter(first.id);
 }
 
 function _qIconHtml(icon,size) {
@@ -3737,13 +4127,17 @@ function _packAsset(ref) {
 function _renderQSide() {
   const viol=_qTree.violations||{};
   const badChapters=new Set(Object.keys(viol).map(k=>k.split(':')[0]));
-  document.getElementById('q-side').innerHTML=_qTree.groups.map(g=>
-    '<div class="qs-group"><div class="qs-group-head" onclick="this.parentElement.classList.toggle(\'collapsed\')">'+
-      '<span class="qs-caret">▾</span>'+esc(g.title)+'<span class="qs-n">'+g.chapters.length+'</span></div>'+
+  document.getElementById('q-side').innerHTML='<div class="qs-new"><button class="btn-sm qb-pri" onclick="chNew()" title="Make a chapter in the draft">+ New chapter</button> <button class="btn-sm" onclick="grNew()" title="Make a chapter group in the draft">+ New group</button> <button class="btn-sm" id="qs-sort-all" onclick="qSortAll()" title="Arrange the quests of every chapter so nothing overlaps and few lines cross. Takes about a minute.">Sort every chapter</button></div>'+
+    '<div class="qs-map'+(_qTabCur==='map'?' active':'')+'" onclick="qTab(\'map\')" title="How the chapters open each other">🗺 Chapters map</div>'+_qTree.groups.map(g=>
+    '<div class="qs-group"><div class="qs-group-head" onclick="this.parentElement.classList.toggle(\'collapsed\')" onmouseenter="cmFocusGroup(\''+esc(g.id)+'\')" onmouseleave="cmFocus(null)">'+
+      '<span class="qs-caret">▾</span><span class="qs-dot" style="background:'+(typeof _cm!=='undefined'&&_cm?cmColor(g.id):'')+'"></span>'+esc(g.id?g.title:'No chapter group')+
+      (g.id&&!g.chapters.length?' <a class="cp-out" onclick="event.stopPropagation();grDelete(\''+esc(g.id)+'\','+(g.new?1:0)+')" title="'+(g.new?'Made here: it is forgotten':'From the game: export takes it out')+'">delete</a>':'')+
+      (g.empty&&g.id?' <span class="qs-empty" title="This group has no chapters: it would ship as an empty heading. Put a chapter in it, or delete it">⚠ empty</span>':'')+(g.id?'':' <span class="cat-pill sm" style="--c:#e06060" title="These chapters are in no chapter group: give each one a group">no group</span>')+'<span class="qs-n">'+g.chapters.length+'</span></div>'+
     '<div class="qs-chapters">'+g.chapters.map(c=>
-      '<div class="qs-chapter'+(_qChapter&&_qChapter.id===c.id?' active':'')+'" data-id="'+esc(c.id)+'" onclick="openChapter(\''+esc(c.id)+'\')">'+
+      '<div class="qs-chapter'+(_qChapter&&_qChapter.id===c.id?' active':'')+'" data-id="'+esc(c.id)+'" onclick="openChapterPage(\''+esc(c.id)+'\')" onmouseenter="cmFocus(\''+esc(c.id)+'\')" onmouseleave="cmFocus(null)">'+
         '<span class="qs-icon">'+_qIconHtml(c.icon,18)+'</span><span class="qs-title">'+esc(c.title)+'</span>'+
         (badChapters.has(c.filename)?'<span class="qs-bad" title="tier problems">!</span>':'')+
+        ((c.missing||[]).includes('quests')?'<span class="qs-empty" title="This chapter has no quests: it would ship as an empty page. Add quests, or delete it">⚠ empty</span>':'')+
         '<span class="qs-n">'+c.quest_count+'</span></div>').join('')+'</div></div>').join('')+
     (_qTree.errors.length?'<div class="pane-hint" style="padding:8px 12px;color:var(--fail)">'+_qTree.errors.length+' file(s) could not be read:<br>'+_qTree.errors.map(esc).join('<br>')+'</div>':'');
 }
@@ -3917,9 +4311,10 @@ function _renderQuest(q) {
     '<button class="q-close" onclick="closeQuest()">✕</button>'+
     '<div class="q-d-head"><span class="q-d-ico">'+_qIconHtml(q.icon,36)+'</span><div><div class="q-d-title">'+esc(q.title||'')+(q.auto_title?' <small>(auto)</small>':'')+'</div>'+
       (q.subtitle?'<div class="q-sub">'+esc(q.subtitle)+'</div>':'')+'</div></div>'+
+    '<button class="btn-sm" style="margin:6px 0" onclick="openQuestPage(\''+esc(q.id)+'\')">Open the quest page ›</button>'+
     '<div class="q-badges"><span>'+esc(q.shape)+'</span>'+(q.size!==1?'<span>size '+q.size+'</span>':'')+(q.optional?'<span class="q-b-opt">optional</span>':'')+
       (q.hidden?'<span>hidden</span>':'')+'<span class="q-b-id" title="quest id">'+esc(q.id)+'</span><span>x '+q.x+', y '+q.y+'</span></div>'+
-    (q.violations.length?'<div class="q-warn">Tier problem: '+q.violations.map(v=>esc((v.item||'?')+' is tier '+(v.item_tier??'?')+', chapter is tier '+(v.chapter_tier??'?'))).join('; ')+'</div>':'')+
+    (q.violations.length?'<div class="q-warn">Asked for too early: '+q.violations.map(v=>esc(v.reason||v.item)).join('; ')+'</div>':'')+
     (desc?'<div class="q-desc">'+desc+'</div>':'<div class="q-sub" style="margin:8px 0">No description.</div>')+
     '<h4>Tasks ('+q.tasks.length+')</h4>'+(q.tasks.map(t=>_taskRow(t)).join('')||'<div class="q-sub">none</div>')+
     '<h4>Rewards ('+q.rewards.length+')</h4>'+(q.rewards.map(t=>_taskRow(t)).join('')||'<div class="q-sub">none</div>')+
@@ -3958,13 +4353,13 @@ async function qLayoutLoad(force) {
   } catch(e) { /* leave the panel as it is */ }
   if(_qLay.key===key) { _qLay.loading=false; _qLayoutRender(); }
 }
-function _qRank(s) { return [s.fits?0:1,s.overflow||0,s.defects,s.crossings,s.long_lines,s.longest_line]; }
+function _qRank(s,pattern) { return [s.fits?0:1,s.overflow||0,s.defects,s.crossings,s.long_lines,pattern==='flow'?0:1,s.longest_line]; }   // as plan.py: Auto wins a tie
 function _qLess(a,b) { for(let i=0;i<a.length;i++) if(a[i]!==b[i]) return a[i]<b[i]; return false; }
 function _qBest() {   // the best template, but only if it beats the chapter as it is now
   const t=Object.values(_qLay.tpl).filter(x=>x&&x.score);
-  t.sort((a,b)=>_qLess(_qRank(a.score),_qRank(b.score))?-1:_qLess(_qRank(b.score),_qRank(a.score))?1:0);
+  t.sort((a,b)=>_qLess(_qRank(a.score,a.pattern),_qRank(b.score,b.pattern))?-1:_qLess(_qRank(b.score,b.pattern),_qRank(a.score,a.pattern))?1:0);
   const cur=_qLay.info&&_qLay.info.current;
-  return t[0]&&(!cur||_qLess(_qRank(t[0].score),_qRank(cur)))?t[0]:null;
+  return t[0]&&(!cur||_qLess(_qRank(t[0].score,t[0].pattern),_qRank(cur,_qLay.info.applied)))?t[0]:null;
 }
 function _qThumb(t) {
   const ids=Object.keys(t.positions); if(!ids.length) return '';
@@ -3999,6 +4394,8 @@ function _qLayoutRender() {
   html+='<div class="q-lay-actions"><button class="btn-sm" '+(_qLay.busy||!best?'disabled':'')+' onclick="qLayoutAuto()" title="Apply the template that fits this screen best">Auto arrange</button>'+(!best&&!_qLay.loading?'<span class="q-lay-note" style="margin:0">no template beats the current layout</span>':'')+
     (I.applied?'<button class="btn-sm" onclick="qLayoutReset()">Reset to original</button>':'')+'</div>';
   if(I.current) html+='<div class="q-lay-cur"><b>'+(I.applied?'Current ('+esc((I.patterns.find(x=>x.pattern===I.applied)||{}).label||I.applied)+')':'Current (original)')+'</b><div class="q-lay-stat">'+_qStat(I.current)+'</div></div>';
+  const au=_qLay.tpl.flow;
+  if(au&&au.score&&(au.score.defects||au.score.crossings||!au.score.fits)) html+='<div class="q-lay-note">⚠ Too busy for one clean screen: split this chapter in two.</div>';
   html+='<div class="q-lay-list">';
   I.patterns.forEach(pt=>{
     const t=_qLay.tpl[pt.pattern], tags=[];
@@ -4010,7 +4407,7 @@ function _qLayoutRender() {
       '<div class="q-lay-info"><div class="q-lay-name">'+esc(pt.label)+tags.join('')+'</div><div class="q-lay-blurb">'+esc(pt.blurb)+'</div>'+
       (t&&t.score?'<div class="q-lay-stat">'+_qStat(t.score)+'</div>'+_qFocusNote(t.score,I):'')+'</div></button>';
   });
-  html+='</div><div class="q-lay-note">Applying saves the new positions in Pack Forge only (workspace). Quest ids and dependencies don\'t change. Positions reach the game with the quest export (PF-13).</div>';
+  html+='</div><div class="q-lay-note">Applying saves the new positions in Pack Forge only (workspace). Quest ids and dependencies don\'t change. Positions reach the game with the quest export.</div>';
   p.innerHTML=html;
 }
 async function _qLayPost(path,body) {
@@ -4021,116 +4418,66 @@ async function _qLayPost(path,body) {
 }
 function qLayoutApply(pattern) { const [w,h]=_qMaxUnits(); return _qLayPost('/api/quests/layout/apply',{chapter:_qChapter.id,pattern,w,h}); }
 function qLayoutAuto() { const b=_qBest(); if(b) return qLayoutApply(b.pattern); }
+async function qSortAll() {   // Auto on every chapter; the ones too busy for one clean screen are named so they can be split
+  if(!confirm('Sort every chapter? Each one is drawn again in the shape picked for it, or tidied with Auto. The game changes only when you export.')) return;
+  const b=document.getElementById('qs-sort-all'), [w,h]=_qMaxUnits(); b.disabled=true; b.textContent='Sorting…';
+  try {
+    const r=await fetch('/api/quests/layout/all',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({w,h})}), d=await r.json();
+    if(!r.ok) throw new Error(d.error||'Sorting failed');
+    alert('Sorted '+d.done+' chapters.'+(d.split.length?'\n\nToo busy for one clean screen, so split these:\n'+d.split.map(c=>c.title+' ('+c.count+' quests)').join('\n'):' Every one fits on a screen with nothing crossing.'));
+    if(_qChapter) { _qLay.info=null; _qLay.key=''; await openChapter(_qChapter.id); }
+  } catch(e) { alert(e.message); }
+  b.disabled=false; b.textContent='Sort every chapter';
+}
 function qLayoutReset() { return _qLayPost('/api/quests/layout/reset',{chapter:_qChapter.id}); }
 
-// ---- quest map: chapters and the links between them
-let _qmLoaded=false;
-const _QM_COL=['#5b8def','#4caf7d','#d98cff','#ffb347','#ff6b6b','#4dd0e1','#c0ca33','#f48fb1'];
-async function loadQMap() {
-  const wrap=document.getElementById('qm-wrap'); wrap.innerHTML='<div class="loading">Loading…</div>';
-  let m; try { m=await api('/api/quests/map'); } catch(e) { wrap.innerHTML='<div class="loading">'+esc(e.message)+'</div>'; return; }
-  const groups=[...new Map(m.nodes.map(n=>[n.group,n.group_title])).entries()];
-  const gc=Object.fromEntries(groups.map(([id],i)=>[id,_QM_COL[i%_QM_COL.length]]));
-  const cols={}; m.nodes.forEach(n=>(cols[n.layer]=cols[n.layer]||[]).push(n));
-  const W=190,H=58,GX=90,GY=22, pos={};
-  Object.keys(cols).forEach(l=>{ cols[l].sort((a,b)=>groups.findIndex(g=>g[0]===a.group)-groups.findIndex(g=>g[0]===b.group)); cols[l].forEach((n,i)=>pos[n.id]={x:20+l*(W+GX),y:20+i*(H+GY)}); });
-  const nl=Math.max(...Object.keys(cols).map(Number))+1, rows=Math.max(...Object.values(cols).map(c=>c.length));
-  const edges=m.edges.map(e=>{ const a=pos[e.from], b=pos[e.to]; if(!a||!b) return '';
-    const x1=a.x+W,y1=a.y+H/2,x2=b.x,y2=b.y+H/2, back=x2<=x1, dx=back?-60:Math.max(30,(x2-x1)/2);
-    const d=back?'M'+a.x+' '+y1+'C'+(a.x-50)+' '+(y1+40)+' '+(b.x+W+50)+' '+(y2+40)+' '+(b.x+W)+' '+y2
-              :'M'+x1+' '+y1+'C'+(x1+dx)+' '+y1+' '+(x2-dx)+' '+y2+' '+x2+' '+y2;
-    return '<path d="'+d+'" fill="none" stroke="'+(e.loop?'#ffb347':'#6b7385')+'" stroke-width="'+Math.min(1+e.count*.6,4)+'"'+(e.loop?' stroke-dasharray="5 4"':'')+' marker-end="url(#qm-arrow)"><title>'+e.count+' quest link'+(e.count===1?'':'s')+(e.loop?' (loops back)':'')+'</title></path>'; }).join('');
-  const nodes=m.nodes.map(n=>{ const p=pos[n.id];
-    return '<g class="qm-node" data-id="'+esc(n.id)+'" transform="translate('+p.x+','+p.y+')"><rect width="'+W+'" height="'+H+'" rx="6" fill="#171b24" stroke="'+gc[n.group]+'" stroke-width="1.5"/>'+
-      '<text x="12" y="24" class="qm-t">'+esc(n.title)+'</text><text x="12" y="43" class="qm-s">'+n.quests+' quests · '+esc(n.group_title)+'</text></g>'; }).join('');
-  wrap.innerHTML='<svg id="qm-svg" width="100%" height="100%"><defs><marker id="qm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8a93aa"/></marker></defs><g id="qm-world">'+edges+nodes+'</g></svg>'+
-    '<div class="qm-zoom"><button class="btn-sm" onclick="qmZoom(1/1.25)">−</button><button class="btn-sm" onclick="qmZoom(1.25)">+</button><button class="btn-sm" onclick="qmFit()">Fit</button></div>';
-  _qmBox={w:40+nl*(W+GX),h:40+rows*(H+GY)}; qmFit(); _qmBind();
-  document.getElementById('qm-sub').textContent=m.nodes.length+' chapters · '+m.edges.length+' links between chapters. Click a chapter to open it.';
-  document.getElementById('qm-legend').innerHTML=groups.map(([id,t])=>'<span><i style="background:'+gc[id]+'"></i>'+esc(t)+'</span>').join('')+'<span><i class="dash"></i>link that loops back</span>';
-}
-let _qmBox={w:800,h:600}, _qmView={k:1,x:0,y:0};
-function _qmApply() { document.getElementById('qm-world').setAttribute('transform','translate('+_qmView.x+','+_qmView.y+') scale('+_qmView.k+')'); }
-function qmFit() {
-  const svg=document.getElementById('qm-svg'); if(!svg) return;
-  const w=svg.clientWidth||800, h=svg.clientHeight||600, k=Math.min(w/_qmBox.w,h/_qmBox.h,1.4);
-  _qmView={k,x:(w-_qmBox.w*k)/2,y:(h-_qmBox.h*k)/2}; _qmApply();
-}
-function _qmZoomAt(f,cx,cy) { const k=Math.max(.15,Math.min(3,_qmView.k*f)); f=k/_qmView.k; _qmView={k,x:cx-(cx-_qmView.x)*f,y:cy-(cy-_qmView.y)*f}; _qmApply(); }
-function qmZoom(f) { const s=document.getElementById('qm-svg'); _qmZoomAt(f,(s.clientWidth||800)/2,(s.clientHeight||600)/2); }
-function _qmBind() {
-  const svg=document.getElementById('qm-svg'); let drag=null;
-  svg.addEventListener('wheel',e=>{ e.preventDefault(); const r=svg.getBoundingClientRect(); _qmZoomAt(e.deltaY<0?1.12:1/1.12,e.clientX-r.left,e.clientY-r.top); },{passive:false});
-  svg.addEventListener('pointerdown',e=>{ drag={x:e.clientX,y:e.clientY,vx:_qmView.x,vy:_qmView.y,moved:false,node:e.target.closest('.qm-node')}; svg.setPointerCapture(e.pointerId); });
-  svg.addEventListener('pointermove',e=>{ if(!drag) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if(Math.abs(dx)+Math.abs(dy)>4) drag.moved=true; if(drag.moved){ _qmView.x=drag.vx+dx; _qmView.y=drag.vy+dy; _qmApply(); } });
-  svg.addEventListener('pointerup',()=>{ if(drag&&!drag.moved&&drag.node) qmOpen(drag.node.dataset.id); drag=null; });
-}
-window.addEventListener('resize',()=>{ if(_activeView==='qmap') qmFit(); });
-async function qmOpen(id) { goView('quests'); await loadQuests(); await openChapter(id); }
+async function qmOpen(id) { _qTabCur='layout'; goView('quests'); await loadQuests(); await openChapter(id); qTab('layout'); }
 
 // ---- quest list: every quest, with its chapter
 let _qlData=null;
 async function loadQList() {
-  const wrap=document.getElementById('ql-wrap'); if(_qlData) { qlRender(); return; }
-  wrap.innerHTML='<div class="loading">Loading…</div>';
+  // read fresh each time: quests made or changed in the draft show at once (the filters keep their choice)
+  const wrap=document.getElementById('ql-wrap'), keep=[document.getElementById('ql-ch').value, document.getElementById('ql-type').value];
+  if(!_qlData) wrap.innerHTML='<div class="loading">Loading…</div>';
   try { _qlData=await api('/api/quests/list'); } catch(e) { wrap.innerHTML='<div class="loading">'+esc(e.message)+'</div>'; return; }
-  document.getElementById('ql-ch').innerHTML='<option value="">All chapters</option>'+(_qlData.unplaced.length?'<option value="-">Not in a chapter ('+_qlData.unplaced.length+')</option>':'')+
+  document.getElementById('ql-ch').innerHTML='<option value="">All chapters</option>'+'<option value="*">Drafts and changes not exported</option>'+(_qlData.unplaced.length?'<option value="-">No chapter yet ('+_qlData.unplaced.length+')</option>':'')+
     _qlData.chapters.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.group)+' › '+esc(c.title)+'</option>').join('');
   const types=[...new Set(_qlData.quests.flatMap(q=>q.tasks))].filter(Boolean).sort();
   document.getElementById('ql-type').innerHTML='<option value="">Any task</option>'+types.map(t=>'<option>'+esc(t)+'</option>').join('');
+  document.getElementById('ql-ch').value=keep[0]; document.getElementById('ql-type').value=keep[1];
   qlRender();
+}
+function qlTile(r){
+  // a quest card in the standard look (docs/design/ui-standard.md): icon, title, chapter and task pills, then what it needs
+  const tasks=[...new Set(r.tasks)].filter(Boolean);
+  const miss=r.missing||[], MISS={chapter:'no chapter yet',task:'no task yet'};
+  const state=(miss.length?'<span class="cat-pill sm" style="--c:#e0a040" title="Still a draft: it needs '+miss.map(m=>m==='chapter'?'a chapter':'at least one task').join(' and ')+' before it can go in the game. Export leaves it out">draft</span>'+
+      miss.map(m=>'<span class="cat-pill sm" style="--c:#e06060" title="Missing before it can go in the game">'+MISS[m]+'</span>').join('')
+    :r.state==='new'?'<span class="cat-pill sm" style="--c:#4fbf8a" title="Ready: made here and not in the game yet. Export puts it in">new, not exported</span>'
+    :r.state==='changed'?'<span class="cat-pill sm" style="--c:#4fbf8a" title="Changed here; the game still has the old version until export">changed, not exported</span>':'');
+  const pills=state+(r.chapter?'<span class="cat-pill sm" style="--c:#6aa7ff" title="'+esc(r.group)+' › '+esc(r.chapter_title)+'">'+esc(r.chapter_title)+'</span>':'')+
+    tasks.map(t=>'<span class="cat-pill sm" style="--c:#8a93aa">'+esc(t)+'</span>').join('')+
+    (r.optional?'<span class="cat-pill sm" style="--c:#e0a040">optional</span>':'')+
+    (r.problems?'<span class="cat-pill sm" style="--c:#e06060" title="The checks found problems: open it to see them">'+r.problems+' problem'+(r.problems===1?'':'s')+'</span>':'');
+  return '<div class="mod-card mod-tile" onclick="openQuestPage(\''+esc(r.id)+'\')"><div class="mod-logo ql-icon">'+_qIconHtml(r.icon,40)+'</div>'+
+    '<div class="mod-tile-body"><div class="mod-card-head"><b>'+esc((r.title||'').replace(/\\&/g,'&'))+'</b>'+(r.auto_title?' <span class="mod-id">(auto title)</span>':'')+'</div><div class="mod-tile-pills">'+pills+'</div>'+
+    '<div class="mod-stats">'+esc(r.group)+(r.deps?' · needs '+r.deps+' quest'+(r.deps===1?'':'s'):' · needs nothing first')+(r.item?' · '+esc(r.item):'')+'</div>'+
+    ((r.mods||[]).length?'<div class="mod-stats" title="Mods a player needs installed for it">mods: '+r.mods.map(esc).join(', ')+'</div>':'')+'</div></div>';
 }
 function qlRender() {
   if(!_qlData) return;
-  const q=document.getElementById('ql-q').value.trim().toLowerCase(), ch=document.getElementById('ql-ch').value, ty=document.getElementById('ql-type').value;
-  const rows=(ch==='-'?_qlData.unplaced:_qlData.quests).filter(r=>(!ch||ch==='-'||r.chapter===ch)&&(!ty||r.tasks.includes(ty))&&(!q||(r.title+' '+r.chapter_title+' '+(r.item||'')+' '+r.id).toLowerCase().includes(q)));
-  document.getElementById('ql-sub').textContent=rows.length+' of '+_qlData.quests.length+' quests · '+_qlData.unplaced.length+' not in a chapter';
-  document.getElementById('ql-wrap').innerHTML='<table class="ql"><thead><tr><th></th><th>Quest</th><th>Chapter</th><th>Tasks</th><th>Needs</th><th></th></tr></thead><tbody>'+
-    rows.map(r=>'<tr onclick="qlOpen(\''+esc(r.chapter)+'\',\''+esc(r.id)+'\')"><td>'+_qIconHtml(r.icon,24)+'</td><td>'+esc(r.title)+(r.auto_title?' <small>(auto)</small>':'')+(r.optional?' <span class="q-b-opt">optional</span>':'')+
-      '</td><td><span class="ql-grp">'+esc(r.group)+' ›</span> '+esc(r.chapter_title)+'</td><td class="ql-ty">'+esc([...new Set(r.tasks)].join(', '))+'</td><td>'+r.deps+'</td><td>'+(r.problems?'<span class="q-badge-bad">!</span>':'')+'</td></tr>').join('')+'</tbody></table>';
+  const ch=document.getElementById('ql-ch').value, ty=document.getElementById('ql-type').value;
+  const rows=(ch==='-'?_qlData.unplaced:ch&&ch!=='*'?_qlData.quests:_qlData.quests.concat(_qlData.unplaced)).filter(r=>(!ch||ch==='-'||(ch==='*'?!!r.state:r.chapter===ch))&&(!ty||r.tasks.includes(ty)))
+    .slice().sort((a,b)=>(a.title||'').localeCompare(b.title||'',undefined,{sensitivity:'base'}));
+  const chName=ch==='-'?'with no chapter yet':ch==='*'?'not in the game as shown':ch?'in '+((_qlData.chapters.find(c=>c.id===ch)||{}).title||ch):'';
+  const what='quests'+(chName?' '+chName:'')+(ty?' with a '+ty+' task':'');
+  const all=_qlData.quests.concat(_qlData.unplaced), nd=all.filter(r=>(r.missing||[]).length).length, nx=all.filter(r=>r.state&&!(r.missing||[]).length).length;
+  document.getElementById('ql-sub').textContent=_qlData.quests.length+' quests in chapters · '+nd+' draft'+(nd===1?'':'s')+' · '+nx+' ready, not exported';
+  const chosen=ch&&ch!=='-'&&ch!=='*'?ch:'';
+  const act=q=>'<button class="btn-sm qb-pri" onclick="qbNew(\''+esc(chosen)+'\',null,'+esc(JSON.stringify(q))+')" title="Start a new quest in the draft'+(q?', titled “'+esc(q)+'”':'')+'">+ New quest'+(q?' “'+esc(q)+'”':'')+'</button>';
+  document.getElementById('ql-wrap').innerHTML=cardList('ql',rows,qlTile,{what,per:24,act,key:r=>[r.title,r.chapter_title,r.group,r.item||'',r.id,...r.tasks,r.find||'',...(r.mods||[])].join(' ')});
 }
-async function qlOpen(cid,qid) { goView('quests'); await loadQuests(); await openChapter(cid); selectQuest(qid); qCenter(qid); }
-
-let _checkLoaded=false;
-
-async function loadCheck() {
-  _checkLoaded=true;
-  const data=await api('/api/violations');
-  const violations=data.violations||[], unresolved=data.unresolved||[];
-  document.getElementById('check-violations').innerHTML=
-    violations.length===0?'<span style="color:var(--pass)">✓ 0 violations</span>':
-    '<strong style="color:var(--fail)">'+violations.length+' violation'+(violations.length!==1?'s':'')+'</strong>';
-  document.getElementById('check-unresolved').innerHTML='<span style="color:var(--warn)">'+unresolved.length+' unresolved</span>';
-  document.getElementById('check-checked').textContent=(data.checked||0)+' quests checked';
-
-  const scroll=document.getElementById('check-scroll');
-  let html='';
-  if(violations.length){
-    html+='<div class="check-sh">Tier violations</div>'+
-      '<table class="check-table"><thead><tr><th>Chapter</th><th>Quest</th><th>Role</th><th>Item</th><th>Item tier</th><th>Chapter tier</th></tr></thead><tbody>'+
-      violations.map(v=>'<tr class="fail-row" onclick="goItem(\''+esc(v.item||'')+'\')">'+
-        '<td class="mono">'+esc(v.chapter||'')+'</td><td class="mono">'+esc(v.quest||'')+'</td>'+
-        '<td><span style="font:500 10px var(--font-mono)">'+esc(v.role||'')+'</span></td>'+
-        '<td class="mono">'+esc(v.item||'')+'</td>'+
-        '<td>'+tierBadge(v.item_tier)+'</td><td>'+tierBadge(v.chapter_tier)+'</td>'+
-      '</tr>').join('')+'</tbody></table>';
-  } else {
-    html+='<div style="color:var(--pass);padding:12px;background:var(--pass-soft);border-radius:6px;margin-bottom:20px;font-size:13px">'+
-      '✓ No tier-order violations in '+(data.checked||0)+' checked quests.</div>';
-  }
-  if(unresolved.length){
-    html+='<div class="check-sh" style="margin-top:4px">Unresolved — in checked chapters but no known tier ('+unresolved.length+')</div>'+
-      '<table class="check-table"><thead><tr><th>Chapter</th><th>Quest</th><th>Role</th><th>Item</th></tr></thead><tbody>'+
-      unresolved.slice(0,100).map(u=>'<tr onclick="goItem(\''+esc(u.item||'')+'\')">'+
-        '<td class="mono">'+esc(u.chapter||'')+'</td><td class="mono">'+esc(u.quest||'')+'</td>'+
-        '<td><span style="font:500 10px var(--font-mono)">'+esc(u.role||'')+'</span></td>'+
-        '<td class="mono">'+esc(u.item||'')+'</td>'+
-      '</tr>').join('')+
-      (unresolved.length>100?'<tr><td colspan="4" style="color:var(--ink-subtle)">…and '+(unresolved.length-100)+' more</td></tr>':'')+
-      '</tbody></table>';
-  }
-  scroll.innerHTML=html||'<div class="loading">No data.</div>';
-}
+async function qlOpen(cid,qid) { _qTabCur='layout'; goView('quests'); await loadQuests(); await openChapter(cid); qTab('layout'); selectQuest(qid); qCenter(qid); }
 
 // ── Init ───────────────────────────────────────────────────────────────────────
 handleHash();

@@ -198,6 +198,21 @@ def finalize(pack: Path, capture: Path, raw: Path | None, logs: list[str], *, ba
     if not snap.get("done"):
         print("the exporter never reported done; nothing written to the capture folder", file=sys.stderr)
         return 2
+    if method == file_method and not snap.get("recipes") and logs:
+        # A new world loads the scripts twice: the recipe event runs in the first load, and the second load (which
+        # writes the file) starts empty. The first load printed every recipe and tag, so take them from the log.
+        logged = parse(logs)
+        if logged["recipes"]:
+            snap["recipes"] = logged["recipes"]
+            if not any((snap.get("tags") or {}).values()):
+                snap["tags"] = {"item": logged["tags"]}
+            method = file_method + "+log-recipes"
+            print(f"NOTE: the recipes came from the log ({len(logged['recipes'])}): the world loaded the scripts twice.",
+                  file=sys.stderr)
+    if not snap.get("recipes") and not snap.get("items"):
+        print("the capture is empty (no recipes and no items); nothing written to the capture folder. "
+              "Install the exporter again and open a new world.", file=sys.stderr)
+        return 2
     loot_method = "server" if snap.get("loot") else "none"
     if not snap.get("loot") and server and method == file_method:
         snap["loot"] = scan_loot(server)

@@ -50,10 +50,12 @@ import categories as _cat
 from layering.depth import outputs as _outputs
 from layering.stations import is_free as _layer_free
 from layering.depth import ingredient_slots as _ingredient_slots_cached
-from tierboard import MoveError, move_item
-from questlayout import PATTERN_INFO, plan_chapter, rank as _layout_rank, sigil_centre
+from tierboard.agemap import build as age_map_build
+from tierboard import MoveError, add_age, coverage as age_coverage, edit_age, move_item, paths as age_paths, remove_age, set_entry
+from questlayout import PATTERN_INFO, auto_layout, offered, plan_chapter, rank as _layout_rank, sigil_centre
 from questlayout.patterns import layout as _layout_fn, suggest_pattern
 from questlayout.compact import compact as _compact_layout
+from questlayout.shapes import SHAPES as _LAYOUT_SHAPES
 from questlayout.plan import graph_of, _score as _layout_score, pick_focus  # noqa: E402
 from edits import EDITABLE, EditStore, TagEditStore, new_recipe_id, validate_recipe, validate_tag_id  # noqa: E402
 from edits import check as _check  # noqa: E402
@@ -67,6 +69,23 @@ _DEFAULT_VERDANT_ROOT = Path.home() / "Projects" / "specterrealm" / "minecraft-m
 # ---------------------------------------------------------------------------
 # Data model (loaded once on startup)
 # ---------------------------------------------------------------------------
+
+def _quest_find_text(entries: list, name_of) -> str:
+    """What a quest search also matches: every item, mob, title and other value its tasks and rewards name,
+    with item names, so searching "diamond" finds a quest that asks for one whatever it is called."""
+    out = []
+    for e in entries:
+        for k, v in e.items():
+            if k == "id":
+                continue
+            if isinstance(v, dict):
+                v = v.get("id")
+            if isinstance(v, str) and v:
+                out.append(v)
+                if ":" in v and k in ("item", "icon"):
+                    out.append(name_of(v))
+    return " ".join(out)
+
 
 class PackData:
     def __init__(self, ref: PackRef):
@@ -114,14 +133,6 @@ class PackData:
         if ref.names_path.exists():
             with open(ref.names_path) as f:
                 self.names = json.load(f)
-
-        violations_path = ref.capture_dir / "tier-violations.json"
-        if not violations_path.exists():
-            violations_path = ref.repo_capture_dir / "tier-violations.json"
-        self.violations: dict = {}
-        if violations_path.exists():
-            with open(violations_path) as f:
-                self.violations = json.load(f)
 
         print("Building indexes ...", end=" ", flush=True)
         self._build_indexes()
@@ -247,19 +258,22 @@ class PackData:
                 self.layer_to_tier[start_layer] = tier_id
 
         self.item_to_tier: dict[str, str] = {}
+        self.index_ages()
+
+    def index_ages(self):
+        """item -> the age (tier id) it is listed in, rebuilt after any change to the ages."""
+        self.item_to_tier = {}
+        self.__dict__.pop("_item_ages", None)
+        self.__dict__.pop("_item_gates", None)
+        self.__dict__.pop("_age_map", None)
         for tier in self.milestones.get("tiers", []):
             tier_id = tier.get("id")
             if not tier_id:
                 continue
-            for entry in tier.get("shared", []):
+            for entry in list(tier.get("shared", [])) + [e for es in tier.get("cells", {}).values() for e in es]:
                 item_id = entry.get("item") if isinstance(entry, dict) else entry
                 if item_id:
                     self.item_to_tier[item_id] = tier_id
-            for cell_entries in tier.get("cells", {}).values():
-                for entry in cell_entries:
-                    item_id = entry.get("item") if isinstance(entry, dict) else entry
-                    if item_id:
-                        self.item_to_tier[item_id] = tier_id
 
     # -----------------------------------------------------------------------
     # API helpers
@@ -1163,6 +1177,13 @@ class PackData:
         self._qitems = out
         return out
 
+    def _quest_total(self) -> int:
+        """Every quest in the book, items or not."""
+        b = self.book()
+        if b is None:
+            return 0
+        return sum(len((self.quest_chapter(c["id"]) or {}).get("quests", [])) for g in b.tree()["groups"] for c in g["chapters"])
+
     def _mod_graph(self):
         if "_modg" not in self.__dict__:
             mods = self._mod_list()
@@ -1198,7 +1219,9 @@ class PackData:
             run = runs.get(mid) or {}
             rows.append({"id": mid, "name": name, "version": m.get("version", ""), "items": items_by.get(mid, 0), "recipes": recipes_by.get(mid, 0),
                          "requires": sorted(req.get(mid, ())), "needed_by": sorted(users.get(mid, ())), "recipes_use_it": used_by.get(mid, 0),
-                         "own": run.get("own") or run.get("added") or {}, "errors": (run.get("log") or {}).get("errors"),
+                         "own": run.get("own") or run.get("added") or {},
+                         # errors its own test run blames on it (not, say, another mod's recipe the test server tried to load)
+                         "errors": ((run.get("log") or {}).get("by_mod") or {}).get(mid, {}).get("errors") if run.get("log") else None,
                          "warnings": (run.get("log") or {}).get("warnings"), "startup_s": (run.get("log") or {}).get("startup_s"),
                          "tested": bool(run), "categories": (mc := cats["mods"].get(mid) or {}).get("adds", []),
                          "decorative_only": mc.get("decorative_only", False), "theme_hints": mc.get("theme_hints", []),
@@ -1208,6 +1231,29 @@ class PackData:
                "used": lambda r: -r["recipes_use_it"], "errors": lambda r: -(r["errors"] or 0), "name": lambda r: r["name"].lower()}.get(sort, lambda r: -r["items"])
         rows.sort(key=key)
         return {"has_data": True, "total": len(rows), "mods": rows[:400]}
+
+    def _test_run(self, mod: str) -> dict | None:
+        """The mod's own headless test run (it and what it needs, nothing else): the errors and warnings its server log
+        shows, each with the mod the line is about. The mod cards count these errors."""
+        run = next((r for r in (self.impact().get("runs") or []) if r.get("ok") and r.get("mods") == [mod]), None)
+        log = self.ref.workspace_dir / "headless" / mod / "server.log"
+        if not run or not log.is_file():
+            return None
+        meta = {}
+        try:
+            meta = json.loads((log.parent / "run.json").read_text())
+        except (OSError, ValueError):
+            pass
+        loaded = meta.get("mods") or [mod]
+        got = _logs.issues(log, set(loaded))
+        rows = [{"level": "error", "mod": r["mod"], "message": r["id"] + ": " + r["message"], "count": 1} for r in got["recipes"]] + got["other"]
+        for e in rows:                                     # a recipe that failed to load is about the recipe's mod, not the logger
+            m = re.search(r"loading recipe ([a-z0-9_.-]+):", e["message"])
+            if m:
+                e["mod"] = m.group(1)
+        rows.sort(key=lambda e: (e["level"] != "error", e["mod"] != mod, -e["count"]))
+        return {"loaded": loaded, "errors": sum(1 for e in rows if e["level"] == "error"), "warnings": sum(1 for e in rows if e["level"] == "warning"),
+                "own_errors": sum(1 for e in rows if e["level"] == "error" and e["mod"] == mod), "rows": rows[:60]}
 
     def mod_page(self, mod: str) -> dict:
         """One mod on one page: what it adds (by category, its most-used items first), its machines, what it works with."""
@@ -1260,7 +1306,8 @@ class PackData:
         brief = self._lib_brief(mod)
         mc = cats["mods"].get(mod) or {}
         lean = self.mod_leans().get(mod, Counter())
-        return {"id": mod, "name": lib.get("name") or _mod_display(mod), "version": lib.get("latest", ""), **brief,
+        test_run = self._test_run(mod)
+        return {"id": mod, "test_run": test_run, "name": lib.get("name") or _mod_display(mod), "version": lib.get("latest", ""), **brief,
                 "license": lib.get("license", ""), "links": lib.get("links", {}), "summary": lib.get("summary", ""), "notes": lib.get("notes", ""),
                 "items": len(mine), "recipes": sum(1 for r in self.recipes if r.split(":", 1)[0] == mod),
                 "categories": mc.get("adds", []) or ((rv or {}).get("categories") or {}).get("adds", []), "labelled": cats.get("labelled", {}).get(mod, 0),
@@ -1391,8 +1438,12 @@ class PackData:
         ver = {m["id"]: m.get("version", "") for m in mods}
         loader = next((n for n in ("neoforge", "forge", "fabricloader", "quilt_loader") if n in ver), "")
         content = [m for m in mods if m["id"] not in _cat.PLATFORM]
+        if not mods:                                       # no mod dump yet: count the pack's own mod files
+            content = sorted((self.ref.pack_dir / "mods").glob("*.pw.toml"))
+            loader = next((n for n in ("neoforge", "forge") if self.meta.get(n)), "")
+            ver = {loader: self.meta.get(loader, "")} if loader else {}
         up = self.upgrade_report()
-        best = max(up.get("rows", []), key=lambda r: (r["have"], r["mc"]), default=None)
+        best = next((r for r in up.get("rows", []) if r["mc"] == up.get("best")), None)
         try:
             issues = self.pack_issues()["summary"]
         except Exception:                                   # a pack without a full capture still gets its summary
@@ -1401,8 +1452,10 @@ class PackData:
                 "loader": {"neoforge": "NeoForge", "forge": "Forge", "fabricloader": "Fabric", "quilt_loader": "Quilt"}.get(loader, ""),
                 "loader_version": ver.get(loader, ""), "mods": len(content), "items": len(self.items), "recipes": len(self.recipes),
                 "quests": len({q["id"] for v in self._quest_items().values() for q in v}),
+                "quests_all": self._quest_total(), "ages": len(self.milestones.get("tiers") or []),
                 "issues": {k: issues.get(k, 0) for k in ("high", "medium", "low")},
-                "upgrade": {"checked": up.get("checked"), "best": best and {k: best[k] for k in ("mc", "have")} | {"lost": len(best["lost"]) + len(best["also"])},
+                "upgrade": {"checked": up.get("checked"), "updates": None if up.get("updates") is None else len(up["updates"]),
+                            "best": best and {k: best[k] for k in ("mc", "have")} | {"lost": len(best["lost"]) + len(best["also"])},
                             "versions": len(up.get("rows", []))} if up.get("has_data") else None}
 
     def pack_profile(self) -> dict:
@@ -1590,7 +1643,9 @@ class PackData:
         return {"packs": self.packs_with(iid), "usage": self.usage_summary(iid), "info": self._item_info(iid),
                 "machines": [m for m in machines if m["items"]],
                 "info_captured": "info" in self._capture("jei"), "enchants": sorted(ench, key=lambda e: e["name"].lower()),
-                "tags": [{"tag": t, "count": len(full.get(t, []))} for t in self._tags_of(iid)]}
+                "tags": [{"tag": t, "count": len(full.get(t, []))} for t in self._tags_of(iid)],
+                # the quests in this pack that ask for it (task) or give it (reward), A to Z
+                "quests": sorted(self._quest_items().get(iid, []), key=lambda q: (q["title"].lower(), q["role"]))}
 
     def recipe_groups(self, item_id: str, side: str) -> dict:
         """JEI-style: recipes that share a machine and the same inputs become one card listing everything they give
@@ -1811,24 +1866,40 @@ class PackData:
             d = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {"has_data": False}
-        mods, _, users = self._mod_graph()
+        mods, req, users = self._mod_graph()
         ids = {m["id"] for m in mods}
         jar_of = {m: j for j, v in d["jars"].items() for m in v["mods"] if m in ids}
         items_by = Counter(it.get("mod", i.split(":")[0]) for i, it in self.items.items())
         quests = Counter(i.split(":")[0] for i in self._quest_items())
         unknown = sorted(m for m in ids if m in jar_of and not d["jars"][jar_of[m]]["project"])
+        role = _mc.roles(req, items_by, quests)
+        weight = lambda m: _mc.ROLE_WEIGHT[role.get(m, "mod")]
+        known = [m for m in ids if m in jar_of and d["jars"][jar_of[m]]["project"]]
+        total = sum(weight(m) for m in known) or 1
+        info = lambda m: {"id": m, "name": self._name(m), "items": items_by.get(m, 0), "quests": quests.get(m, 0),
+                          "needed_by": len(users.get(m, ())), "role": role.get(m, "mod")}
+        by_name = lambda ms: sorted((info(m) for m in ms), key=lambda x: x["name"].lower())
         rows = []
         for mc, got in d["targets"].items():
             lost = {m for m in ids if m in jar_of and d["jars"][jar_of[m]]["project"] and jar_of[m] not in got}
             gone = set().union(*[_mc.cascade(m, users) for m in lost]) if lost else set()
             also = gone - lost
-            info = lambda m: {"id": m, "name": self._name(m), "items": items_by.get(m, 0), "quests": quests.get(m, 0),
-                              "needed_by": len(users.get(m, ()))}
-            rows.append({"mc": mc, "have": sum(1 for m in ids if m in jar_of and jar_of[m] in got and m not in gone),
-                         "lost": sorted((info(m) for m in lost), key=lambda x: -x["items"]),
-                         "also": sorted((info(m) for m in also), key=lambda x: -x["items"]),
+            kept = [m for m in ids if m in jar_of and jar_of[m] in got and m not in gone]
+            rows.append({"mc": mc, "have": len(kept), "kept": by_name(kept),
+                         # how much of the pack comes along, pillars weighing most (modcards.roles)
+                         "score": round(100 * sum(weight(m) for m in kept) / total),
+                         "pillars_lost": sum(1 for m in gone if role.get(m) == "pillar"),
+                         "lost": by_name(lost), "also": by_name(also),
                          "items_lost": sum(items_by.get(m, 0) for m in gone), "quests_lost": sum(quests.get(m, 0) for m in gone)})
-        return {"has_data": True, "checked": d["checked"], "current": d["current"], "mods": len(ids), "unknown": unknown, "rows": rows}
+        updates = None
+        if "updates" in d:                                 # checks from before this field say nothing about updates
+            updates = sorted(({**info(m), "have": d["jars"][j].get("version"), "new": v}
+                              for j, v in d["updates"].items() for m in d["jars"][j]["mods"] if m in ids),
+                             key=lambda x: x["name"].lower())
+        best = max(rows, key=lambda r: (r["score"], r["mc"]), default=None)
+        return {"has_data": True, "checked": d["checked"], "current": d["current"], "loader": d.get("loader", ""), "mods": len(ids),
+                "unknown": by_name(unknown), "rows": rows, "updates": updates, "best": best and best["mc"],
+                "pillars": sum(1 for m in ids if role.get(m) == "pillar")}
 
     def _pack_mod_ids(self) -> set:
         return {m["id"] for m in self._mod_graph()[0]}
@@ -2164,7 +2235,10 @@ class PackData:
         else:
             sources[item] = {"how": how.strip(), "needs": needs}
         _mapping.save_sources(self.ref.workspace_dir / "sources.json", sources)
+        self.hand_sources = sources
         self._compute_layers()
+        for k in ("_item_ages", "_item_gates", "_age_map", "_item_mods"):     # the ages map reads them too
+            self.__dict__.pop(k, None)
         return None
 
     def _stuck(self, iid: str) -> str:
@@ -2182,27 +2256,17 @@ class PackData:
     def get_tier_board(self) -> dict:
         tiers = self.milestones.get("tiers", [])
         lanes = [{"id": l.get("id"), "name": l.get("name", l.get("id")), "pack": l.get("pack")}
-                 for l in self.milestones.get("lanes", []) if isinstance(l, dict)]
+                 for l in self.milestones.get("lanes", [])
+                 if isinstance(l, dict) and not (l.get("crossover") or l.get("optional"))]
         lane_name = {l["id"]: l["name"] for l in lanes}
         lane_name["shared"] = "Shared"
-        b = self.book()
-        stem_title = {}
-        if b is not None:
-            for g in b.tree()["groups"]:
-                for c in g["chapters"]:
-                    stem_title[c["filename"]] = c["title"]
-
-        import fnmatch
-
-        def chapter_titles(patterns):
-            out = []
-            for pat in patterns or []:
-                hits = [t for stem, t in stem_title.items() if fnmatch.fnmatchcase(stem, pat)]
-                out.extend(hits or [pat])
-            return out
+        placed: dict[int, list[str]] = {}
+        for c in self.age_map()["chapters"]:
+            placed.setdefault(c["age"], []).append(c["title"])
 
         columns: list[dict] = []
-        for tier in tiers:
+        cover = age_coverage(self.milestones)
+        for n, tier in enumerate(tiers):
             tier_id = tier.get("id")
             col_items: list[dict] = []
             seen = set()
@@ -2240,7 +2304,9 @@ class PackData:
             layers = [i["layer"] for i in col_items if i["layer"] is not None and i["kind"] == "gate"]
             columns.append({
                 "id": tier_id, "name": full, "title": title, "detail": rest.rstrip(")"),
-                "chapters": chapter_titles(tier.get("chapters")),
+                "meaning": tier.get("meaning", ""), "lane_neutral": bool(tier.get("lane_neutral")),
+                "coverage": cover.get(tier_id),
+                "chapters": sorted(placed.get(n, []), key=str.lower),
                 "layer_range": [min(layers), max(layers)] if layers else None,
                 "items": col_items,
             })
@@ -2248,10 +2314,11 @@ class PackData:
         return {
             "columns": columns,
             "lanes": lanes,
+            "paths": [{"id": l.get("id"), "name": l.get("name", l.get("id"))} for l in age_paths(self.milestones)],
             "status": self.milestones.get("status"),
             "edited": self.ref.milestones_path.exists(),
             "provisional": True,
-            "note": "Depth is worked out from the recipes: raw materials are depth 0, and an item is one step deeper than the "
+            "note": "Steps are worked out from the recipes: raw materials are 0 steps, and an item is one step more than the "
                     "deepest ingredient of its easiest recipe. It ignores machine and tool requirements for now.",
             "ores_generate": self.layers_config["ores_generate"],
             "layer_count": len(self.layers),
@@ -2266,17 +2333,7 @@ class PackData:
         if path.exists():
             with open(path) as f:
                 self.milestones = json.load(f)
-        self.item_to_tier = {}
-        for tier in self.milestones.get("tiers", []):
-            for entry in tier.get("shared", []):
-                iid = entry.get("item") if isinstance(entry, dict) else entry
-                if iid:
-                    self.item_to_tier[iid] = tier.get("id")
-            for entries in tier.get("cells", {}).values():
-                for entry in entries:
-                    iid = entry.get("item") if isinstance(entry, dict) else entry
-                    if iid:
-                        self.item_to_tier[iid] = tier.get("id")
+        self.index_ages()
 
     # ------------------------------------------------------------------
     # Recipe edits (stored apart from the snapshot, see edits/)
@@ -2286,23 +2343,643 @@ class PackData:
     # Quest book (read from the workspace copy, else the pack repo's)
     # ------------------------------------------------------------------
 
+    def _quests_root(self) -> Path:
+        return self.ref.quests_dir if self.ref.quests_dir.is_dir() else self.ref.repo_quests_dir
+
     def book(self) -> Book | None:
+        """The quest book as the draft has it: the live files with the draft laid over them (PF-74)."""
         if not hasattr(self, "_book"):
-            d = self.ref.quests_dir if self.ref.quests_dir.is_dir() else self.ref.repo_quests_dir
-            self._book = Book(d) if d.is_dir() else None
+            d = self._quests_root()
+            self._book = Book(d, overrides=self.draft_files(), gone=set(self.draft_gone())) if d.is_dir() else None
         return self._book
+
+    def live_book(self) -> Book | None:
+        """The quest book as the files have it, without the draft."""
+        if not hasattr(self, "_live_book"):
+            d = self._quests_root()
+            self._live_book = Book(d) if d.is_dir() else None
+        return self._live_book
+
+    # ---- the draft (quests/draft.py): one per pack, over the live quest files --------------------------------
+    @property
+    def draft_path(self) -> Path:
+        return self.ref.workspace_dir / "edits" / "draft.json"
+
+    def _quest_files(self) -> dict:
+        """The live chapter files: {"texts": {file name: text}, "ids": {file name: chapter id},
+        "typed": {quest id: typed quest}, "home": {quest id: file name}, "lang": lang text or None}."""
+        if "_qfiles" not in self.__dict__:
+            from quests import cleanup, snbt as _snbt
+            root = self._quests_root()
+            texts, ids, typed, home = {}, {}, {}, {}
+            for p in sorted((root / "chapters").glob("*.snbt")) if root.is_dir() else []:
+                t = p.read_text(encoding="utf-8")
+                try:
+                    top = _snbt.loads(t, typed=True)
+                except _snbt.SnbtError:
+                    continue
+                texts[p.stem], ids[p.stem] = t, str(top.get("id"))
+                for q in top.get("quests", []):
+                    if isinstance(q, dict) and "id" in q:
+                        typed[q["id"]], home[q["id"]] = q, p.stem
+            lp = root / "lang" / "en_us.snbt"
+            self._qfiles = {"texts": texts, "ids": ids, "typed": typed, "home": home,
+                            "lang": lp.read_text(encoding="utf-8") if lp.is_file() else None}
+        return self._qfiles
+
+    def draft(self) -> dict:
+        from quests import draft as _draft
+        return _draft.load(self.draft_path)
+
+    @staticmethod
+    def quest_missing(entry: dict, plain: dict) -> list[str]:
+        """What a quest in the draft still lacks before it can go in the game. While anything is missing it is a
+        draft: it stays in the tool and export leaves it out (an edited live quest keeps its live version)."""
+        out = []
+        if not entry.get("chapter"):
+            out.append("chapter")
+        if not plain.get("tasks"):
+            out.append("task")
+        return out
+
+    def draft_ready(self) -> dict:
+        """The draft with its unfinished quests left out: what export writes."""
+        from quests import draft as _draft, snbt as _snbt
+        d = self.draft()
+        keep = {}
+        for qid, e in d["quests"].items():
+            try:
+                plain = _draft.to_plain(_snbt.loads(e["snbt"], typed=True))
+            except _snbt.SnbtError:
+                continue
+            if not self.quest_missing(e, plain):
+                keep[qid] = e
+        return {**d, "quests": keep}
+
+    def draft_files(self, ready_only: bool = False) -> dict[str, str]:
+        """draft_edit_files with the saved layouts laid over every chapter that has one."""
+        from quests import draft as _draft
+        out, lays = self._draft_edit_files(ready_only), self._layout_edits()
+        if lays:
+            f = self._quest_files()
+            made = {c["filename"]: cid for cid, c in self.draft()["chapters"].items()}
+            for fn, cid in {**f["ids"], **made}.items():
+                text = out.get(f"chapters/{fn}.snbt", f["texts"].get(fn))
+                if cid in lays and text is not None and (new := _draft.lay_out(text, lays[cid])) != text:
+                    out[f"chapters/{fn}.snbt"] = new
+        return out
+
+    def _draft_edit_files(self, ready_only: bool = False) -> dict[str, str]:
+        """{path under the quests folder: new text} for every file the draft changes. The tool's own book shows
+        every quest in the draft; export (ready_only) leaves out the drafts that still lack a chapter or a task."""
+        from quests import draft as _draft
+        d = self.draft_ready() if ready_only else self.draft()
+        if not any(d[k] for k in ("quests", "removed", "chapters", "groups", "chapter_edits", "deleted_chapters", "deleted_groups")):
+            return {}
+        f = self._quest_files()
+        gone = set(d["deleted_chapters"])
+        f = {**f, "texts": {fn: t for fn, t in f["texts"].items() if f["ids"][fn] not in gone},
+             "ids": {fn: c for fn, c in f["ids"].items() if c not in gone}}
+        # chapters made in the draft join the live files as empty ones, so their quests go in like any chapter's
+        made = {c["filename"]: (cid, _draft.new_chapter_text(cid, c, f["lang"] is None)) for cid, c in d["chapters"].items()}
+        texts = {**f["texts"], **{fn: t for fn, (_, t) in made.items()}}
+        ids = {**f["ids"], **{fn: cid for fn, (cid, _) in made.items()}}
+        files, lang = _draft.apply(texts, ids, f["lang"], d)
+        for fn, (_, t) in made.items():
+            files.setdefault(fn, t)
+        if f["lang"] is not None and (d["chapters"] or d["groups"] or d["deleted_chapters"] or d["deleted_groups"]):
+            base = lang if lang is not None else f["lang"]
+            for cid in d["deleted_chapters"]:
+                base = _draft._lang_set(base, f"chapter.{cid}.title", None)
+            for gid in d["deleted_groups"]:
+                base = _draft._lang_set(base, f"chapter_group.{gid}.title", None)
+            for cid, c in d["chapters"].items():
+                base = _draft._lang_set(base, f"chapter.{cid}.title", c.get("title") or None)
+            for gid, gr in d["groups"].items():
+                base = _draft._lang_set(base, f"chapter_group.{gid}.title", gr.get("title") or None)
+            lang = base if base != f["lang"] else lang
+        out = {f"chapters/{fn}.snbt": t for fn, t in files.items()}
+        if d["groups"] or d["deleted_groups"]:
+            gp = self._quests_root() / "chapter_groups.snbt"
+            live = gp.read_text(encoding="utf-8") if gp.is_file() else None
+            live = _draft.without_groups(live, set(d["deleted_groups"])) if live else live
+            out["chapter_groups.snbt"] = _draft.with_groups(live, d["groups"], f["lang"] is None) if d["groups"] else live
+        if lang is not None:
+            out["lang/en_us.snbt"] = lang
+        return out
+
+    def draft_gone(self) -> list[str]:
+        """Chapter files the draft deletes (chapters from the game taken out here), as paths under the quests folder."""
+        gone = set(self.draft()["deleted_chapters"])
+        return sorted(f"chapters/{fn}.snbt" for fn, cid in self._quest_files()["ids"].items() if cid in gone)
+
+    def chapter_ids(self) -> set[str]:
+        """Every chapter: the live files' and those made in the draft, less those deleted here."""
+        d = self.draft()
+        return (set(self._quest_files()["ids"].values()) - set(d["deleted_chapters"])) | set(d["chapters"])
+
+    def chapter_new(self, body: dict) -> dict:
+        """Make a chapter in the draft: {title, group}. It goes last in its group."""
+        from quests import draft as _draft
+        title = str(body.get("title") or "").strip()
+        if not title:
+            raise ValueError("a chapter needs a title")
+        group = str(body.get("group") or "")
+        b, f, d = self.book(), self._quest_files(), self.draft()
+        if group and group not in (b.group_order if b else []):
+            raise ValueError("no such chapter group")
+        taken = _draft.taken_ids(list(f["texts"].values()) + [e["snbt"] for e in d["quests"].values()]) | set(d["chapters"])
+        cid = _draft.new_id(taken)
+        order = max((c.get("order_index", 0) for c in (b.chapters.values() if b else []) if (c.get("group") or "") == group), default=-1) + 1
+        names = set(f["texts"]) | {c["filename"] for c in d["chapters"].values()}
+        d["chapters"][cid] = {"title": title, "group": group, "filename": _draft.filename_for(title, names), "order_index": order}
+        self._draft_saved(d)
+        return {"id": cid}
+
+    def group_new(self, body: dict) -> dict:
+        """Make a chapter group in the draft: {title}. It goes last."""
+        from quests import draft as _draft
+        title = str(body.get("title") or "").strip()
+        if not title:
+            raise ValueError("a chapter group needs a title")
+        f, d = self._quest_files(), self.draft()
+        taken = (_draft.taken_ids(list(f["texts"].values()) + [e["snbt"] for e in d["quests"].values()])
+                 | set(d["chapters"]) | set(d["groups"]) | set(self.book().group_order if self.book() else []))
+        gid = _draft.new_id(taken)
+        d["groups"][gid] = {"title": title}
+        self._draft_saved(d)
+        return {"id": gid}
+
+    def group_delete(self, group_id: str) -> dict:
+        """Delete a chapter group. One made in the draft is forgotten (its chapters made here move to no group);
+        one from the game must have no chapters left, and export drops it from chapter_groups.snbt (PF-84)."""
+        d, b = self.draft(), self.book()
+        if group_id not in d["groups"]:
+            if not b or group_id not in b.group_order:
+                raise ValueError("no such chapter group")
+            if any((c.get("group") or "") == group_id for c in b.chapters.values()):
+                raise ValueError("this group still has chapters: move or delete them first")
+            if group_id not in d["deleted_groups"]:
+                d["deleted_groups"].append(group_id)
+            self._draft_saved(d)
+            return {"ok": True}
+        if any(c.get("group") == group_id for c in (self.book().chapters.values() if self.book() else []) if c["id"] not in d["chapters"]):
+            raise ValueError("chapters from the game are in this group: move them first")
+        del d["groups"][group_id]
+        for c in d["chapters"].values():
+            if c.get("group") == group_id:
+                c["group"] = ""
+        self._draft_saved(d)
+        return {"ok": True}
+
+    def chapter_settings(self, chapter_id: str) -> dict:
+        """What the Chapter tab edits: title, icon, group, and where it sits in its group."""
+        b = self.book()
+        for g in b.tree()["groups"]:
+            ids = [c["id"] for c in g["chapters"]]
+            if chapter_id in ids:
+                c = g["chapters"][ids.index(chapter_id)]
+                edited = chapter_id in self.draft()["chapter_edits"]
+                return {"title": c["title"], "icon": c.get("icon"), "group": g["id"], "group_title": g["title"],
+                        "place": ids.index(chapter_id) + 1, "of": len(ids), "edited": edited}
+        return {}
+
+    def _chapter_set(self, d: dict, chapter_id: str, **vals) -> None:
+        """Change a chapter's settings in the draft: straight on a chapter made here, as an edit on one from the game."""
+        if chapter_id in d["chapters"]:
+            d["chapters"][chapter_id].update(vals)
+        else:
+            d["chapter_edits"].setdefault(chapter_id, {}).update(vals)
+
+    def chapter_edit(self, chapter_id: str, body: dict) -> dict:
+        """{title?, icon?: {item} | {image} | null, group?}. A chapter moved to another group goes last in it."""
+        b, d = self.book(), self.draft()
+        if chapter_id not in b.chapters and chapter_id not in d["chapters"]:
+            raise ValueError("no such chapter")
+        vals = {}
+        if "title" in body:
+            t = str(body["title"] or "").strip()
+            if not t:
+                raise ValueError("a chapter needs a title")
+            vals["title"] = t
+        if "icon" in body:
+            ic = body["icon"] or None
+            if ic and not (isinstance(ic, dict) and (ic.get("item") or ic.get("image"))):
+                raise ValueError("an icon is an item or a texture")
+            if ic and ic.get("item") and ic["item"] not in self.items:
+                raise ValueError(f"{ic['item']} is not in this pack")
+            vals["icon"] = {k: ic[k] for k in ("item", "image") if ic.get(k)} if ic else None
+        if "group" in body:
+            g = str(body["group"] or "")
+            if g and g not in b.group_order and g not in d["groups"]:
+                raise ValueError("no such chapter group")
+            if g != self.chapter_settings(chapter_id).get("group"):
+                vals["group"] = g
+                last = [c for gr in b.tree()["groups"] if gr["id"] == g for c in gr["chapters"]]
+                vals["order_index"] = max((self._order_of(c["id"]) for c in last), default=-1) + 1
+        self._chapter_set(d, chapter_id, **vals)
+        self._draft_saved(d)
+        return {"ok": True, "settings": self.chapter_settings(chapter_id)}
+
+    def _order_of(self, chapter_id: str) -> int:
+        c = self.book().chapters.get(chapter_id) or {}
+        return int(c.get("order_index", 0) or 0)
+
+    def chapter_reorder(self, chapter_id: str, step: int) -> dict:
+        """Move a chapter up (-1) or down (+1) in its group: the group's chapters are numbered again 0, 1, 2…"""
+        b, d = self.book(), self.draft()
+        g = next((g for g in b.tree()["groups"] if any(c["id"] == chapter_id for c in g["chapters"])), None)
+        if g is None:
+            raise ValueError("no such chapter")
+        ids = [c["id"] for c in g["chapters"]]
+        i = ids.index(chapter_id)
+        j = max(0, min(len(ids) - 1, i + step))
+        ids.insert(j, ids.pop(i))
+        for n, cid in enumerate(ids):
+            if self._order_of(cid) != n:
+                self._chapter_set(d, cid, order_index=n)
+        self._draft_saved(d)
+        return {"ok": True, "settings": self.chapter_settings(chapter_id)}
+
+    def chapter_delete(self, chapter_id: str) -> dict:
+        """Delete a chapter; its quests stay in the draft with no chapter yet. One made in the draft is forgotten;
+        one from the game is listed in deleted_chapters, and export removes its file (PF-84)."""
+        d = self.draft()
+        if chapter_id not in d["chapters"]:
+            if chapter_id not in self.chapter_ids():
+                raise ValueError("no such chapter")
+            b = self.book()
+            for q in (b.chapters.get(chapter_id, {}).get("quests", []) if b else []):    # its quests wait in the draft
+                e = self.quest_edit(q["id"])
+                if e is not None:
+                    self.quest_save(q["id"], {"quest": e["quest"], "text": e["text"], "chapter": ""})
+            d = self.draft()
+            d["chapter_edits"].pop(chapter_id, None)
+            if chapter_id not in d["deleted_chapters"]:
+                d["deleted_chapters"].append(chapter_id)
+            self._draft_saved(d)
+            return {"ok": True}
+        del d["chapters"][chapter_id]
+        for e in d["quests"].values():
+            if e.get("chapter") == chapter_id:
+                e["chapter"] = ""
+        self._draft_saved(d)
+        return {"ok": True}
+
+    def _draft_saved(self, d: dict) -> None:
+        from quests import draft as _draft
+        _draft.save(self.draft_path, d)
+        for k in ("_book", "_age_map"):
+            self.__dict__.pop(k, None)
+
+    def quest_export_removed(self) -> list[str]:
+        """Files export takes out of the game: the chapters deleted here."""
+        return [f"config/ftbquests/quests/{rel}" for rel in self.draft_gone()]
+
+    def quest_export_files(self) -> dict[str, bytes]:
+        """The draft's quest files for the export package, under the game folder, and the images uploaded here."""
+        out = {f"config/ftbquests/quests/{rel}": t.encode() for rel, t in self.draft_files(ready_only=True).items()}
+        up = self._upload_dir()
+        if up.is_dir():
+            out.update({f"kubejs/assets/{f.relative_to(up).as_posix()}": f.read_bytes() for f in sorted(up.rglob("*.png"))})
+        return out
+
+    # ---- images for icons: the pack's own (kubejs/assets) and ones uploaded here, which export adds to it
+    def _upload_dir(self) -> Path:
+        return Path(self.ref.workspace_dir) / "edits" / "assets"
+
+    def pack_images(self) -> dict:
+        """Every PNG under the pack's kubejs/assets and the uploads, as FTB texture refs, A to Z by name."""
+        out = {}
+        for root, new in ((Path(self.ref.repo_assets_dir), False), (self._upload_dir(), True)):
+            if not root.is_dir():
+                continue
+            for f in root.rglob("*.png"):
+                parts = f.relative_to(root).as_posix().split("/", 1)
+                if len(parts) == 2:
+                    ref = parts[0] + ":" + parts[1]
+                    out[ref] = {"ref": ref, "name": f.stem.replace("_", " ").replace("-", " "), "folder": parts[1].rsplit("/", 1)[0], "new": new}
+        return {"images": sorted(out.values(), key=lambda x: (x["name"].lower(), x["ref"])), "namespace": self._image_namespace()}
+
+    def _image_namespace(self) -> str:
+        """Where uploads go: the pack's own asset namespace (the one with most images that isn't minecraft)."""
+        root = Path(self.ref.repo_assets_dir)
+        counts = {}
+        if root.is_dir():
+            for d in root.iterdir():
+                if d.is_dir() and d.name != "minecraft":
+                    counts[d.name] = sum(1 for _ in d.rglob("*.png"))
+        return max(counts, key=counts.get) if counts else re.sub(r"[^a-z0-9_]", "", self.pack.lower()) or "pack"
+
+    def image_upload(self, body: dict) -> dict:
+        """{name, data: base64 PNG} -> saved under the uploads as <namespace>/textures/chapter_icons/<name>.png."""
+        import base64
+        try:
+            raw = base64.b64decode(str(body.get("data") or "").split(",")[-1], validate=True)
+        except ValueError:
+            raise ValueError("that is not an image") from None
+        if not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("only PNG images work as Minecraft textures")
+        if len(raw) > 2_000_000:
+            raise ValueError("that image is over 2 MB; quest icons are small (16 to 64 pixels)")
+        stem = re.sub(r"[^a-z0-9_]+", "_", Path(str(body.get("name") or "icon")).stem.lower()).strip("_") or "icon"
+        ns = self._image_namespace()
+        folder = self._upload_dir() / ns / "textures" / "chapter_icons"
+        folder.mkdir(parents=True, exist_ok=True)
+        name, n = stem, 2
+        while (folder / f"{name}.png").exists() or (Path(self.ref.repo_assets_dir) / ns / "textures" / "chapter_icons" / f"{name}.png").exists():
+            name, n = f"{stem}_{n}", n + 1
+        (folder / f"{name}.png").write_bytes(raw)
+        return {"ref": f"{ns}:textures/chapter_icons/{name}.png"}
+
+    # ---- the ages map: every chapter placed in an age by its items and what it needs (tierboard.agemap)
+    def item_ages(self) -> dict[str, int]:
+        """item -> the earliest age it can be made in, given the ages' opener items; unmakeable items are absent."""
+        if "_item_ages" not in self.__dict__:
+            from analysis.graph import SnapshotGraph
+            from analysis.tiers import Milestones, compute_tiers
+            snap = next((d / "current.json" for d in (self.ref.capture_dir, self.ref.repo_capture_dir)
+                         if (d / "current.json").exists()), None)
+            try:
+                data = json.loads(snap.read_text(encoding="utf-8")) if snap else None
+                if data is not None:              # what a person mapped on the Mapping page counts as a recipe here too
+                    data.setdefault("recipes", {}).update({f"packforge:by_hand/{r['result']['id']}": r
+                                                           for r in _mapping.source_recipes(self.hand_sources)})
+                self._graph = SnapshotGraph(data) if data is not None else None
+                tiers = compute_tiers(self._graph, Milestones(self.milestones), given={_mapping.WORLD}) if self._graph else {}
+            except (ValueError, KeyError, OSError):
+                tiers = {}
+            self._item_ages = {i: t[0] for i, t in tiers.items()}
+            self._item_gates = {i: t[1] for i, t in tiers.items() if t[1]}
+        return self._item_ages
+
+    # ---- mods needed: what a player must have installed to get each item (analysis.tiers.mods_needed)
+    def item_mods(self) -> dict[str, frozenset[str]]:
+        """item -> the mods on its easiest route; unreachable items are absent. Empty with no capture."""
+        if "_item_mods" not in self.__dict__:
+            from analysis.tiers import mods_needed
+            self.item_ages()                                   # loads the recipe graph
+            by_ns: dict[str, str] = {}
+            for iid, it in self.items.items():
+                by_ns.setdefault(iid.split(":", 1)[0], it.get("mod") or iid.split(":", 1)[0])
+            g = getattr(self, "_graph", None)
+            counts = Counter(it.get("mod") or iid.split(":", 1)[0] for iid, it in self.items.items())
+            self._item_mods = mods_needed(g, lambda ns: by_ns.get(ns, ns), counts.get) if g else {}
+        return self._item_mods
+
+    _NAMESPACED = ("entity", "dimension", "structure", "biome", "advancement")
+
+    def mod_label(self, mod_id: str) -> str:
+        """A mod's name from its jar, as the Mods page shows it."""
+        if "_mod_labels" not in self.__dict__:
+            try:
+                self._mod_labels = {m["id"]: m["name"] for m in self._mod_graph()[0] if m.get("name")}
+            except (OSError, ValueError, KeyError, TypeError):
+                self._mod_labels = {}
+        return self._mod_labels.get(mod_id) or _mod_display(mod_id)
+
+    def mod_ids(self) -> set[str]:
+        """Every mod with items in this pack's capture."""
+        return {(it.get("mod") or iid.split(":", 1)[0]) for iid, it in self.items.items()}
+
+    def quest_mods(self, tasks: list, rewards: list) -> dict:
+        """The mods a quest needs: for each task item, every mod on its easiest route; for rewards, kills,
+        places and advancements, the mod they come from. Minecraft itself is left out.
+        {mods: [{id, name, via: [item names]}], unreachable: [item ids]}"""
+        need, mods = self.item_mods(), {}
+        unreachable: list[str] = []
+
+        def add(mod: str, why: str) -> None:
+            if mod != "minecraft":
+                via = mods.setdefault(mod, [])
+                if why not in via:
+                    via.append(why)
+
+        def ident(v):
+            return v.get("id") if isinstance(v, dict) else v
+        for role, entries in (("task", tasks), ("reward", rewards)):
+            for e in entries or []:
+                iid = ident(e.get("item"))
+                if isinstance(iid, str) and ":" in iid and not iid.startswith("ftbfiltersystem:"):
+                    name = self.name_of(iid)
+                    if role == "task":
+                        if iid in need:
+                            for m in need[iid]:
+                                add(m, name)
+                        elif iid not in unreachable:
+                            unreachable.append(iid)
+                    else:
+                        add((self.items.get(iid) or {}).get("mod") or iid.split(":", 1)[0], name)
+                for k in self._NAMESPACED:
+                    v = ident(e.get(k))
+                    if isinstance(v, str) and ":" in v:
+                        add(v.split(":", 1)[0], v)
+        return {"mods": sorted(({"id": m, "name": self.mod_label(m), "via": v} for m, v in mods.items()),
+                               key=lambda x: x["name"].lower()), "unreachable": unreachable}
+
+    def age_map(self) -> dict:
+        if not hasattr(self, "_age_map"):
+            self._age_map = self._build_age_map()
+        return self._age_map
+
+    @property
+    def violations(self) -> dict:
+        """Quests that ask for an item before the player has been taught the opener item behind it, from the map."""
+        m, out = self.age_map(), []
+        names = [a["name"] for a in m["ages"]]
+        for c in m["chapters"]:
+            for e in c.get("early", []):
+                out.append({"chapter": c["filename"], "quest": e["quest"], "item": e["item"],
+                            "item_tier": e["item_age"], "item_tier_name": names[e["item_age"]],
+                            "chapter_tier": e["reach"], "chapter_tier_name": names[e["reach"]], "milestone": e["gate"],
+                            "reason": f"{self.name_of(e['item'])} needs {self.name_of(e['gate'])}, which no chapter "
+                                      f"before {c['title']} teaches"})
+        unresolved = [{"chapter": c["filename"], "quest": "", "item": u["item"]}
+                      for c in m["chapters"] for u in c["unreachable"]]
+        return {"violations": out, "unresolved": unresolved, "checked": sum(c["quests"] for c in m["chapters"])}
+
+    def _station_ways(self, items: set[str]) -> dict[str, list[list[list[str]]]]:
+        """item -> the ways to make it, each a list of stations (each a list of items, any one will do), for the
+        teach-before-you-assign check. A crafting recipe that fits 2x2 needs no station. An item is left out when it
+        has no recipe, or a recipe of a type nobody has mapped to a station (it can't be checked)."""
+        g = getattr(self, "_graph", None)
+        if g is None:
+            return {}
+        from analysis.layers import CRAFTING_TYPES, Stations, _Resolver, fits_2x2, normalize_type
+        try:
+            st = Stations.load()
+        except (OSError, ValueError):
+            return {}
+        res = _Resolver(g, set(g.items))
+        out: dict[str, list[list[list[str]]]] = {}
+        found = g.loot_drops | g.raw_sources
+        for it in items:
+            if it in found:                                   # picked up, dropped or found: nothing to teach
+                continue
+            ways = []
+            for rid in g.producers.get(it, []):
+                r = g.recipes.get(rid) or {}
+                t = normalize_type(r.get("type"))
+                if t in CRAFTING_TYPES and fits_2x2(r):
+                    ways.append([])
+                elif t in st.recipe_types:
+                    alts = st.recipe_types[t]
+                    if not alts:
+                        ways.append([])
+                    else:                                     # each alternative may need several things at once
+                        firsts = [res.members(a if isinstance(a, str) else a[0]) for a in alts]
+                        group = sorted({m for f in firsts for m in f}, key=lambda m: (len(m), m))   # plainest first
+                        ways.append([group] if group else [])
+                else:
+                    ways = []                                 # an unmapped way to make it: don't guess
+                    break
+            if ways:
+                out[it] = ways
+        return out
+
+    def _build_age_map(self) -> dict:
+        b = self.book()
+        if b is None:
+            return {"ages": [], "paths": [], "chapters": [], "rows": 0, "loops": [], "missing": True}
+        chapters, labels = [], {}
+        from quests import filters
+        self.item_ages()                                   # loads the recipe graph the tags come from
+        graph = getattr(self, "_graph", None)
+        members = (lambda tag: set(graph.tag_members(tag))) if graph is not None else (lambda tag: set())
+        flt = lambda t: filters.read(t.get("filter"), members, self._mod_items)
+        ok = set(self.draft()["repeat_ok"])
+        for g in b.tree()["groups"]:
+            for c in g["chapters"]:
+                full = b.chapter(c["id"]) or {"quests": []}
+                labels[c["id"]] = [{"id": q["id"], "title": q.get("title") or next(
+                    (self.name_of(t["item"]) for t in q["tasks"] if t.get("item") and t["item"] not in FILTER_ITEMS),
+                    "Quest " + q["id"][-4:])} for q in full["quests"]]
+                chapters.append({"id": c["id"], "filename": c["filename"], "title": c["title"], "icon": c["icon"],
+                                 "group": g["title"],
+                                 "quests": [{"id": q["id"], "dependencies": q["dependencies"],
+                                             "dependency_requirement": q.get("dependency_requirement"),
+                                             "min_required_dependencies": q.get("min_required_dependencies"),
+                                             # a smart filter stands for a set of items: a named one is asked
+                                             # for; every one it accepts counts as shown
+                                             "tasks": [i for t in q["tasks"] if t.get("item") for i in
+                                                       (flt(t)[0] if t["item"] in FILTER_ITEMS else [t["item"]])],
+                                             "accepts": sorted({i for t in q["tasks"] if t.get("item") in FILTER_ITEMS
+                                                                for i in flt(t)[1]}),
+                                             "rewards": [r["item"] for r in q["rewards"] if r.get("item")],
+                                             # a repeat asks for the same: the same items in the same counts (PF-86);
+                                             # a quest marked a repeat on purpose matches nothing
+                                             "sig": [t["item"] + "#" + _task_count(t) if t.get("item") and t["item"] not in FILTER_ITEMS
+                                                     else "~filter:" + str(t.get("filter")) if t.get("item")
+                                                     else "~" + t["type"] + ":" + str(next((t[k] for k in (
+                                                         "advancement", "entity", "stat", "dimension", "biome",
+                                                         "structure", "value") if k in t), ""))
+                                                     for t in q["tasks"]] + (["~repeat-ok:" + q["id"]] if q["id"] in ok else [])}
+                                            for q in full["quests"]]})
+        tiers = self.milestones.get("tiers", [])
+        gates = {}
+        for i, t in enumerate(tiers):
+            for e in list(t.get("shared", [])) + [e for es in t.get("cells", {}).values() for e in es]:
+                if isinstance(e, dict) and e.get("kind", "gate") == "gate" and e.get("item"):
+                    gates[e["item"]] = i
+        lanes = [ln for ln in self.milestones.get("lanes", []) if isinstance(ln, dict) and ln.get("id")]
+        ages_of = self.item_ages()
+        asked = {it for c in chapters for q in c["quests"] for it in q["tasks"]}
+        out = age_map_build(tiers, lanes, chapters, ages_of, gates, getattr(self, "_item_gates", {}),
+                            self._station_ways(asked))
+        group = {c["id"]: c["group"] for c in chapters}
+        for c in out["chapters"]:
+            c["group"] = group[c["id"]]
+            c["quest_list"] = labels[c["id"]]
+            if c["driver"]:
+                c["driver_name"] = self.name_of(c["driver"])
+            c["unreachable"] = [{"item": i, "name": self.name_of(i)} for i in c["unreachable"]]
+            for e in c["early"]:
+                e["name"], e["gate_name"] = self.name_of(e["item"]), self.name_of(e["gate"])
+            for e in c["untaught"]:
+                e["name"], e["station_names"] = self.name_of(e["item"]), [self.name_of(x) for x in e["stations"]]
+            for e in c["repeats"]:
+                e["names"] = [self.name_of(x) for x in e["items"]]
+        return out
 
     def quest_tree(self) -> dict:
         b = self.book()
         if b is None:
             return {"groups": [], "errors": [], "missing": True}
-        return {**b.tree(), "violations": self._violation_index()}
+        tree = b.tree()
+        # what each chapter still lacks before it has a place: a chapter group, and an age (from its items or needs)
+        placed = {c["id"]: c.get("placed", True) for c in self.age_map().get("chapters", [])}
+        made, made_groups = self.draft()["chapters"], self.draft()["groups"]
+        for g in tree["groups"]:
+            g["new"] = g["id"] in made_groups
+            g["empty"] = not g["chapters"]                  # a group with no chapters: an orphan to fix before shipping
+            for c in g["chapters"]:
+                c["missing"] = ((["quests"] if not c["quest_count"] else []) + (["group"] if not g.get("id") else [])
+                                + ([] if placed.get(c["id"], True) else ["age"]))
+                c["new"] = c["id"] in made
+        return {**tree, "violations": self._violation_index()}
 
     def _violation_index(self) -> dict:
         out: dict[str, list[dict]] = {}
         for v in self.violations.get("violations", []):
             out.setdefault(f"{v.get('chapter')}:{v.get('quest')}", []).append(v)
         return out
+
+    # ---- the chapters map: which chapters open which, by the quest lines that cross between them
+    def chapter_map(self) -> dict:
+        """{chapters: [{id, title, group, icon, quests, drafts}], links: [{from, to, lines: [{quest, title, needs, needs_title}]}]}.
+        A link from A to B means a quest in B needs a quest in A."""
+        b = self.book()
+        if b is None:
+            return {"chapters": [], "links": []}
+        tree = b.tree()
+        home, title, nodes = {}, {}, []
+        d = self.draft()
+        for g in tree["groups"]:
+            for c in g["chapters"]:
+                ch = self.quest_chapter(c["id"]) or {"quests": []}
+                for q in ch["quests"]:
+                    home[q["id"]], title[q["id"]] = c["id"], q["title"]
+                nodes.append({"id": c["id"], "title": c["title"], "group": g["title"] if g.get("id") else "", "group_id": g["id"],
+                              "icon": c.get("icon"), "quests": len(ch["quests"]),
+                              "drafts": sum(1 for q in ch["quests"] if q["id"] in d["quests"]), "_q": ch["quests"]})
+        links: dict[tuple, list] = {}
+        for n in nodes:
+            for q in n.pop("_q"):
+                for dep in q["dependencies"]:
+                    src = home.get(dep)
+                    if src and src != n["id"]:
+                        links.setdefault((src, n["id"]), []).append(
+                            {"quest": q["id"], "title": q["title"], "needs": dep, "needs_title": title.get(dep, dep)})
+        return {"chapters": nodes, "links": [{"from": a, "to": z, "lines": v} for (a, z), v in links.items()],
+                "groups": [{"id": g["id"], "title": g["title"] if g["id"] else "No group", "chapters": len(g["chapters"])} for g in tree["groups"]]}
+
+    # ---- chapter notes: the builder's own notes on a chapter, kept with the pack's edits
+    @property
+    def chapter_notes_path(self) -> Path:
+        return self.ref.workspace_dir / "edits" / "chapter-notes.json"
+
+    def chapter_notes(self) -> dict[str, str]:
+        try:
+            return json.loads(self.chapter_notes_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def chapter_note_save(self, chapter_id: str, text: str) -> dict:
+        notes = self.chapter_notes()
+        if text.strip():
+            notes[chapter_id] = text
+        else:
+            notes.pop(chapter_id, None)
+        self.chapter_notes_path.parent.mkdir(parents=True, exist_ok=True)
+        self.chapter_notes_path.write_text(json.dumps(notes, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        return {"ok": True}
+
+    def quest_move(self, quest_id: str, chapter: str) -> dict:
+        """Put a quest in another chapter, or in none (it becomes a draft); everything else stays as it is."""
+        e = self.quest_edit(quest_id, "draft")
+        if e is None:
+            raise ValueError("no such quest")
+        return self.quest_save(quest_id, {"quest": e["quest"], "text": e["text"], "chapter": chapter})
 
     # ---- quest layout templates
     @property
@@ -2318,6 +2995,26 @@ class PackData:
     def _write_layout_edits(self, chapters: dict):
         self.layout_path.parent.mkdir(parents=True, exist_ok=True)
         self.layout_path.write_text(json.dumps({"version": 1, "chapters": chapters}, indent=1), encoding="utf-8")
+        for k in ("_book", "_age_map"):
+            self.__dict__.pop(k, None)
+
+    def layout_all(self, w: float = 28.0, h: float = 18.0) -> dict:
+        """Every chapter drawn again: in the shape picked for it, else Auto. {"done": how many, "split": [{id, title, count}] too busy for one clean screen}."""
+        from concurrent.futures import ProcessPoolExecutor
+        chapters = [ch for cid in self.book().chapters if (ch := self._raw_chapter(cid)) and ch["quests"]]
+        small = [{"autofocus_id": ch.get("autofocus_id"), "quests": [
+            {k: q.get(k) for k in ("id", "x", "y", "size", "dependencies")} for q in ch["quests"]]} for ch in chapters]
+        order = sorted(range(len(small)), key=lambda i: -len(small[i]["quests"]))
+        picked = {cid: e.get("pattern") for cid, e in self._layout_edits().items()}
+        with ProcessPoolExecutor(4) as pool:
+            jobs = {i: pool.submit(auto_layout, small[i], w, h, picked.get(chapters[i]["id"])) for i in order}
+            got = {i: j.result() for i, j in jobs.items()}
+        edits = self._layout_edits()
+        for i, r in got.items():
+            edits[chapters[i]["id"]] = {k: r[k] for k in ("pattern", "positions", "sigil", "autofocus")}
+        self._write_layout_edits(edits)
+        return {"done": len(got), "split": [{"id": ch["id"], "title": ch.get("title") or ch["filename"], "count": len(ch["quests"])}
+                                            for i, ch in enumerate(chapters) if got[i]["split"]]}
 
     def _raw_chapter(self, chapter_id: str) -> dict | None:
         b = self.book()
@@ -2330,7 +3027,7 @@ class PackData:
         g = graph_of(ch)
         sug, why = suggest_pattern(g) if g.quests else (None, "empty chapter")
         applied = self._layout_edits().get(chapter_id)
-        if applied and applied.get("autofocus"):
+        if applied and "autofocus" in applied:
             g.autofocus = applied["autofocus"]
         cur_pos = dict(applied["positions"]) if applied else {q.id: (q.x, q.y) for q in g.quests}
         cur_pos = {i: tuple(cur_pos.get(i, (q.x, q.y))) for i, q in ((q.id, q) for q in g.quests)}
@@ -2339,7 +3036,8 @@ class PackData:
                 "autofocus": applied.get("autofocus") if applied else ch.get("autofocus_id"),
                 "current": _layout_score(g, cur_pos, "ltr", w, h, own_focus=True) if g.quests else None,
                 "sigil_pinned": bool(applied and applied.get("sigil")),
-                "patterns": [{"pattern": k, "label": v[0], "blurb": v[1]} for k, v in PATTERN_INFO.items()]}
+                "patterns": [{"pattern": k, "label": v[0], "blurb": v[1]} for k, v in PATTERN_INFO.items()
+                             if k in offered(g) or (applied and k == applied["pattern"])]}
 
     def layout_template(self, chapter_id: str, pattern: str, w: float, h: float) -> dict | None:
         if pattern not in PATTERN_INFO:
@@ -2352,7 +3050,7 @@ class PackData:
         pos = self._layout_cache.get(key)
         if pos is None:
             pos = _layout_fn(g, pattern) if g.quests else {}
-            if pos:
+            if pos and pattern != "flow" and pattern not in _LAYOUT_SHAPES:
                 pos = _compact_layout(g, pos, pattern)
             self._layout_cache[key] = pos
         label, blurb = PATTERN_INFO[pattern]
@@ -2368,7 +3066,7 @@ class PackData:
         ch = self._raw_chapter(chapter_id)
         g = graph_of(ch)
         pos = {i: tuple(p) for i, p in t["positions"].items()}
-        g.autofocus = (t["score"] or {}).get("focus") or g.autofocus
+        g.autofocus = (t["score"] or {}).get("focus")
         sx, sy = sigil_centre(g, pos)
         edits[chapter_id] = {"pattern": pattern, "positions": t["positions"], "sigil": [sx, sy], "autofocus": g.autofocus}
         self._write_layout_edits(edits)
@@ -2391,7 +3089,7 @@ class PackData:
                 if q["id"] in pos:
                     q["x"], q["y"] = pos[q["id"]]
             ch["layout"] = applied["pattern"]
-            if applied.get("autofocus"):
+            if "autofocus" in applied:
                 ch["autofocus_id"] = applied["autofocus"]
             if applied.get("sigil"):     # the badge follows the screen frame, so it keeps its place in the corner
                 for im in ch["images"]:
@@ -2415,66 +3113,399 @@ class PackData:
         return ch
 
     # ---- quest map (chapters and the links between them) and the list of every quest
-    def quest_map(self) -> dict:
-        b = self.book()
-        if b is None:
-            return {"nodes": [], "edges": [], "errors": []}
-        tree = b.tree()
-        chapters = {}
-        for g in tree["groups"]:
-            for c in g["chapters"]:
-                chapters[c["id"]] = {**c, "group": g["id"], "group_title": g["title"]}
-        home = {}
-        full = {cid: b.chapter(cid) for cid in chapters}
-        for cid, ch in full.items():
-            for q in ch["quests"]:
-                home.setdefault(q["id"], cid)
-        edges: dict = {}
-        missing = 0
-        for cid, ch in full.items():
-            for q in ch["quests"]:
-                for d in q["dependencies"]:
-                    src = home.get(d)
-                    if src is None:
-                        missing += 1
-                    elif src != cid:
-                        edges[(src, cid)] = edges.get((src, cid), 0) + 1
-        # layers: longest path from a chapter nothing leads into; links that close a loop are skipped
-        succ: dict = {}
-        for (a, c) in edges:
-            succ.setdefault(a, []).append(c)
-        layer, state = {c: 0 for c in chapters}, {}
-        back = set()
+    def quest_page(self, quest_id: str) -> dict | None:
+        """One quest with everything about it (PF-71): its tasks and rewards, the quests it needs and that need it,
+        what it relies on and who shows each thing first, and its problems. The checks come from the ages map."""
+        m = self.age_map()
+        qv = (m.get("quests") or {}).get(quest_id)
+        if qv is None:
+            return None
+        ch = self.quest_chapter(qv["chapter"])
+        q = next((x for x in (ch or {}).get("quests", []) if x["id"] == quest_id), None)
+        if ch is None or q is None:
+            return None
+        chap = {c["id"]: c for c in m["chapters"]}
+        title_of = {}
+        for cid in {qv["chapter"], *(m["quests"][x]["chapter"] for x in qv["needs"] + qv["needed_by"])}:
+            for x in (self.quest_chapter(cid) or {}).get("quests", []):
+                title_of[x["id"]] = x["title"]
 
-        def visit(n):
-            state[n] = 1
-            for m in succ.get(n, []):
-                if state.get(m) == 1:
-                    back.add((n, m))
-                    continue
-                if state.get(m) is None:
-                    visit(m)
-            state[n] = 2
-        for c in chapters:
-            if c not in state:
-                visit(c)
-        order = [c for c in chapters]
-        changed = True
-        for _ in range(len(chapters) + 1):
-            if not changed:
-                break
-            changed = False
-            for (a, c) in edges:
-                if (a, c) in back:
-                    continue
-                if layer[c] < layer[a] + 1:
-                    layer[c] = layer[a] + 1
-                    changed = True
-        nodes = [{"id": c["id"], "title": c["title"], "icon": c["icon"], "quests": c["quest_count"],
-                  "group": c["group"], "group_title": c["group_title"], "layer": layer[c["id"]]} for c in chapters.values()]
-        return {"nodes": nodes,
-                "edges": [{"from": a, "to": c, "count": n, "loop": (a, c) in back} for (a, c), n in edges.items()],
-                "missing_dependencies": missing, "errors": tree["errors"]}
+        def ref(qid: str) -> dict:
+            cid = m["quests"][qid]["chapter"]
+            return {"id": qid, "title": title_of.get(qid, qid), "chapter": cid, "chapter_title": chap[cid]["title"],
+                    "same": cid == qv["chapter"]}
+
+        problems = []
+        for pr in qv["problems"]:
+            pr = dict(pr)
+            for k in ("item", "needs"):
+                if pr.get(k):
+                    pr[k + "_name"] = self.name_of(pr[k])
+            if pr["kind"] == "repeat":
+                pr["quest_title"] = self._quest_title(pr["quest"])
+                pr["chapter_title"] = chap[pr["chapter"]]["title"]
+            if pr.get("teachers"):
+                pr["teachers"] = [{"id": t, "title": chap[t]["title"]} for t in pr["teachers"]]
+            problems.append(pr)
+        relies = []
+        for r in qv["relies"]:
+            r = {**r, "name": self.name_of(r["item"]),
+                 "age_name": m["ages"][r["age"]]["name"] if r["age"] is not None and r["age"] < len(m["ages"]) else None,
+                 "stations": [{**st, "name": self.name_of(st["item"]),
+                               "shown_by": st["shown_by"] and ref(st["shown_by"]) if st["shown_by"] != quest_id else {"self": True}}
+                              for st in r["stations"]]}
+            if r["gate"]:
+                g = r["gate"]
+                r["gate"] = {**g, "name": self.name_of(g["item"]),
+                             "shown_by": (ref(g["shown_by"]) if g["shown_by"] != quest_id else {"self": True}) if g["shown_by"] else None}
+            relies.append(r)
+        c = chap[qv["chapter"]]
+        ages = m["ages"]
+        return {**q, "chapter": {"id": c["id"], "title": c["title"], "filename": c["filename"], "path": c["path"],
+                                 "path_name": next((p["name"] for p in m["paths"] if p["id"] == c["path"]), c["path"]),
+                                 "age": c["age"], "age_name": ages[c["age"]]["name"] if c["age"] < len(ages) else ""},
+                "age": qv["age"], "age_name": ages[qv["age"]]["name"] if qv["age"] < len(ages) else "",
+                "needs": [ref(x) for x in qv["needs"]], "needed_by": [ref(x) for x in qv["needed_by"]],
+                "before": qv["before"], "relies": relies, "problems": problems}
+
+    def chapter_page(self, chapter_id: str, packs: dict | None = None) -> dict | None:
+        """One quest chapter with everything about it (PF-72): its art, icon and label, where it sits among the
+        chapters, its quests in an order that works with each one's problems, and the chapter's own checks."""
+        from quests.order import quest_order
+        ch = self.quest_chapter(chapter_id)
+        m = self.age_map()
+        chap = {c["id"]: c for c in m.get("chapters", [])}
+        c = chap.get(chapter_id)
+        if ch is None or c is None:
+            return None
+        b = self.book()
+        group = next((g["title"] for g in b.tree()["groups"] if any(x["id"] == chapter_id for x in g["chapters"])), "")
+        brief = lambda i: {"id": i, "title": chap[i]["title"], "age": chap[i]["age"], "path": chap[i]["path"]}
+        byq = {q["id"]: q for q in ch["quests"]}
+        qv = m.get("quests") or {}
+        quests = []
+        for o in quest_order(ch["quests"]):
+            q = byq[o["id"]]
+            probs = (qv.get(q["id"]) or {}).get("problems", [])
+            kinds: dict[str, int] = {}
+            for p in probs:
+                kinds[p["kind"]] = kinds.get(p["kind"], 0) + 1
+            quests.append({**o, "title": q["title"], "auto_title": q.get("auto_title", False), "icon": q["icon"],
+                           "optional": q["optional"], "problems": kinds,
+                           "tasks": len(q["tasks"]), "deps": len(q["dependencies"]),
+                           "after": [byq[d]["title"] for d in q["dependencies"] if d in byq and d != q["id"]]})
+        ages = m["ages"]
+        names = lambda ids: [{"id": i, "title": chap[i]["title"]} for i in ids if i in chap]
+        # every mod its quests need, with how many quests need each; then which captured packs could hold it
+        need: dict[str, dict] = {}
+        items: set[str] = set()
+        for q in ch["quests"]:
+            qm = self.quest_mods(q["tasks"], q["rewards"])
+            for x in qm["mods"]:
+                e = need.setdefault(x["id"], {"id": x["id"], "name": x["name"], "quests": 0, "via": []})
+                e["quests"] += 1
+                e["via"] += [v for v in x["via"] if v not in e["via"]]
+            items |= {t["item"] for t in q["tasks"] if isinstance(t.get("item"), str) and ":" in t["item"]
+                      and not t["item"].startswith("ftbfiltersystem:")}
+        fits = []
+        for name, other in sorted((packs or {}).items()):
+            if other is None or not other.items:
+                fits.append({"pack": name, "captured": False})
+                continue
+            have = other.mod_ids()
+            reach = other.item_mods()
+            fits.append({"pack": name, "captured": True, "here": other is self,
+                         "missing_mods": [{"id": x, "name": need[x]["name"]} for x in sorted(need) if x not in have],
+                         "missing_items": [{"id": i, "name": self.name_of(i)} for i in sorted(items) if i not in other.items],
+                         "untraced": [{"id": i, "name": self.name_of(i)} for i in sorted(items) if i in other.items and i not in reach]})
+        return {
+            "id": ch["id"], "filename": ch["filename"], "title": ch["title"], "group": group, "icon": ch["icon"],
+            "images": ch["images"], "progression_mode": ch.get("progression_mode"),
+            "age": c["age"], "age_name": ages[c["age"]]["name"] if c["age"] < len(ages) else "",
+            "path": c["path"], "path_name": next((p["name"] for p in m["paths"] if p["id"] == c["path"]), c["path"]),
+            "opener": c["opener"], "why": c["why"], "driver": c["driver"], "driver_name": c.get("driver_name"),
+            "rule": c["rule"],
+            "needs": [brief(i) for i in c["needs"] if i in chap],
+            "needed_by": [brief(o["id"]) for o in m["chapters"] if chapter_id in o["needs"]],
+            "quests": quests,
+            "mods": sorted(need.values(), key=lambda x: (-x["quests"], x["name"].lower())), "fits": fits,
+            "notes": self.chapter_notes().get(chapter_id, ""), "new": chapter_id in self.draft()["chapters"],
+            "settings": self.chapter_settings(chapter_id),
+            "drafts": sum(1 for q in ch["quests"] if q["id"] in self.draft()["quests"]),
+            "checks": {"dupes": names(c["dupes"]), "loops": names(c["loops"]), "suggest": names(c["suggest"]),
+                       "repeats": len(c["repeats"]), "untaught": c["untaught"], "early": c["early"],
+                       "unreachable": c["unreachable"]},
+        }
+
+    # ---- quest builder (PF-74): one quest, as live or as the draft has it, and edits to it --------------------
+    _TEXT_INLINE = {"title": "title", "subtitle": "subtitle", "description": "description"}
+
+    def _chapters_brief(self, b) -> list[dict]:
+        out = [{"id": c["id"], "title": c["title"], "group": g["title"]} for g in b.tree()["groups"] for c in g["chapters"]]
+        return sorted(out, key=lambda c: c["title"].lower())
+
+    _CHOICE_FIELD = {"entity": "entity", "advancement": "advancement", "biome": "biome", "structure": "structure",
+                     "dimension": "dimension", "stage": "stage", "observe": "to_observe"}
+
+    def quest_choices(self, kind: str) -> dict:
+        """What a quest task field can name, for the builder's suggestions: mobs, advancements, biomes, structures,
+        dimensions or game stages. From the capture where it has them, plus every value the quest book already uses
+        (so a pack with no capture still gets the ones its quests name). [{id, name, mod, used}] A to Z."""
+        from quests import draft as _draft
+        field = self._CHOICE_FIELD.get(kind)
+        if not field:
+            return {"kind": kind, "choices": []}
+        pretty = lambda i: _display_name(i)[1]
+        out: dict[str, dict] = {}
+
+        def add(i, name=None):
+            if isinstance(i, str) and i and i not in out:
+                out[i] = {"id": i, "name": name or pretty(i), "mod": i.split(":")[0] if ":" in i else "", "used": 0}
+        if kind == "entity":
+            eggs = {i[: -len("_spawn_egg")]: self.name_of(i).replace(" Spawn Egg", "") for i in self.items if i.endswith("_spawn_egg")}
+            for e in self._cap_json("entities.json").get("entities", []):
+                if e.get("category") not in ("misc", None):
+                    add(e["id"], eggs.get(e["id"]))
+            for i, n in eggs.items():
+                add(i, n)
+        elif kind == "advancement":
+            for i in self._cap_json("advancements.json").get("advancements", {}):
+                if "recipes/" not in i:
+                    add(i)
+        elif kind == "biome":
+            for b in self._cap_json("biomes.json").get("biomes", []):
+                add(b["id"])
+        elif kind in ("structure", "dimension"):
+            if kind == "dimension":
+                for i in ("minecraft:overworld", "minecraft:the_nether", "minecraft:the_end"):
+                    add(i)
+            for x in self._cap_json("worldgen.json").get(kind + "s", []):
+                add(x["id"])
+        elif kind == "observe":
+            for i in self.items:
+                add(i, self.name_of(i))
+        for q in self._quest_files()["typed"].values():
+            for t in _draft.to_plain(q).get("tasks", []):
+                v = t.get(field)
+                if isinstance(v, str) and v:
+                    add(v)
+                    out[v]["used"] += 1
+        return {"kind": kind, "choices": sorted(out.values(), key=lambda c: (c["name"].lower(), c["id"]))}
+
+    def quest_edit(self, quest_id: str, view: str = "draft") -> dict | None:
+        """{id, chapter, state, quest (the raw quest as plain JSON, text keys apart), text, names, chapters}."""
+        from quests import draft as _draft, snbt as _snbt
+        d, f = self.draft(), self._quest_files()
+        live_q = f["typed"].get(quest_id)
+        entry = d["quests"].get(quest_id)
+        if view == "live" or entry is None:
+            if live_q is None:
+                return None
+            raw, cid = _draft.to_plain(live_q), f["ids"][f["home"][quest_id]]
+            lang = Book(self._quests_root()).lang if f["lang"] is not None else {}
+            text = {k: lang.get(f"quest.{quest_id}.{lk}", raw.get(k)) for k, lk in _draft._LANG_KEYS.items()}
+        else:
+            raw, cid = _draft.to_plain(_snbt.loads(entry["snbt"], typed=True)), entry["chapter"]
+            text = {k: entry.get("text", {}).get(k, raw.get(k)) for k in _draft._LANG_KEYS}
+        for k in self._TEXT_INLINE:
+            raw.pop(k, None)
+        if isinstance(text.get("description"), str):
+            text["description"] = [text["description"]]
+        state = ("removed" if quest_id in d["removed"] else "new" if live_q is None
+                 else "changed" if entry is not None else "live")
+        b = self.book() or self.live_book()
+        chap = {c["id"]: c for c in self._chapters_brief(b)}
+        names = {}
+        def walk(v):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    if k == "id" and isinstance(x, str) and ":" in x:
+                        names[x] = self.name_of(x)
+                    walk(x)
+            elif isinstance(v, list):
+                for x in v:
+                    walk(x)
+        walk(raw)
+        deps = {}
+        for c in (b.chapters.values() if b else []):
+            for q in c.get("quests", []):
+                deps[q["id"]] = {"title": self._title_in(b, q), "chapter": c["id"]}
+        for qid, e in d["quests"].items():
+            if e["chapter"] == "" and qid not in deps:
+                deps[qid] = {"title": e.get("text", {}).get("title") or "Quest " + qid[-4:], "chapter": ""}
+        opens = [{"id": q, "title": v["title"], "chapter": chap.get(v["chapter"], {}).get("title", "")}
+                 for q, v in deps.items() for c in [b.chapters.get(v["chapter"]) if b else None] if c
+                 for x in c.get("quests", []) if x["id"] == q and quest_id in (x.get("dependencies") or [])]
+        return {"id": quest_id, "view": "live" if view == "live" or entry is None else "draft", "state": state,
+                "chapter": cid, "chapter_title": chap.get(cid, {}).get("title", "") if cid else "",
+                "quest": raw, "text": text, "names": names, "chapters": list(chap.values()),
+                "needs": [{"id": x, "title": deps.get(x, {}).get("title", x),
+                           "chapter": chap.get(deps.get(x, {}).get("chapter"), {}).get("title", "")}
+                          for x in raw.get("dependencies", [])],
+                "opens": opens, "repeat_ok": quest_id in d["repeat_ok"],
+                "quests": sorted(({"id": q, "title": v["title"], "chapter": chap.get(v["chapter"], {}).get("title", "")}
+                                  for q, v in deps.items() if q != quest_id), key=lambda x: x["title"].lower()),
+                "has_lang": f["lang"] is not None,
+                "mods": self.quest_mods(raw.get("tasks", []), raw.get("rewards", [])),
+                "problems": self._quest_problems(quest_id, raw, cid, set(deps)) if view != "live" or entry is None else [],
+                "filters": {t["id"]: self.filter_info(((t.get("item") or {}).get("components") or {}).get("ftbfiltersystem:filter"))
+                            for t in raw.get("tasks", []) if isinstance(t.get("item"), dict)
+                            and t["item"].get("id") in FILTER_ITEMS}}
+
+    def _title_in(self, b, q: dict) -> str:
+        t = b._text(f"quest.{q['id']}.title", q.get("title"))
+        if t:
+            return str(t)
+        it = next((x.get("item") for x in q.get("tasks", []) if isinstance(x.get("item"), dict)), None)
+        return self.name_of(it["id"]) if it and it.get("id") and it["id"] not in FILTER_ITEMS else "Quest " + q["id"][-4:]
+
+    def _quest_problems(self, quest_id: str, raw: dict, chapter: str, known: set[str]) -> list[dict]:
+        """The quest's own problems (quests/checks.py), then what the whole-pack checks find (the ages map, which
+        reads the draft)."""
+        from quests import checks
+        items = set(self.items)
+        own = checks.check({**raw, "id": quest_id}, in_pack=items.__contains__,
+                           filter_readable=lambda e: self.filter_info(e)["readable"], known=known, chapter=chapter)
+        for pr in own:
+            if pr.get("item"):
+                pr["item_name"] = self.name_of(pr["item"])
+        pack = (self.quest_page(quest_id) or {}).get("problems", []) if chapter else []
+        return own + [pr for pr in pack if pr["kind"] != "untraced" or not any(o["kind"] == "not_in_pack" and o.get("item") == pr["item"] for o in own)]
+
+    def _mod_items(self, mod: str) -> set[str]:
+        return {i for i in self.items if i.startswith(mod + ":")}
+
+    def filter_info(self, expr: str | None = None, tree: dict | None = None) -> dict:
+        """A smart filter for the page: its tree, the expression FTB stores, it in words, and what it accepts."""
+        from quests import filters
+        n = tree if tree is not None else filters.parse(expr)
+        self.item_ages()                                   # loads the recipe graph the tags come from
+        graph = getattr(self, "_graph", None)
+        members = (lambda t: set(graph.tag_members(t))) if graph is not None else (lambda t: set(self.tags.get("item", {}).get(t, [])))
+        got = filters.accepts(n, members, self._mod_items)
+        names = sorted(got, key=lambda i: self.name_of(i).lower()) if got else []
+        return {"tree": n, "text": filters.text(n), "say": filters.say(n, self.name_of),
+                "readable": got is not None, "count": len(got) if got is not None else None,
+                "some": [{"id": i, "name": self.name_of(i)} for i in names[:12]]}
+
+    def quest_save(self, quest_id: str, body: dict) -> dict:
+        """Save a quest into the draft: body {quest (plain), text {title, subtitle, description}, chapter}."""
+        from quests import draft as _draft
+        d, f = self.draft(), self._quest_files()
+        q = dict(body.get("quest") or {})
+        q["id"] = quest_id
+        for k in self._TEXT_INLINE:
+            q.pop(k, None)
+        text = {k: body.get("text", {}).get(k) for k in _draft._LANG_KEYS}
+        if not f["lang"]:                      # no lang file: FTB keeps the text in the quest itself
+            for k, v in text.items():
+                if v:
+                    q[k] = v
+            text = {}
+        chapter = body.get("chapter", d["quests"].get(quest_id, {}).get("chapter",
+                                                                         f["ids"].get(f["home"].get(quest_id, ""), "")))
+        if chapter and chapter not in self.chapter_ids():
+            raise ValueError("no such chapter")
+        if chapter and quest_id not in f["typed"] and "x" not in q:          # new in a chapter: put it below the rest
+            ys = [float(x.get("y", 0)) for x in (self.live_book().chapters.get(chapter, {}).get("quests", []))]
+            q["x"], q["y"] = 0.0, (max(ys) + 2.0 if ys else 0.0)
+        d["quests"][quest_id] = {"chapter": chapter or "", "snbt": _draft.quest_snbt(q, f["typed"].get(quest_id)), "text": text}
+        if quest_id in d["removed"]:
+            d["removed"].remove(quest_id)
+        self._draft_saved(d)
+        return self.quest_edit(quest_id)
+
+    def quest_new(self, body: dict) -> dict:
+        from quests import draft as _draft
+        f, d = self._quest_files(), self.draft()
+        taken = _draft.taken_ids(list(f["texts"].values()) + [e["snbt"] for e in d["quests"].values()])
+        qid = _draft.new_id(taken)
+        tasks, rewards = [], []
+        item = body.get("item")
+        if isinstance(item, str) and item:                 # made from an item's page: it starts by asking for it or giving it
+            taken.add(qid)
+            entry = {"id": _draft.new_id(taken), "type": "item", "item": {"count": 1, "id": item}}
+            (rewards if body.get("role") == "reward" else tasks).append(entry)
+        return self.quest_save(qid, {"quest": {"tasks": tasks, "rewards": rewards, "dependencies": [], "shape": ""},
+                                     "text": {"title": body.get("title") or "New quest"}, "chapter": body.get("chapter", "")})
+
+    def quest_new_ids(self, n: int) -> list[str]:
+        """Fresh ids for tasks and rewards made on the page."""
+        from quests import draft as _draft
+        f, d = self._quest_files(), self.draft()
+        taken = _draft.taken_ids(list(f["texts"].values()) + [e["snbt"] for e in d["quests"].values()])
+        return [_draft.new_id(taken) for _ in range(max(1, min(n, 50)))]
+
+    def quest_repeat_ok(self, quest_id: str, on: bool) -> dict:
+        """Mark a quest a repeat on purpose (PF-86): the repeat check passes it over. Kept in the draft only;
+        export never writes it."""
+        d = self.draft()
+        if self.quest_edit(quest_id) is None:
+            raise ValueError("no such quest")
+        if on and quest_id not in d["repeat_ok"]:
+            d["repeat_ok"].append(quest_id)
+        elif not on and quest_id in d["repeat_ok"]:
+            d["repeat_ok"].remove(quest_id)
+        self._draft_saved(d)
+        return {"ok": True, "repeat_ok": on}
+
+    def quest_revert(self, quest_id: str) -> dict | None:
+        d = self.draft()
+        d["quests"].pop(quest_id, None)
+        if quest_id in d["removed"]:
+            d["removed"].remove(quest_id)
+        self._draft_saved(d)
+        return self.quest_edit(quest_id)
+
+    def _needed_by(self, quest_id: str) -> list[str]:
+        """Quests, placed or not, whose dependencies name this one (draft laid over the files)."""
+        b, d = self.book(), self.draft()
+        out = [q["id"] for c in (b.chapters.values() if b else []) for q in c.get("quests", [])
+               if quest_id in (q.get("dependencies") or [])]
+        for qid, e in d["quests"].items():
+            if e["chapter"] == "" and qid not in out and quest_id in (self.quest_edit(qid) or {}).get("quest", {}).get("dependencies", []):
+                out.append(qid)
+        return [q for q in out if q != quest_id and q not in d["removed"]]
+
+    def quest_remove(self, quest_id: str, keep: str = "") -> dict:
+        """Take a quest out (PF-85). Quests that needed it are not left needing a quest that is gone:
+        they need `keep` (when given) and what the removed quest needed, so the chain into them holds."""
+        before = self.quest_edit(quest_id)
+        if keep and (keep == quest_id or self.quest_edit(keep) is None):
+            raise ValueError("no such quest to keep")
+        its = (before or {}).get("quest", {}).get("dependencies", []) if before else []
+        instead = list(dict.fromkeys(([keep] if keep else []) + [x for x in its if x != quest_id]))
+        repointed = []
+        for u in self._needed_by(quest_id):
+            e = self.quest_edit(u)
+            if e is None:
+                continue
+            q = e["quest"]
+            new = list(dict.fromkeys(x for y in q.get("dependencies", []) for x in (instead if y == quest_id else [y]) if x != u))
+            if new:
+                q["dependencies"] = new
+            else:
+                q.pop("dependencies", None)
+            self.quest_save(u, {"quest": q, "text": e["text"]})
+            repointed.append(u)
+        self._quest_cut(quest_id)
+        return {"ok": True, "repointed": repointed, "instead": instead}
+
+    def _quest_cut(self, quest_id: str) -> None:
+        d = self.draft()
+        if quest_id in self._quest_files()["typed"]:
+            if quest_id not in d["removed"]:
+                d["removed"].append(quest_id)
+            d["quests"].pop(quest_id, None)
+        else:
+            d["quests"].pop(quest_id, None)          # draft only: just forget it
+        self._draft_saved(d)
+
+    def _quest_title(self, quest_id: str) -> str:
+        m = self.age_map()
+        cid = (m.get("quests") or {}).get(quest_id, {}).get("chapter")
+        q = next((x for x in (self.quest_chapter(cid) or {}).get("quests", []) if x["id"] == quest_id), None) if cid else None
+        return q["title"] if q else quest_id
 
     def quest_list(self) -> dict:
         b = self.book()
@@ -2483,6 +3514,18 @@ class PackData:
         tree = b.tree()
         rows, chapters = [], []
         known = set()
+        from quests import draft as _draft, snbt as _snbt
+        d, live_ids = self.draft(), self._quest_files()["typed"]
+        def _mark(qid: str) -> dict:
+            """where a quest stands against the game: new or changed in the tool, and what it still lacks"""
+            e = d["quests"].get(qid)
+            if e is None:
+                return {}
+            try:
+                plain = _draft.to_plain(_snbt.loads(e["snbt"], typed=True))
+            except _snbt.SnbtError:
+                plain = {}
+            return {"state": "changed" if qid in live_ids else "new", "missing": self.quest_missing(e, plain)}
         for g in tree["groups"]:
             for c in g["chapters"]:
                 chapters.append({"id": c["id"], "title": c["title"], "group": g["title"]})
@@ -2496,8 +3539,28 @@ class PackData:
                                  "optional": q["optional"], "icon": q["icon"], "shape": q["shape"],
                                  "tasks": [t.get("type") for t in q["tasks"]], "rewards": [t.get("type") for t in q["rewards"]],
                                  "item": next((t["item"] for t in q["tasks"] if t.get("item")), None),
-                                 "deps": len(q["dependencies"]), "problems": len(q["violations"])})
-        return {"quests": rows, "chapters": chapters, "unplaced": [], "errors": tree["errors"]}
+                                 "deps": len(q["dependencies"]), "problems": len(q["violations"]),
+                                 "find": _quest_find_text(q["tasks"] + q["rewards"], self.name_of), **_mark(q["id"]),
+                                 "mods": [x["name"] for x in self.quest_mods(q["tasks"], q["rewards"])["mods"]]})
+        # quests built in the draft with no chapter yet: kept for later, listed so they can be given one
+        unplaced = []
+        for qid, e in d["quests"].items():
+            if e.get("chapter") or qid in known or qid in d["removed"]:
+                continue
+            try:
+                q = _draft.to_plain(_snbt.loads(e["snbt"], typed=True))
+            except _snbt.SnbtError:
+                continue
+            ic = q.get("icon")
+            item = next((t["item"]["id"] for t in q.get("tasks", []) if isinstance(t.get("item"), dict) and t["item"].get("id")), None)
+            unplaced.append({"id": qid, "title": (e.get("text") or {}).get("title") or "Untitled quest", "auto_title": False,
+                             "chapter": "", "chapter_title": "", "group": "No chapter yet", "optional": bool(q.get("optional")),
+                             "icon": {"item": (ic.get("id") if isinstance(ic, dict) else ic) or item} if (ic or item) else None, "shape": q.get("shape", ""),
+                             "tasks": [t.get("type") for t in q.get("tasks", [])], "rewards": [t.get("type") for t in q.get("rewards", [])],
+                             "item": item, "deps": len(q.get("dependencies", [])), "problems": 0, "draft": True,
+                             "find": _quest_find_text(q.get("tasks", []) + q.get("rewards", []), self.name_of), **_mark(qid),
+                             "mods": [x["name"] for x in self.quest_mods(q.get("tasks", []), q.get("rewards", []))["mods"]]})
+        return {"quests": rows, "chapters": chapters, "unplaced": unplaced, "errors": tree["errors"]}
 
     def _rebuild(self):
         self._build_indexes()
@@ -2718,22 +3781,63 @@ class PackData:
 
     def export_status(self) -> dict:
         st = packexport.status(self.edit_store.recipes, self.ref.export_dir, self.ref.mc_dir, self._repo_target(),
-                               self._loot_export_files(), tag_edits=self.tag_edit_store.tags,
-                               repo_locate=self._repo_locate())
+                               {**self._loot_export_files(), **self.quest_export_files()}, tag_edits=self.tag_edit_store.tags,
+                               repo_locate=self._repo_locate(), remove_files=self.quest_export_removed())
         st["importer"] = self.ref.importer
         st["instance_name"] = self.ref.instance
         st["changes"] = [{"id": i, "op": e["op"], "result": _recipe_result_id(e.get("recipe") or self.original_recipes.get(i, {})),
                           "name": self.name_of(_recipe_result_id(e.get("recipe") or self.original_recipes.get(i, {})) or "")}
                          for i, e in sorted(self.edit_store.recipes.items())]
         st["workspace"] = str(self.ref.workspace_dir)
+        st["empty"] = self.quest_empty()
+        st["quest_problems"] = self.export_quest_problems()
         return st
+
+    def export_quest_problems(self) -> list[dict]:
+        """Quests export would write (new or changed, ready) that fail their own checks (quests/checks.py):
+        [{id, title, kinds}]. Export still goes ahead if the user says so."""
+        from quests import checks, draft as _draft, snbt as _snbt
+        d = self.draft_ready()
+        b = self.book()
+        known = set(d["quests"]) | ({q["id"] for c in b.chapters.values() for q in (self.quest_chapter(c["id"]) or {}).get("quests", [])} if b else set())
+        known -= set(self.draft()["removed"])
+        items = set(self.items)
+        out = []
+        for qid, e in sorted(d["quests"].items()):
+            try:
+                raw = _draft.to_plain(_snbt.loads(e["snbt"], typed=True))
+            except _snbt.SnbtError:
+                out.append({"id": qid, "title": qid, "kinds": ["unreadable"]})
+                continue
+            found = checks.check({**raw, "id": qid}, in_pack=items.__contains__,
+                                 filter_readable=lambda x: self.filter_info(x)["readable"], known=known, chapter=e["chapter"])
+            if found:
+                out.append({"id": qid, "title": next((q["title"] for q in (self.quest_chapter(e["chapter"]) or {}).get("quests", []) if q["id"] == qid), qid), "kinds": sorted({f["kind"] for f in found})})
+        seen = {x["id"] for x in out}
+        for c in (b.chapters.values() if b else []):          # every quest, not only the draft's: one that needs a quest taken out
+            for q in c.get("quests", []):
+                if q["id"] not in seen and q["id"] not in self.draft()["removed"] and \
+                        any(x != q["id"] and x not in known for x in (q.get("dependencies") or [])):
+                    out.append({"id": q["id"], "title": self._title_in(b, q), "kinds": ["needs_missing"]})
+        return out
+
+    def quest_empty(self) -> dict:
+        """Chapter groups with no chapters and chapters with no quests, from the game or made here:
+        orphans to fix before shipping. {groups: [{id, title}], chapters: [{id, title, group}]}"""
+        b = self.book()
+        if b is None:
+            return {"groups": [], "chapters": []}
+        t = b.tree()
+        return {"groups": [{"id": g["id"], "title": g["title"]} for g in t["groups"] if g["id"] and not g["chapters"]],
+                "chapters": [{"id": c["id"], "title": c["title"], "group": g["title"]} for g in t["groups"] for c in g["chapters"] if not c["quest_count"]]}
 
     def export_action(self, action: str, body: dict) -> dict:
         ref = self.ref
         if action == "build":
             loot = self._loot_export_files()
-            m = packexport.build_export(ref.name, self.edit_store.recipes, ref.export_dir, self.meta, loot,
-                                        tag_edits=self.tag_edit_store.tags)
+            m = packexport.build_export(ref.name, self.edit_store.recipes, ref.export_dir, self.meta,
+                                        {**loot, **self.quest_export_files()},
+                                        tag_edits=self.tag_edit_store.tags, remove_files=self.quest_export_removed())
             return {"ok": True, "counts": m["counts"], "dir": str(ref.export_dir), "loot_tables": len(loot)}
         if action == "deploy":
             if not ref.mc_dir:
@@ -2984,6 +4088,14 @@ def _recipe_inputs(r: dict) -> list[dict]:
     return out
 
 
+def _task_count(t: dict) -> str:
+    """A task's item count as a plain whole number: 8 for 8, 8L or 8.0d."""
+    try:
+        return str(int(float(str(t.get("item_count", 1)).rstrip("LlDdFfBbSs") or 1)))
+    except ValueError:
+        return "1"
+
+
 def _recipe_amount(r: dict) -> str:
     """How much of the result a run gives, in words: '7 rolls at 6% each (about 0.4)', '10% chance', '×2'."""
     a = r.get("result_amount")
@@ -3032,6 +4144,8 @@ def _recipe_satisfiable(recipe: dict, reachable: set, item_tags: dict) -> bool:
 def _bare_type(t: str) -> str:
     return t.split(":")[-1]
 
+
+FILTER_ITEMS = {"ftbfiltersystem:smart_filter"}   # FTB Quests task items that stand for a filter, not an item
 
 _STATIONS: dict | None = None
 
@@ -3194,11 +4308,30 @@ class ServerState:
         if name not in self._cache:
             self._cache[name] = PackData(ref)
         self.current_name = name
+        try:                                               # remembered, so a restart opens the same pack
+            last = ref.workspace_dir.parent / ".last_pack"
+            if not last.exists() or last.read_text().strip() != name:
+                last.write_text(name + "\n")
+        except OSError:
+            pass
         return self._cache[name]
 
     @property
     def current(self) -> PackData:
         return self._cache[self.current_name]
+
+    def all_packs(self) -> dict[str, PackData]:
+        """Every pack in the registry, loaded on first use, without changing the one being served."""
+        out: dict[str, PackData | None] = {}
+        for ref in self.registry.packs:
+            if ref.name not in self._cache:
+                try:
+                    self._cache[ref.name] = PackData(ref)
+                except Exception:                    # noqa: BLE001  a pack that can't load yet shows as not captured
+                    out[ref.name] = None
+                    continue
+            out[ref.name] = self._cache[ref.name]
+        return out
 
     def packs(self) -> dict:
         return {"current": self.current_name, "source": self.registry.source,
@@ -3285,6 +4418,7 @@ def make_handler(state: ServerState):
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("X-Pack", state.current_name or "")   # the page reloads when it shows another pack
             self.end_headers()
             self.wfile.write(body)
 
@@ -3357,7 +4491,7 @@ def make_handler(state: ServerState):
 
             if path.startswith("/static/"):
                 rel = path[len("/static/"):]
-                self.serve_file(STATIC_DIR / rel)
+                self.serve_file(STATIC_DIR / rel, 0 if rel.endswith((".html", ".js")) else 600)   # pages always fresh, like index.html
                 return
 
             if path.startswith("/brand/"):
@@ -3395,10 +4529,6 @@ def make_handler(state: ServerState):
                 self.send_json(pack_data.quest_tree())
                 return
 
-            if path == "/api/quests/map":
-                self.send_json(pack_data.quest_map())
-                return
-
             if path == "/api/quests/list":
                 self.send_json(pack_data.quest_list())
                 return
@@ -3418,6 +4548,10 @@ def make_handler(state: ServerState):
                     self.send_json(res)
                 return
 
+            if path == "/api/quests/chaptermap":
+                self.send_json(pack_data.chapter_map())
+                return
+
             if path.startswith("/api/quests/chapter/"):
                 ch = pack_data.quest_chapter(urllib.parse.unquote(path[len("/api/quests/chapter/"):]))
                 if ch is None:
@@ -3428,12 +4562,16 @@ def make_handler(state: ServerState):
 
             if path.startswith("/packasset/"):
                 rel = urllib.parse.unquote(path[len("/packasset/"):])
-                root = pack_data.ref.repo_assets_dir.resolve()
-                target = (root / rel).resolve()
-                if root not in target.parents:
-                    self.send_empty(404)
-                    return
-                self.serve_file(target)
+                for root in (pack_data.ref.repo_assets_dir.resolve(), pack_data._upload_dir().resolve()):
+                    target = (root / rel).resolve()
+                    if root in target.parents and target.is_file():
+                        self.serve_file(target)
+                        return
+                self.send_empty(404)
+                return
+
+            if path == "/api/pack/images":
+                self.send_json(pack_data.pack_images())
                 return
 
             if path == "/api/export/status":
@@ -3458,6 +4596,10 @@ def make_handler(state: ServerState):
                 self.send_json(pack_data.all_items(qs1("q"), qs1("source", "all"), max(int(qs1("offset", "0") or 0), 0),
                                                    min(int(qs1("limit", "300") or 300), 1000)))
                 return
+            if path == "/api/quests/choices":
+                self.send_json(pack_data.quest_choices(qs1("kind")))
+                return
+
             if path == "/api/items":
                 q = qs1("q")
                 mod = qs1("mod")
@@ -3627,12 +4769,36 @@ def make_handler(state: ServerState):
                                                  int(qs.get("limit", ["200"])[0] or 200), int(qs.get("offset", ["0"])[0] or 0)))
                 return
 
-            if path == "/api/tiers":
-                self.send_json(pack_data.get_tier_board())
+            if path == "/api/ages/map":        # the per-quest checks stay on the server: the quest page asks for one
+                self.send_json({k: v for k, v in pack_data.age_map().items() if k != "quests"})
                 return
 
-            if path == "/api/violations":
-                self.send_json(pack_data.violations)
+            if path.startswith("/api/quests/edit/"):
+                qe = pack_data.quest_edit(urllib.parse.unquote(path[len("/api/quests/edit/"):]), qs1("view", "draft"))
+                if qe is None:
+                    self.send_error_json("no such quest", 404)
+                else:
+                    self.send_json(qe)
+                return
+
+            if path.startswith("/api/quests/chapterpage/"):
+                cp = pack_data.chapter_page(urllib.parse.unquote(path[len("/api/quests/chapterpage/"):]), state.all_packs())
+                if cp is None:
+                    self.send_error_json("no such chapter", 404)
+                else:
+                    self.send_json(cp)
+                return
+
+            if path.startswith("/api/quests/quest/"):
+                qp = pack_data.quest_page(urllib.parse.unquote(path[len("/api/quests/quest/"):]))
+                if qp is None:
+                    self.send_error_json("no such quest", 404)
+                else:
+                    self.send_json(qp)
+                return
+
+            if path == "/api/tiers":
+                self.send_json(pack_data.get_tier_board())
                 return
 
             if path == "/api/tags":
@@ -3683,6 +4849,77 @@ def make_handler(state: ServerState):
                     self.send_error_json(str(e), 409)
                 else:
                     self.send_json({"ok": True, "current": state.current_name})
+                return
+
+            if path.startswith("/api/quests/edit/") or path in ("/api/quests/new", "/api/quests/ids", "/api/quests/filter"):
+                try:
+                    if path == "/api/quests/new":
+                        self.send_json(pack_data.quest_new(body))
+                    elif path == "/api/quests/filter":
+                        self.send_json(pack_data.filter_info(body.get("expr"), body.get("tree")))
+                    elif path == "/api/quests/ids":
+                        self.send_json({"ids": pack_data.quest_new_ids(int(body.get("n", 1)))})
+                    else:
+                        qid, _, act = urllib.parse.unquote(path[len("/api/quests/edit/"):]).partition("/")
+                        if act == "revert":
+                            self.send_json(pack_data.quest_revert(qid) or {"ok": True, "gone": True})
+                        elif act == "remove":
+                            self.send_json(pack_data.quest_remove(qid, str(body.get("keep") or "")))
+                        elif act == "repeatok":
+                            self.send_json(pack_data.quest_repeat_ok(qid, bool(body.get("on"))))
+                        elif act == "move":
+                            self.send_json(pack_data.quest_move(qid, str(body.get("chapter") or "")))
+                        else:
+                            self.send_json(pack_data.quest_save(qid, body))
+                except (ValueError, KeyError) as e:
+                    self.send_error_json(str(e), 400)
+                return
+
+            if path == "/api/quests/groups/new" or (path.startswith("/api/quests/groups/") and path.endswith("/delete")):
+                try:
+                    if path.endswith("/new"):
+                        self.send_json(pack_data.group_new(body))
+                    else:
+                        self.send_json(pack_data.group_delete(urllib.parse.unquote(path[len("/api/quests/groups/"):-len("/delete")])))
+                except ValueError as e:
+                    self.send_error_json(str(e), 400)
+                return
+
+            if path == "/api/pack/images/upload":
+                try:
+                    self.send_json(pack_data.image_upload(body))
+                except ValueError as e:
+                    self.send_error_json(str(e), 400)
+                return
+
+            if path.startswith("/api/quests/chapters/") and (path.endswith("/settings") or path.endswith("/order")):
+                cid = urllib.parse.unquote(path[len("/api/quests/chapters/"):path.rindex("/")])
+                try:
+                    if path.endswith("/settings"):
+                        self.send_json(pack_data.chapter_edit(cid, body))
+                    else:
+                        self.send_json(pack_data.chapter_reorder(cid, int(body.get("step") or 0)))
+                except ValueError as e:
+                    self.send_error_json(str(e), 400)
+                return
+
+            if path == "/api/quests/chapters/new" or (path.startswith("/api/quests/chapters/") and path.endswith("/delete")):
+                try:
+                    if path.endswith("/new"):
+                        self.send_json(pack_data.chapter_new(body))
+                    else:
+                        self.send_json(pack_data.chapter_delete(urllib.parse.unquote(path[len("/api/quests/chapters/"):-len("/delete")])))
+                except ValueError as e:
+                    self.send_error_json(str(e), 400)
+                return
+
+            if path.startswith("/api/quests/chapternotes/"):
+                self.send_json(pack_data.chapter_note_save(urllib.parse.unquote(path[len("/api/quests/chapternotes/"):]),
+                                                           str(body.get("text") or "")))
+                return
+
+            if path == "/api/quests/layout/all":
+                self.send_json(pack_data.layout_all(float(body.get("w", 28)), float(body.get("h", 18))))
                 return
 
             if path in ("/api/quests/layout/apply", "/api/quests/layout/reset"):
@@ -3759,6 +4996,31 @@ def make_handler(state: ServerState):
                 err = pack_data.set_source(str(body.get("item", "")), str(body.get("how", "")),
                                            [n for n in body.get("needs", []) if isinstance(n, str)])
                 self.send_json({"ok": err is None, **({"error": err} if err else {})})
+                return
+
+            if path in ("/api/ages/edit", "/api/ages/add", "/api/ages/remove", "/api/ages/entry"):
+                ms = pack_data.milestones
+                try:
+                    if path == "/api/ages/edit":
+                        oa = body.get("opens_after")
+                        edit_age(ms, str(body.get("age", "")), name=body.get("name"), meaning=body.get("meaning"),
+                                 opens_after=int(oa) if oa is not None else None)
+                    elif path == "/api/ages/add":
+                        add_age(ms, body.get("after"), str(body.get("name", "")))
+                    elif path == "/api/ages/remove":
+                        remove_age(ms, str(body.get("age", "")))
+                    else:
+                        item = str(body.get("item", ""))
+                        if not body.get("remove") and item not in pack_data.items:
+                            raise MoveError(f"{item} is not an item in this pack")
+                        set_entry(ms, str(body.get("age", "")), item, str(body.get("path", "")),
+                                  kind=str(body.get("kind", "gate")), remove=bool(body.get("remove")))
+                except (MoveError, ValueError, TypeError) as e:
+                    self.send_error_json(str(e), 400)
+                    return
+                pack_data.index_ages()
+                pack_data.save_milestones()
+                self.send_json({"ok": True})
                 return
 
             if path == "/api/tiers/reset":
@@ -3855,7 +5117,9 @@ def main():
         sys.exit(1)
 
     names = [p.name for p in reg.packs]
-    wanted = args.pack or ("liminal" if "liminal" in names else names[0])
+    last = next((p.workspace_dir.parent / ".last_pack" for p in reg.packs), None)
+    remembered = last.read_text().strip() if last and last.exists() else ""
+    wanted = args.pack or (remembered if remembered in names else "liminal" if "liminal" in names else names[0])
     try:
         state = ServerState(reg, wanted)
     except (RegistryError, FileNotFoundError) as e:

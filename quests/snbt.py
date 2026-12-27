@@ -1,8 +1,9 @@
-"""A small SNBT reader (Minecraft's stringified NBT, as FTB Quests writes it) -> plain Python.
+"""A small SNBT reader and writer (Minecraft's stringified NBT, as FTB Quests writes it).
 
-Compounds -> dict, lists and typed arrays -> list, strings -> str, numbers -> int or float (type suffixes b s l f d
-accepted and dropped), true/false -> bool. Entries in compounds and lists may be separated by commas or newlines.
-Read only; this is for showing a quest book, not for writing one back.
+loads(): compounds -> dict, lists and typed arrays -> list, strings -> str, numbers -> int or float (type suffixes
+b s l f d accepted and dropped), true/false -> bool. Entries may be separated by commas or newlines.
+loads(text, typed=True) keeps each number as a Num with its suffix, so dumps() can write it back the same.
+dumps(): FTB's own layout: tabs, one entry a line, short flat compounds (item stacks) on one line.
 """
 from __future__ import annotations
 
@@ -18,7 +19,23 @@ class SnbtError(ValueError):
     pass
 
 
+class Num:
+    """A number as written, suffix and all: Num(2.0, "d") is 2.0d, Num(8, "") is 8."""
+    __slots__ = ("v", "s")
+
+    def __init__(self, v: int | float, s: str = ""):
+        self.v, self.s = v, s
+
+    def __eq__(self, o):
+        return isinstance(o, Num) and (self.v, self.s.lower()) == (o.v, o.s.lower())
+
+    def __repr__(self):
+        return f"Num({self.v!r}, {self.s!r})"
+
+
 class _Reader:
+    typed = False
+
     def __init__(self, text: str):
         self.s = text
         self.i = 0
@@ -54,7 +71,11 @@ class _Reader:
         if not m:
             raise self.err(f"unexpected {c!r}")
         self.i = m.end()
-        return self.scalar(m.group())
+        w = m.group()
+        if self.typed and _NUM.match(w) and w not in ("true", "false"):
+            v = self.scalar(w)
+            return Num(v, w[-1] if w[-1] in "bBsSlLfFdD" else "")
+        return self.scalar(w)
 
     @staticmethod
     def scalar(w: str):
@@ -136,10 +157,69 @@ class _Reader:
             out.append(self.value())
 
 
-def loads(text: str):
+def loads(text: str, typed: bool = False):
     r = _Reader(text)
+    r.typed = typed
     v = r.value()
     r.ws()
     if r.i != len(text):
         raise r.err("trailing text after the value")
     return v
+
+
+_PLAIN_KEY = re.compile(r"[A-Za-z0-9_.+\-]+\Z")
+
+
+def _key(k: str) -> str:
+    return k if _PLAIN_KEY.match(k) else _str(k)
+
+
+def _str(v: str) -> str:
+    return '"' + v.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def _num(v) -> str:
+    if isinstance(v, Num):
+        if isinstance(v.v, float) and v.s.lower() in "fd" and v.s:
+            return repr(float(v.v)) + v.s
+        return str(int(v.v) if isinstance(v.v, float) and v.v.is_integer() and v.s.lower() in "bsl" else v.v) + v.s
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float):
+        return repr(v) + "d"
+    return str(v)
+
+
+def _flat(v) -> bool:
+    return not isinstance(v, (dict, list))
+
+
+def _one_line(d: dict) -> bool:
+    """FTB writes an item stack ({count, id}, maybe with components) on one line."""
+    return ":" in str(d.get("id", "")) and "count" in d and all(_flat(x) or (isinstance(x, dict) and all(map(_flat, x.values())))
+                                              for x in d.values())
+
+
+def _body(d: dict, depth: int) -> str:
+    return "".join(f"{chr(9) * (depth + 1)}{_key(k)}: {dumps(x, depth + 1)}\n" for k, x in sorted(d.items()))
+
+
+def dumps(v, depth: int = 0) -> str:
+    t = "\t"
+    if isinstance(v, dict):
+        if not v:
+            return "{ }"
+        if _one_line(v):
+            return "{ " + ", ".join(f"{_key(k)}: {dumps(x, depth + 1)}" for k, x in sorted(v.items())) + " }"
+        return "{\n" + _body(v, depth) + t * depth + "}"
+    if isinstance(v, list):
+        if not v:
+            return "[ ]"
+        if all(_flat(x) for x in v) and len(v) == 1:
+            return "[" + dumps(v[0], depth) + "]"
+        if len(v) == 1 and isinstance(v[0], dict) and not _one_line(v[0]):
+            return "[{\n" + _body(v[0], depth) + t * depth + "}]"
+        return "[\n" + "".join(t * (depth + 1) + dumps(x, depth + 1) + "\n" for x in v) + t * depth + "]"
+    if isinstance(v, str):
+        return _str(v)
+    return _num(v)

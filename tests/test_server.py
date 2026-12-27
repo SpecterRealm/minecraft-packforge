@@ -263,3 +263,120 @@ class TagEdits(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QuestMissingTests(unittest.TestCase):
+    """A quest is a draft, kept out of export, until it has a chapter and at least one task."""
+
+    def test_needs_chapter_and_task(self):
+        from server import PackData
+        self.assertEqual(PackData.quest_missing({"chapter": ""}, {"tasks": []}), ["chapter", "task"])
+        self.assertEqual(PackData.quest_missing({"chapter": "0000000000000100"}, {"tasks": []}), ["task"])
+        self.assertEqual(PackData.quest_missing({"chapter": "0000000000000100"}, {"tasks": [{"type": "checkmark"}]}), [])
+
+
+class QuestRemoveTests(unittest.TestCase):
+    """PF-85: taking a quest out never leaves a quest needing one that is gone, and export says if one does."""
+    CH = """{
+\tid: "0000000000000100"
+\tfilename: "c"
+\ttitle: "C"
+\tquests: [
+\t\t{ id: "0000000000000001", title: "A", x: 0.0d, y: 0.0d, tasks: [{ id: "0000000000000011", type: "checkmark" }] }
+\t\t{ id: "0000000000000002", title: "B", x: 1.0d, y: 0.0d, dependencies: ["0000000000000001"], tasks: [{ id: "0000000000000012", type: "checkmark" }] }
+\t\t{ id: "0000000000000003", title: "C", x: 2.0d, y: 0.0d, dependencies: ["0000000000000002"], tasks: [{ id: "0000000000000013", type: "checkmark" }] }
+\t\t{ id: "0000000000000004", title: "K", x: 3.0d, y: 0.0d, tasks: [{ id: "0000000000000014", type: "checkmark" }] }
+\t]
+}
+"""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        ws = Path(self.dir.name) / "ws"
+        (ws / "capture").mkdir(parents=True)
+        (ws / "capture" / "current.json").write_text(json.dumps({"meta": {}, "items": {}, "recipes": {}, "tags": {}}))
+        (ws / "quests" / "chapters").mkdir(parents=True)
+        (ws / "quests" / "chapters" / "c.snbt").write_text(self.CH)
+        ref = server.PackRef(name="t", repo=Path(self.dir.name), pack_dir=Path(self.dir.name) / "pack", workspace_dir=ws)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.pd = server.PackData(ref)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def deps(self, qid):
+        return self.pd.quest_edit(qid)["quest"].get("dependencies", [])
+
+    def test_dependents_get_what_it_needed(self):
+        r = self.pd.quest_remove("0000000000000002")
+        self.assertEqual(r["repointed"], ["0000000000000003"])
+        self.assertEqual(self.deps("0000000000000003"), ["0000000000000001"])
+        self.assertEqual(self.pd.export_quest_problems(), [])
+
+    def test_replace_with_keeps_the_chain(self):
+        self.pd.quest_remove("0000000000000002", keep="0000000000000004")
+        self.assertEqual(self.deps("0000000000000003"), ["0000000000000004", "0000000000000001"])
+
+    def test_keep_must_be_another_quest(self):
+        with self.assertRaises(ValueError):
+            self.pd.quest_remove("0000000000000002", keep="0000000000000002")
+
+    def test_export_check_sees_untouched_quests(self):
+        self.pd._quest_cut("0000000000000002")          # taken out the old way: C still needs B
+        got = self.pd.export_quest_problems()
+        self.assertEqual([(x["id"], x["kinds"]) for x in got], [("0000000000000003", ["needs_missing"])])
+
+
+class ChapterDeleteTests(unittest.TestCase):
+    """PF-84: chapters and empty chapter groups from the game can be deleted; export takes them out."""
+    CH = QuestRemoveTests.CH
+    setUp0 = QuestRemoveTests.setUp
+    tearDown = QuestRemoveTests.tearDown
+
+    def setUp(self):
+        self.setUp0()
+        q = Path(self.dir.name) / "ws" / "quests"
+        (q / "chapters" / "c.snbt").write_text(self.CH.replace('\tfilename: "c"', '\tfilename: "c"\n\tgroup: "00000000000000A1"'))
+        (q / "chapter_groups.snbt").write_text('{\n\tchapter_groups: [\n\t\t{ id: "00000000000000A1" }\n\t\t{ id: "00000000000000A2" }\n\t]\n}\n')
+        (q / "lang").mkdir()
+        (q / "lang" / "en_us.snbt").write_text('{\n\tchapter.0000000000000100.title: "C"\n\tchapter_group.00000000000000A2.title: "Empty"\n}\n')
+        ref = self.pd.ref
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.pd = server.PackData(ref)
+
+    def test_live_chapter_goes_and_its_quests_wait(self):
+        self.pd.chapter_delete("0000000000000100")
+        self.assertNotIn("0000000000000100", self.pd.book().chapters)
+        self.assertEqual(self.pd.draft_gone(), ["chapters/c.snbt"])
+        self.assertEqual(self.pd.quest_export_removed(), ["config/ftbquests/quests/chapters/c.snbt"])
+        self.assertEqual(self.pd.quest_edit("0000000000000001")["chapter"], "")
+        self.assertNotIn("chapter.0000000000000100.title", self.pd.draft_files()["lang/en_us.snbt"])
+
+    def test_group_with_chapters_is_kept(self):
+        with self.assertRaises(ValueError):
+            self.pd.group_delete("00000000000000A1")
+
+    def test_empty_live_group_goes(self):
+        self.pd.group_delete("00000000000000A2")
+        files = self.pd.draft_files()
+        self.assertNotIn("00000000000000A2", files["chapter_groups.snbt"])
+        self.assertIn("00000000000000A1", files["chapter_groups.snbt"])
+        self.assertNotIn("chapter_group.00000000000000A2.title", files["lang/en_us.snbt"])
+        self.assertEqual([g["id"] for g in self.pd.book().tree()["groups"]], ["00000000000000A1"])
+
+
+class RepeatOkTests(unittest.TestCase):
+    """PF-86: a quest can be marked a repeat on purpose; the mark stays in the draft."""
+    CH = QuestRemoveTests.CH
+    setUp = QuestRemoveTests.setUp
+    tearDown = QuestRemoveTests.tearDown
+
+    def test_task_count_is_a_plain_number(self):
+        self.assertEqual([server._task_count({"item_count": c}) for c in (8, "16L", "2.0d", None)], ["8", "16", "2", "1"])
+
+    def test_mark_and_unmark(self):
+        self.pd.quest_repeat_ok("0000000000000002", True)
+        self.assertTrue(self.pd.quest_edit("0000000000000002")["repeat_ok"])
+        self.assertEqual(self.pd.draft_files(), {})                          # never exported
+        self.pd.quest_repeat_ok("0000000000000002", False)
+        self.assertFalse(self.pd.quest_edit("0000000000000002")["repeat_ok"])

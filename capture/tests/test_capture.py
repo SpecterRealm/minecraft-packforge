@@ -182,3 +182,38 @@ class GitIgnoreTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DoubleLoadTest(unittest.TestCase):
+    """A new world loads the scripts twice: the file holds loot and items but no recipes; the log has the recipes."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.pack = make_pack(self.root)
+        self.raw = self.root / "raw.json"
+        self.log = self.root / "latest.log"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, recipes, items, log_lines):
+        self.raw.write_text(json.dumps({"schema": 3, "recipes": recipes, "tags": {"item": {}, "block": {}, "fluid": {}},
+                                        "items": items, "loot": {}, "done": {"recipes": len(recipes)}}))
+        self.log.write_text("".join(f"[12:00] [INFO] [LABDUMP] {x}\n" for x in log_lines))
+
+    def test_recipes_and_tags_come_from_the_log_when_the_file_has_none(self):
+        self.write({}, {"a:b": {}}, ['recipe a:r {"type":"x"}', 'tag c:t ["a:b"]'])
+        cap = self.root / "capture"
+        rc = capture.finalize(self.pack, cap, self.raw, [str(self.log)], baseline=False, kubejs_off=False)
+        self.assertEqual(rc, 0)
+        out = json.loads((cap / "current.json").read_text())
+        self.assertEqual(list(out["recipes"]), ["a:r"])
+        self.assertIn("c:t", out["tags"]["item"])
+
+    def test_an_empty_capture_is_refused(self):
+        self.write({}, {}, [])
+        cap = self.root / "capture"
+        rc = capture.finalize(self.pack, cap, self.raw, [str(self.log)], baseline=False, kubejs_off=False)
+        self.assertNotEqual(rc, 0)
+        self.assertFalse((cap / "current.json").exists())
