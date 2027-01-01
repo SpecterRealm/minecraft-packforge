@@ -3,6 +3,7 @@ package dev.packforge.creator.client;
 import dev.packforge.creator.CrateMenu;
 import dev.packforge.creator.CratePackets;
 import dev.packforge.creator.Gear;
+import dev.packforge.creator.Uses;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -36,9 +37,10 @@ final class GearTab {
     private static Gear.Place place = Gear.Place.HEAD;
 
     private static final Map<String, String> SHORT = Map.of("Knockback held %", "Knockback %",
-        "A hit of 10 does", "Hit of 10", "Attack damage", "Attack dmg", "Submerged Mining Speed", "Underwater dig");
-    private static final Map<String, Double> BARE = Map.of("Toughness", 0.0, "Knockback held %", 0.0, "Health", 20.0,
-        "Attack damage", 1.0, "Attack speed", 4.0, "Movement %", 100.0, "Mining speed", 1.0);
+        "A hit of 10 does", "Hit of 10", "Attack damage", "Attack dmg", "Submerged Mining Speed", "Underwater dig",
+        "Attack speed", "Swings a sec");
+    private static final Set<String> ARMOR_LINES = Set.of("Armor", "Toughness", "A hit of 10 does"),
+        HAND_LINES = Set.of("Attack damage", "Attack speed", "Mining speed");
 
     private final CrateMenu menu;
     private final Font font;
@@ -174,6 +176,7 @@ final class GearTab {
         line += 10;
         if (!shown.isEmpty()) {
             String mod = BuiltInRegistries.ITEM.getKey(shown.getItem()).getNamespace();
+            if (!shown.is(now.getItem())) mod += ", not on you";
             graphics.drawString(font, font.plainSubstrByWidth(mod, right - left), left, line, 0x6A2A9E, false);
         }
         line += 13;
@@ -225,9 +228,12 @@ final class GearTab {
             }
             line += 10;
         }
+        if (!shown.isEmpty()) line = uses(graphics, Uses.of(shown), left, right, line + 2, mouseX, mouseY);
         if (rowTip != null) graphics.renderComponentTooltip(font, row, mouseX, mouseY);
         if (overYou) {
             List<Component> all = new ArrayList<>(List.of(Component.literal("You, in everything worn and held")));
+            with.forEach((stat, total) -> all.add(Component.literal(SHORT.getOrDefault(stat, stat) + " "
+                + number(total)).withColor(0x999999)));
             for (ItemStack stack : after) {
                 for (var entry : Gear.enchantments(stack).entrySet()) {
                     all.add(Enchantment.getFullname(entry.getKey(), entry.getIntValue()));
@@ -238,16 +244,44 @@ final class GearTab {
         return line;
     }
 
-    /** Whether a stat says anything here: the item has it, or the player's total is not what a bare player has. */
+    /**
+     * Whether a line belongs to the chosen place: what the place is about, what the item has, or what the choice under
+     * the mouse would change.
+     */
     private static boolean worth(String stat, Map<String, Double> mine, Map<String, Double> old,
                                  Map<String, Double> with, Map<String, Double> without) {
-        if (mine.containsKey(stat) || old.containsKey(stat) || mine.containsKey(stat + " x")
-                || old.containsKey(stat + " x") || stat.startsWith("Armor") || stat.startsWith("A hit")) {
-            return true;
+        return (place.slot.isArmor() ? ARMOR_LINES : HAND_LINES).contains(stat)
+            || mine.containsKey(stat) || old.containsKey(stat) || mine.containsKey(stat + " x")
+            || old.containsKey(stat + " x")
+            || Math.abs(with.getOrDefault(stat, 0.0) - without.getOrDefault(stat, 0.0)) > 0.005;
+    }
+
+    /** What the item digs, what drops for it and what else it does; pointing at it lists the tiers. */
+    private int uses(GuiGraphics graphics, Uses uses, int left, int right, int from, int mouseX, int mouseY) {
+        if (uses.none()) return from;
+        List<String> said = new ArrayList<>();
+        if (!uses.digs().isEmpty()) {
+            said.add("Digs: " + String.join(", ", uses.digs()));
+            if (!uses.tiers().isEmpty()) said.add("Drops up to: " + uses.tier() + " tier");
         }
-        Double bare = BARE.get(stat);
-        return bare == null || Math.abs(with.getOrDefault(stat, bare) - bare) > 0.005
-            || Math.abs(without.getOrDefault(stat, bare) - bare) > 0.005;
+        if (!uses.actions().isEmpty()) said.add("Does: " + String.join(", ", uses.actions()));
+        int line = from;
+        for (String text : said) {
+            for (var part : font.split(Component.literal(text), right - left)) {
+                graphics.drawString(font, part, left, line, 0x202020, false);
+                line += 10;
+            }
+        }
+        if (!uses.tiers().isEmpty() && mouseX >= left && mouseX < right && mouseY >= from && mouseY < line) {
+            List<Component> tip = new ArrayList<>(List.of(Component.literal("Blocks that need a tier")));
+            for (Uses.Tier tier : uses.tiers()) {
+                tip.add(Component.literal(tier.name() + ": " + (tier.gets() ? "drops" : "nothing drops"))
+                    .withColor(tier.gets() ? 0x55FF55 : 0xFF5555));
+                tip.add(Component.literal("  " + tier.examples()).withColor(0x999999));
+            }
+            graphics.renderComponentTooltip(font, tip, mouseX, mouseY);
+        }
+        return line;
     }
 
     /** Green for better, red for worse; for a hit on the player less is better. */

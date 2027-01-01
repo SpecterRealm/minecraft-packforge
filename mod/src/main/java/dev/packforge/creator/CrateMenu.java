@@ -281,10 +281,11 @@ public class CrateMenu extends AbstractContainerMenu {
             if (!Gear.offered(at, next, by)) return;
         }
         ItemStack old = by.getItemBySlot(at.slot);
-        if (!next.isEmpty() && ItemStack.isSameItem(old, next)) return;
+        boolean again = !next.isEmpty() && ItemStack.isSameItem(old, next);
+        if (again) next = ItemStack.EMPTY;
         if (!old.isEmpty() && at.slot.isArmor() && !slots.get(WORN + at.ordinal()).mayPickup(by)) return;
         by.setItemSlot(at.slot, next);
-        boolean remade = !next.isEmpty() && old.getCount() == 1 && old.getComponentsPatch().isEmpty();
+        boolean remade = (again || !next.isEmpty()) && old.getCount() == 1 && old.getComponentsPatch().isEmpty();
         if (!old.isEmpty() && !remade) stow(by, old);
         broadcastChanges();
     }

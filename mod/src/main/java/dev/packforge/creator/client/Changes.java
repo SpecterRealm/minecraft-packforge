@@ -20,8 +20,10 @@ final class Changes {
     private static final List<Change> ALL = List.of(
         new Change("gear-takeoff-1", CrateScreen.GEAR, 2, 188, 86, 48,
             "Take off is centered and works for what is in the hand; Take off all is new"),
-        new Change("gear-colors-1", CrateScreen.GEAR, 192, 20, 162, 218,
-            "Your totals are green or red against a bare player; point at a line to see the bare number"));
+        new Change("gear-again-1", CrateScreen.GEAR, 92, 20, 98, 206,
+            "Clicking what you are wearing or holding takes it off"),
+        new Change("gear-uses-1", CrateScreen.GEAR, 192, 20, 162, 218,
+            "What a tool digs, drops and does; only the chosen place's stats; Attack speed is now Swings a sec"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

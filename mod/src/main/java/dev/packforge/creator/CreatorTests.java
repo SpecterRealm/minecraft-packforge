@@ -392,6 +392,23 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void clickingAgainTakesOffAndToolsSayWhatTheyAreFor(GameTestHelper helper) {
+        var player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        player.getInventory().clearContent();
+        CrateMenu menu = new CrateMenu(1, player.getInventory(), Crate.stash(player), new ArrayList<>());
+        menu.equip(player, Gear.Place.HAND, "minecraft:diamond_pickaxe");
+        menu.equip(player, Gear.Place.HAND, "minecraft:diamond_pickaxe");
+        helper.assertTrue(player.getMainHandItem().isEmpty() && player.getInventory().isEmpty(), "not taken off");
+        Uses iron = Uses.of(new ItemStack(Items.IRON_PICKAXE)), diamond = Uses.of(new ItemStack(Items.DIAMOND_PICKAXE));
+        helper.assertTrue(iron.digs().equals(List.of("pickaxe")) && iron.tier().equals("Iron")
+            && diamond.tier().equals("Diamond"), "pickaxes: " + iron + diamond);
+        Uses axe = Uses.of(new ItemStack(Items.STONE_AXE));
+        helper.assertTrue(axe.digs().equals(List.of("axe")) && axe.actions().contains("strips logs"), "axe: " + axe);
+        helper.assertTrue(Uses.of(new ItemStack(Items.COAL_BLOCK)).none(), "a block is not a tool");
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }
