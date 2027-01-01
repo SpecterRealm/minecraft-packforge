@@ -12,7 +12,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -50,7 +49,7 @@ public final class CreatorTests {
     }
 
     @GameTest(template = "empty")
-    public static void kitGivesMaterialsInChests(GameTestHelper helper) {
+    public static void kitGivesMaterials(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         var registries = level.registryAccess();
         List<ItemStack> materials = Kits.materials(List.of(new ItemStack(Items.PISTON, 2), new ItemStack(Items.IRON_INGOT, 5)),
@@ -59,10 +58,31 @@ public final class CreatorTests {
         helper.assertTrue(has(materials, Items.CRAFTING_TABLE, 1), "no crafting table: " + materials);
         helper.assertTrue(materials.stream().noneMatch(s -> s.is(Items.IRON_BLOCK)), "unpacked an iron block: " + materials);
 
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void crateHoldsAWholeKit(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
         BlockPos start = new BlockPos(1100, 10, 1100);
-        int chests = Kits.place(level, start, Direction.EAST, List.of(new ItemStack(Items.STONE, 64 * 30)));
-        helper.assertTrue(chests == 2, "30 stacks need 2 chests, got " + chests);
-        helper.assertTrue(((ChestBlockEntity) level.getBlockEntity(start)).getItem(0).getCount() == 64, "first slot not full");
+        // the test world is kept between runs
+        for (int i = 0; i < 16; i++) level.removeBlock(start.east(i), false);
+        int crates = Kits.place(level, start, Direction.EAST, List.of(new ItemStack(Items.STONE, 64 * 600)));
+        helper.assertTrue(crates == 2, "600 stacks need 2 crates, got " + crates);
+        Crate.Contents crate = (Crate.Contents) level.getBlockEntity(start);
+        helper.assertTrue(crate.waiting() == Crate.SLOTS - Crate.SHOWN, "wrong count behind the window: " + crate.waiting());
+
+        crate.setItem(0, ItemStack.EMPTY);
+        crate.setItem(300, new ItemStack(Items.PISTON, 3));
+        var saved = crate.saveWithoutMetadata(level.registryAccess());
+        Crate.Contents loaded = new Crate.Contents(start, crate.getBlockState());
+        loaded.loadWithComponents(saved, level.registryAccess());
+        helper.assertTrue(loaded.getItem(0).isEmpty() && loaded.getItem(300).is(Items.PISTON)
+            && loaded.getItem(539).getCount() == 64, "contents lost in saving");
+
+        loaded.moveUp();
+        helper.assertTrue(loaded.getItem(0).is(Items.STONE) && loaded.getItem(299).is(Items.PISTON)
+            && loaded.getItem(539).isEmpty(), "the stacks did not move up");
         helper.succeed();
     }
 

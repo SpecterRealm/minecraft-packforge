@@ -1,5 +1,6 @@
 package dev.packforge;
 
+import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
 import org.slf4j.Logger;
@@ -20,10 +21,11 @@ public class PackForge {
     public static final String ID = "packforge";
     public static final Logger LOG = LoggerFactory.getLogger("PackForge");
 
-    public PackForge() {
+    public PackForge(IEventBus modBus) {
         // Client and server code live in separate classes, so a dedicated server never loads a client class.
         if (FMLEnvironment.dist.isClient()) ClientSide.init();
         else ServerAuto.init();
         dev.packforge.creator.Creator.init();
+        dev.packforge.creator.Crate.register(modBus);
     }
 }

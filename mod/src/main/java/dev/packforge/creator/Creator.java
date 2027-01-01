@@ -111,10 +111,10 @@ public final class Creator {
             return say(source, "could not read " + name + ": " + e.getClass().getSimpleName() + " (see the log)");
         }
         Direction facing = player.getDirection();
-        int chests = Kits.place(player.serverLevel(), player.blockPosition().relative(facing, 2),
+        int crates = Kits.place(player.serverLevel(), player.blockPosition().relative(facing, 2),
             facing.getClockWise(), items);
-        return say(source, chests == 0 ? "nothing to place, or no free blocks in front of you"
-            : name + ": " + chests + " chest(s) in front of you");
+        return say(source, crates == 0 ? "nothing to place, or no free blocks in front of you"
+            : name + ": " + crates + " kit crate(s) in front of you");
     }
 
     private static int say(CommandSourceStack source, String message) {

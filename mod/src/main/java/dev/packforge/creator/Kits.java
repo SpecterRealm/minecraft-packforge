@@ -18,8 +18,6 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;
@@ -36,8 +34,7 @@ import java.util.stream.Stream;
  * materials) or a hand-written kit in {@code config/packforge/kits/<name>.json}.
  */
 public final class Kits {
-    private static final int CHEST_SLOTS = 27;
-    private static final int MAX_CHESTS = 16;
+    private static final int MAX_CRATES = 8;
 
     private Kits() {}
 
@@ -147,7 +144,7 @@ public final class Kits {
         list.add(item.copyWithCount(count));
     }
 
-    /** Puts the items into new chests in a row, on free blocks only. Returns how many chests it placed. */
+    /** Puts the items into new kit crates in a row, on free blocks only. Returns how many crates it placed. */
     public static int place(ServerLevel level, BlockPos start, Direction row, List<ItemStack> items) {
         List<ItemStack> stacks = new ArrayList<>();
         for (ItemStack item : items) {
@@ -156,12 +153,12 @@ public final class Kits {
             }
         }
         int placed = 0, next = 0;
-        for (int step = 0; next < stacks.size() && placed < MAX_CHESTS && step < MAX_CHESTS * 2; step++) {
+        for (int step = 0; next < stacks.size() && placed < MAX_CRATES && step < MAX_CRATES * 2; step++) {
             BlockPos pos = start.relative(row, step);
             if (!level.getBlockState(pos).isAir()) continue;
-            level.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
-            if (!(level.getBlockEntity(pos) instanceof ChestBlockEntity chest)) continue;
-            for (int slot = 0; slot < CHEST_SLOTS && next < stacks.size(); slot++) chest.setItem(slot, stacks.get(next++));
+            level.setBlockAndUpdate(pos, Crate.BLOCK.get().defaultBlockState());
+            if (!(level.getBlockEntity(pos) instanceof Crate.Contents crate)) continue;
+            for (int slot = 0; slot < Crate.SLOTS && next < stacks.size(); slot++) crate.setItem(slot, stacks.get(next++));
             placed++;
         }
         return placed;

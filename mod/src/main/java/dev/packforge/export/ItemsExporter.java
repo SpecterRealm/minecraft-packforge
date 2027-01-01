@@ -26,6 +26,8 @@ public class ItemsExporter implements Exporter, Compact {
     public JsonElement export() {
         JsonArray list = new JsonArray();
         for (Item item : BuiltInRegistries.ITEM) {
+            // Pack Forge's own items are not part of the pack being read
+            if (BuiltInRegistries.ITEM.getKey(item).getNamespace().equals(dev.packforge.PackForge.ID)) continue;
             JsonObject o = new JsonObject();
             o.addProperty("id", BuiltInRegistries.ITEM.getKey(item).toString());
             o.addProperty("maxStack", item.getDefaultMaxStackSize());

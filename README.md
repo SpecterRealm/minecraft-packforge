@@ -43,8 +43,10 @@ With the jar in a dev instance (`make mod-install PACK=verdant AUTO=` installs i
 
 - A new world of type **Pack Forge Creator** starts in a walled, lit room, in a biome where nothing spawns.
 - `/testroom` builds that room around you in any world.
-- `/testkit <chapter>` places chests with one recipe step of materials, and the machines, for what the chapter's item tasks ask for. `/testkit <chapter> items` gives the asked items instead. Chapters are named by their quest file, and reading them needs FTB Library.
+- `/testkit <chapter>` places Creator Kit Crates with one recipe step of materials, and the machines, for what the chapter's item tasks ask for. `/testkit <chapter> items` gives the asked items instead. Chapters are named by their quest file, and reading them needs FTB Library.
 - `/testkit <name>` also places a hand-written kit from `config/packforge/kits/<name>.json`: `{"items": [["minecraft:piston", 16]]}`.
+
+- The **Creator Kit Crate** (purple, with a C) is the mod's own store, so kits need no storage mod. It opens like a double chest; close and reopen it to bring up what is behind. Hoppers and pipes reach everything. It is in the Pack Forge Creator creative tab.
 
 The commands need cheats and work in any game mode, so you can play a test in survival. `cd mod && ./gradlew runGameTestServer` runs the mod's tests.
 
