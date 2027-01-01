@@ -71,21 +71,15 @@ To try the tools without loading a whole pack, quit the game and run `make works
 
 ### The Items page
 
-Every item, filtered by flag and by a drop-down of mods where one or several can be ticked. The search keeps its text from page to page. The X beside it empties it. Searches take `@` and part of a mod's id or name, alone or beside other words, as in JEI. The chosen one shows its recipes laid out one at a time, grouped by what they are made in. As in JEI, a left click on any item shows how it is made and a right click what it is used in; the arrows go back and forward. A use is marked where the recipe would break without the item.
+The left column chooses every item or one kind of recipe the game has loaded, which lists its machines, marked blue, and what it makes. A second click on a kind turns it off. The game's own kinds come with their machines. For a mod's kind that shows none or the wrong one, **Set machines** lets you click any item to add or remove it, kept in `config/packforge/machines.json`. Brewing, composting, the anvil and other work done in code have no recipes to list.
+
+The list is also filtered by **To remove**, the flagged items, and by a drop-down of mods where one or several can be ticked. The search keeps its text from page to page. The X beside it empties it. Searches take `@` and part of a mod's id or name, alone or beside other words, as in JEI. The chosen one shows its recipes laid out one at a time, grouped by what they are made in. As in JEI, a left click on any item shows how it is made and a right click what it is used in; the arrows go back and forward. A use is marked where the recipe would break without the item.
 
 **Flag for removal** records the item, and a substitute if you choose one, in `config/packforge/items/removed.json`. **Apply to game** then drops the recipes that make a flagged item, puts the substitute into those that need it, and drops the ones with none; **Undo** puts them back. The same changes are written as data pack files under `config/packforge/export/recipes`, which a pack can ship without Pack Forge. Loot, trades, brewing and recipes a mod works out in code are not touched or counted.
 
 ### Taking items and emptying your inventory
 
 The button over the Inventory page's grid switches between your storage and every item of the game; in creative it starts on every item. Taking works as in the creative menu: right-click takes one and then puts one back, left-click takes one and then one more, shift-click takes a stack, and a number key puts a stack on that place of the hotbar. **Empty Bar**, **Bag** and **All** destroy what is on the hotbar, above it, or everything you have, worn items included, without asking.
-
-### The Machines page
-
-Each kind of recipe the game has loaded, with the machines that do it and everything it makes. Click a machine or a result to see how it is made; click an item in a recipe to look it up on the Items page. The game's own kinds come with their machines. For a mod's kind that shows none or the wrong one, **Set** lets you click any item to add or remove it, kept in `config/packforge/machines.json`. Brewing, composting, the anvil and other work done in code have no recipes to list.
-
-### The Combined page
-
-A trial of the Items and Machines pages as one, kept beside them until one way is picked. The left column chooses every item or one kind of recipe, which lists its machines, marked blue, and what it makes. A second click on a kind turns it off. The rest works as the Items page; naming a mod's machines is still done on the Machines page.
 
 ## Design guidance for the screen
 

@@ -26,12 +26,6 @@ final class Changes {
             "Items come a page at a time; clicking what you are wearing or holding takes it off"),
         new Change("gear-explain-1", CrateScreen.GEAR, 92, 132, 114, 106,
             "Point at a modifier to read what it does; what cannot go together is greyed out"),
-        new Change("items-recipes-2", CrateScreen.ITEMS, 210, 20, 144, 218,
-            "Recipes laid out one at a time; left-click shows how an item is made, right-click what uses it"),
-        new Change("items-apply-1", CrateScreen.ITEMS, 2, 194, 86, 44,
-            "Apply to game takes the flagged items out of the recipes; Undo puts them back"),
-        new Change("items-mods-1", CrateScreen.ITEMS, 3, 65, 84, 22,
-            "A drop-down of mods: tick one or several. Search also takes @mod"),
         new Change("search-shared-1", CrateScreen.GROUPS, 0, 0, 356, 18,
             "The search keeps what you typed when you change pages"),
         new Change("search-clear-inventory-1", CrateScreen.INVENTORY, 338, 0, 18, 18,
@@ -40,10 +34,8 @@ final class Changes {
             "Storage or every item; take from it as from the creative menu"),
         new Change("inventory-empty-1", CrateScreen.INVENTORY, 59, 142, 114, 15,
             "Empty the hotbar, the inventory, or everything you have"),
-        new Change("machines-page-1", CrateScreen.MACHINES, 0, 18, 356, 222,
-            "Each kind of recipe, the machines that do it, how they are made and what they make"),
-        new Change("combined-page-1", CrateScreen.COMBINED, 0, 18, 356, 222,
-            "A trial of Items and Machines as one page"));
+        new Change("items-merged-1", CrateScreen.ITEMS, 0, 18, 356, 222,
+            "Items and Machines are one page, with Set machines in the left column"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

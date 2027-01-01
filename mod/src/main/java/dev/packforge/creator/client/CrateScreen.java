@@ -37,8 +37,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final int PANEL_X = CHEST_WIDTH + WORN;
     // the screen and its menu, which is drawn outside it, in GUI pixels
     private static final int ROOM_WIDTH = 424, ROOM_HEIGHT = 240;
-    private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Items", "Machines", "Combined", "Vanilla"};
-    static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, ITEMS = 3, MACHINES = 4, COMBINED = 5, VANILLA = 6;
+    private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Items", "Vanilla"};
+    static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, ITEMS = 3, VANILLA = 4;
     private static String pickedId = "";
     private static Kits.Mode mode = Kits.Mode.FINISH;
     private static int shown = INVENTORY;
@@ -52,8 +52,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private QuestList quests;
     private GroupTab groups;
     private GearTab gear;
-    private ItemsTab items, combined;
-    private MachinesTab machinesPage;
+    private ItemsTab items;
     private EditBox search;
     private Button pick, fill, book, next;
 
@@ -88,12 +87,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             quests = new QuestList(menu, font);
             groups = new GroupTab(font);
             gear = new GearTab(menu, font);
-            items = new ItemsTab(font, false);
-            combined = new ItemsTab(font, true);
-            machinesPage = new MachinesTab(font, (stack, uses) -> {
-                tab(ITEMS);
-                items.open(stack, uses);
-            });
+            items = new ItemsTab(font);
         }
         quests.place(leftPos + imageWidth - QuestList.WIDTH - 4, topPos + 41);
         crateWidgets.clear();
@@ -145,12 +139,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         });
         gear.place(leftPos, topPos).forEach(this::addRenderableWidget);
         addRenderableWidget(items.place(leftPos, topPos));
-        addRenderableWidget(machinesPage.place(leftPos, topPos));
-        addRenderableWidget(combined.place(leftPos, topPos));
         menu.search(typed);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
         // room at the end of every page's search for the button that empties it
-        for (int page = INVENTORY; page <= COMBINED; page++) searchOf(page).setWidth(imageWidth - CLEAR - 2);
+        for (int page = INVENTORY; page <= ITEMS; page++) searchOf(page).setWidth(imageWidth - CLEAR - 2);
         tab(shown);
     }
 
@@ -161,9 +153,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     /** The search box across the top of a page. Every page has its own, and they share one text. */
     private EditBox searchOf(int page) {
-        return page == GROUPS ? groups.search : page == GEAR ? gear.search : page == ITEMS ? items.search
-            : page == MACHINES ? machinesPage.search
-            : page == COMBINED ? combined.search : search;
+        return page == GROUPS ? groups.search : page == GEAR ? gear.search : page == ITEMS ? items.search : search;
     }
 
     private void tab(int next) {
@@ -177,17 +167,12 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         groups.show(next == GROUPS);
         gear.show(next == GEAR);
         items.show(next == ITEMS);
-        machinesPage.show(next == MACHINES);
-        combined.show(next == COMBINED);
         menu.browsing = browsing();
         search.setHint(Component.literal(menu.browsing ? "Search every item" : "Search storage"));
         takeAllShown.visible = next == INVENTORY && !menu.browsing;
         // JEI follows the search box that is in view; the other pages search their own lists
         if (next == INVENTORY || next == GROUPS) jei.set(next == GROUPS ? groups.search.getValue() : search.getValue());
     }
-
-    /** The Items page or the Combined one, whichever is shown, and the Items page otherwise. */
-    private ItemsTab itemsInView() { return shown == COMBINED ? combined : items; }
 
     private boolean browsing() { return everyItem != null ? everyItem : minecraft.player.isCreative(); }
 
@@ -320,7 +305,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
         // while the quest list is open, nothing under it reacts to the mouse
-        boolean covered = quests.open || groups.list.open || itemsInView().mods.open;
+        boolean covered = quests.open || groups.list.open || items.mods.open;
         super.render(graphics, covered ? -1 : mouseX, covered ? -1 : mouseY, partial);
         flat(graphics, font, leftPos + imageWidth - CLEAR, topPos + 1, CLEAR, "X", covered ? -1 : mouseX,
             covered ? -1 : mouseY);
@@ -337,10 +322,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             graphics.pose().translate(0, 0, 400);
             quests.render(graphics, font, mouseX, mouseY, partial);
             graphics.pose().popPose();
-        } else if (itemsInView().mods.open) {
+        } else if (items.mods.open) {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 400);
-            itemsInView().mods.render(graphics, font, mouseX, mouseY, partial);
+            items.mods.render(graphics, font, mouseX, mouseY, partial);
             graphics.pose().popPose();
         } else {
             Changes.render(graphics, font, shown, leftPos, topPos, mouseX, mouseY);
@@ -356,8 +341,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         if (shown != INVENTORY) {
             if (shown == GROUPS) groups.render(graphics, mouseX, mouseY);
             else if (shown == GEAR) gear.render(graphics, mouseX, mouseY);
-            else if (shown == ITEMS || shown == COMBINED) itemsInView().render(graphics, mouseX, mouseY);
-            else machinesPage.render(graphics, mouseX, mouseY);
+            else items.render(graphics, mouseX, mouseY);
             menu(graphics, mouseX, mouseY);
             return;
         }
@@ -440,16 +424,15 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             quests.scroll(scrollY);
             return true;
         }
-        if (itemsInView().mods.open) {
-            itemsInView().mods.scroll(scrollY);
+        if (items.mods.open) {
+            items.mods.scroll(scrollY);
             return true;
         }
         boolean over = mouseX >= leftPos && mouseY >= topPos + HEADER && mouseY < topPos + imageHeight;
         if (shown != INVENTORY && over && mouseX < leftPos + imageWidth) {
             if (shown == GROUPS) groups.scroll(mouseX, scrollY);
             else if (shown == GEAR) gear.scroll(mouseX, mouseY, scrollY);
-            else if (shown == ITEMS || shown == COMBINED) itemsInView().scroll(mouseX, scrollY);
-            else machinesPage.scroll(mouseX, scrollY);
+            else items.scroll(mouseX, scrollY);
             return true;
         }
         if (shown == INVENTORY && menu.browsing && every.over(mouseX, mouseY, leftPos, topPos)) {
@@ -483,12 +466,12 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             setFocused(null);
             return true;
         }
-        if (itemsInView().mods.open) {
-            if (itemsInView().mods.search.isMouseOver(mouseX, mouseY)) {
-                return itemsInView().mods.search.mouseClicked(mouseX, mouseY, button);
+        if (items.mods.open) {
+            if (items.mods.search.isMouseOver(mouseX, mouseY)) {
+                return items.mods.search.mouseClicked(mouseX, mouseY, button);
             }
-            itemsInView().mods.clicked(mouseX, mouseY);
-            if (!itemsInView().mods.open) setFocused(null);
+            items.mods.clicked(mouseX, mouseY);
+            if (!items.mods.open) setFocused(null);
             return true;
         }
         if (Changes.clicked(shown, leftPos, topPos, mouseX, mouseY)) return true;
@@ -516,11 +499,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         if (shown == GROUPS && groups.clicked(mouseX, mouseY)) return true;
         if (shown == GEAR && gear.clicked(mouseX, mouseY, button)) return true;
-        if (shown == MACHINES && machinesPage.clicked(mouseX, mouseY, button)) return true;
-        if ((shown == ITEMS || shown == COMBINED) && itemsInView().clicked(mouseX, mouseY, button)) {
-            if (itemsInView().mods.open) {
-                setFocused(itemsInView().mods.search);
-                itemsInView().mods.search.setFocused(true);
+        if (shown == ITEMS && items.clicked(mouseX, mouseY, button)) {
+            if (items.mods.open) {
+                setFocused(items.mods.search);
+                items.mods.search.setFocused(true);
             }
             return true;
         }
@@ -546,13 +528,13 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         groups.released();
-        return quests.open || groups.list.open || itemsInView().mods.open || super.mouseReleased(mouseX, mouseY, button);
+        return quests.open || groups.list.open || items.mods.open || super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (shown == GROUPS && groups.dragged(mouseX, mouseY)) return true;
-        return quests.open || groups.list.open || itemsInView().mods.open || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return quests.open || groups.list.open || items.mods.open || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
@@ -580,12 +562,12 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             }
             return true;
         }
-        if (itemsInView().mods.open) {
+        if (items.mods.open) {
             if (key == 256) {
-                itemsInView().mods.open = false;
+                items.mods.open = false;
                 setFocused(null);
             } else {
-                itemsInView().mods.search.keyPressed(key, scan, modifiers);
+                items.mods.search.keyPressed(key, scan, modifiers);
             }
             return true;
         }
@@ -611,7 +593,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     public boolean charTyped(char typed, int modifiers) {
         if (groups.list.open) return groups.list.search.charTyped(typed, modifiers);
-        if (itemsInView().mods.open) return itemsInView().mods.search.charTyped(typed, modifiers);
+        if (items.mods.open) return items.mods.search.charTyped(typed, modifiers);
         return quests.open ? quests.search.charTyped(typed, modifiers) : super.charTyped(typed, modifiers);
     }
 }

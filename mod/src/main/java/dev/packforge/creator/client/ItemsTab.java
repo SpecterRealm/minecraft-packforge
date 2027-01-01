@@ -34,9 +34,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Looking items up: which to list on the left, the list a page at a time, and for the chosen one its recipes, laid out
- * one at a time, and whether the pack is to lose it. As in JEI, a left click on any item shows how it is made and a
- * right click what it is used in.
+ * Looking items up: on the left every item or one kind of recipe, then the list a page at a time, and for the chosen
+ * one its recipes, laid out one at a time, and whether the pack is to lose it. As in JEI, a left click on any item
+ * shows how it is made and a right click what it is used in.
  */
 final class ItemsTab {
     private static final int COLUMNS = 6, ROWS = 10, LEFT = 90, MIDDLE = 208, WIDTH = 356, TABS = 7;
@@ -52,14 +52,12 @@ final class ItemsTab {
     private static boolean used;
     private static boolean flaggedOnly;
     private static final Set<String> modsChosen = new HashSet<>();
-    /** The Combined page's chosen kind of recipe, or nothing for every item. */
+    /** The chosen kind of recipe, or nothing for every item. */
     private static String kind = "";
-    private static final int KINDS = 8, KIND_Y = 62, KIND = 16;
+    private static final int KINDS = 7, KIND_Y = 62, KIND = 16, SET_Y = 176;
 
     private final Font font;
     private Removals removals = new Removals(FMLPaths.CONFIGDIR.get());
-    /** On the Combined page the left column lists the kinds of recipe, and choosing one lists what it makes. */
-    private final boolean combined;
     private List<Machines.Job> jobs = List.of();
     private int kindTop;
     private final List<ItemStack> all = BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR)
@@ -69,11 +67,12 @@ final class ItemsTab {
     private Uses uses = new Uses(List.of(), List.of(), List.of());
     private int x, y, page, tab, way;
     private boolean picking;
+    /** While on, a click in the grid names or unnames a machine of the chosen kind. */
+    private boolean naming;
     final EditBox search;
     final ModPicker mods;
 
-    ItemsTab(Font font, boolean combined) {
-        this.combined = combined;
+    ItemsTab(Font font) {
         this.font = font;
         search = new EditBox(font, 0, 0, WIDTH, 16, Component.literal("Search items"));
         search.setHint(Component.literal("Search items"));
@@ -97,14 +96,11 @@ final class ItemsTab {
     void show(boolean visible) {
         search.visible = visible;
         picking = false;
+        naming = false;
         mods.open = false;
         if (!visible) return;
-        // the other of the two pages may have changed what is flagged, chosen or ticked
         removals = new Removals(FMLPaths.CONFIGDIR.get());
-        if (combined) {
-            jobs = new Machines(FMLPaths.CONFIGDIR.get())
-                .jobs(recipeList(), Minecraft.getInstance().level.registryAccess());
-        }
+        readJobs();
         refilter();
         read();
     }
@@ -122,8 +118,20 @@ final class ItemsTab {
         return server != null ? RecipeChanges.originals(server) : client.level.getRecipeManager().getRecipes();
     }
 
+    private void readJobs() {
+        jobs = new Machines(FMLPaths.CONFIGDIR.get()).jobs(recipeList(),
+            Minecraft.getInstance().level.registryAccess());
+    }
+
     private Machines.Job job() {
-        return combined ? jobs.stream().filter(j -> j.type().equals(kind)).findFirst().orElse(null) : null;
+        return jobs.stream().filter(j -> j.type().equals(kind)).findFirst().orElse(null);
+    }
+
+    /** Adds the item to the chosen kind's machines, or takes it off. */
+    private void name(ItemStack machine) {
+        recipeList().stream().map(RecipeHolder::value).filter(r -> Machines.type(r).equals(kind)).findFirst()
+            .ifPresent(sample -> new Machines(FMLPaths.CONFIGDIR.get()).toggle(sample, machine.getItem()));
+        readJobs();
     }
 
     private static String kindName(String type) {
@@ -131,10 +139,10 @@ final class ItemsTab {
             : ResourceLocation.parse(type).getPath().replace('_', ' '));
     }
 
-    /** Every item, or the chosen kind's machines and then what it makes. A substitute may be any item. */
+    /** Every item, or the chosen kind's machines and then what it makes. A substitute or a machine may be any item. */
     private List<ItemStack> listed() {
         Machines.Job job = job();
-        if (job == null || picking) return all;
+        if (job == null || picking || naming) return all;
         return Stream.concat(job.machines().stream(), job.results().stream())
             .map(ItemStack::getItem).distinct().map(ItemStack::new).toList();
     }
@@ -220,15 +228,7 @@ final class ItemsTab {
         CrateScreen.panel(graphics, x + MIDDLE, y + 18, WIDTH - MIDDLE, 222);
         List<Component> tip = new ArrayList<>();
 
-        if (combined) {
-            kinds(graphics, mouseX, mouseY, tip);
-        } else {
-        CrateScreen.flat(graphics, font, x + 6, y + 24, LEFT - 12, (flaggedOnly ? "" : "> ") + "All items", mouseX, mouseY);
-        CrateScreen.flat(graphics, font, x + 6, y + 42, LEFT - 12,
-            (flaggedOnly ? "> " : "") + "To remove " + removals.all().size(), mouseX, mouseY);
-        CrateScreen.flat(graphics, font, x + 6, y + 68, LEFT - 12, font.plainSubstrByWidth(mods.label(), LEFT - 16), mouseX, mouseY);
-        graphics.drawString(font, found.size() + (found.size() == 1 ? " item" : " items"), x + 8, y + 90, 0x666666, false);
-        }
+        kinds(graphics, mouseX, mouseY, tip);
         boolean applied = RecipeChanges.applied();
         CrateScreen.flat(graphics, font, x + 6, y + 198, LEFT - 12, applied ? "Apply again" : "Apply to game",
             mouseX, mouseY);
@@ -237,15 +237,6 @@ final class ItemsTab {
             tip.add(Component.literal("Takes the flagged items out of the recipes, in game and as files in "
                 + "config/packforge/export/recipes"));
         }
-        if (picking && !combined) {
-            int line = y + 110;
-            for (var part : font.split(Component.literal("Click the item to use instead of "
-                    + chosen.getHoverName().getString()), LEFT - 14)) {
-                graphics.drawString(font, part, x + 8, line, 0x8034C4, false);
-                line += 10;
-            }
-        }
-
         for (int i = 0; i < COLUMNS * ROWS; i++) {
             int sx = x + LEFT + 5 + i % COLUMNS * 18, sy = y + GRID_Y + i / COLUMNS * 18, at = page * COLUMNS * ROWS + i;
             CrateScreen.slot(graphics, sx, sy);
@@ -255,7 +246,13 @@ final class ItemsTab {
             else if (removals.flagged(id(stack).toString())) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFC0504A);
             else if (machine(stack)) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF6F9FD8);
             graphics.renderItem(stack, sx + 1, sy + 1);
-            if (over(mouseX, mouseY, sx, sy)) tip.add(stack.getHoverName());
+            if (over(mouseX, mouseY, sx, sy)) {
+                tip.add(stack.getHoverName());
+                if (naming) {
+                    tip.add(Component.literal(machine(stack) ? "Click to take it off the machines"
+                        : "Click to add it as a machine").withColor(0x999999));
+                }
+            }
         }
         int left = x + LEFT + 5, right = x + MIDDLE - 5;
         CrateScreen.flat(graphics, font, left, y + PAGER_Y, 20, "<", mouseX, mouseY);
@@ -293,13 +290,25 @@ final class ItemsTab {
                 over && !here ? 0xFFFFFF : 0x202020, false);
             if (over && job != null) {
                 tip.add(Component.literal(name));
-                tip.add(Component.literal("Makes " + job.results().size()).withColor(0x999999));
+                // two mods may name a kind alike
+                tip.add(Component.literal(CrateMenu.modName(ResourceLocation.parse(type).getNamespace())
+                    + ", makes " + job.results().size()).withColor(0x999999));
             }
         }
-        if (picking) graphics.drawString(font, "Pick substitute", x + 7, y + 191, 0x8034C4, false);
+        // the place under the list holds what is being asked for, or the way to name the kind's machines
+        if (picking) {
+            graphics.drawString(font, "Pick substitute", x + 7, y + SET_Y + 4, 0x8034C4, false);
+        } else if (job() != null) {
+            CrateScreen.flat(graphics, font, x + 6, y + SET_Y, LEFT - 12, naming ? "Done" : "Set machines",
+                mouseX, mouseY);
+            if (button(mouseX, mouseY, x + 6, y + SET_Y, LEFT - 12)) {
+                tip.add(Component.literal(naming ? "Click items to add or remove them as this kind's machines"
+                    : "Name the machines that do this kind of recipe"));
+            }
+        }
     }
 
-    /** A click on the Combined page's left column. */
+    /** A click on the left column. */
     private boolean kindClicked(double mouseX, double mouseY) {
         if (button(mouseX, mouseY, x + 6, y + 24, LEFT - 12)) {
             mods.show();
@@ -307,6 +316,11 @@ final class ItemsTab {
         }
         if (button(mouseX, mouseY, x + 6, y + 42, LEFT - 12)) {
             flaggedOnly = !flaggedOnly;
+            filter();
+            return true;
+        }
+        if (!picking && job() != null && button(mouseX, mouseY, x + 6, y + SET_Y, LEFT - 12)) {
+            naming = !naming;
             filter();
             return true;
         }
@@ -318,6 +332,7 @@ final class ItemsTab {
         // a second click on the chosen kind turns it off
         kind = picked.equals(kind) ? "" : picked;
         picking = false;
+        naming = false;
         filter();
         // choosing a kind shows its first machine
         Machines.Job job = job();
@@ -427,10 +442,8 @@ final class ItemsTab {
     /** What the item is and does, in a few lines. */
     private List<String> facts() {
         List<String> out = new ArrayList<>();
-        if (combined) {
-            jobs.stream().filter(j -> j.machines().stream().anyMatch(m -> m.is(chosen.getItem())))
-                .forEach(j -> out.add("Does " + kindName(j.type()).toLowerCase(Locale.ROOT)));
-        }
+        jobs.stream().filter(j -> j.machines().stream().anyMatch(m -> m.is(chosen.getItem())))
+            .forEach(j -> out.add("Does " + kindName(j.type()).toLowerCase(Locale.ROOT)));
         var slot = Minecraft.getInstance().player.getEquipmentSlotForItem(chosen);
         Gear.stats(chosen, slot).forEach((stat, value) -> {
             if (out.size() < 4 && !stat.equals("Enchantability") && !stat.endsWith(" x")) {
@@ -463,16 +476,7 @@ final class ItemsTab {
     }
 
     boolean clicked(double mouseX, double mouseY, int button) {
-        if (combined && mouseX < x + LEFT && mouseY < y + 198) return kindClicked(mouseX, mouseY);
-        if (button(mouseX, mouseY, x + 6, y + 24, LEFT - 12) || button(mouseX, mouseY, x + 6, y + 42, LEFT - 12)) {
-            flaggedOnly = mouseY >= y + 42;
-            filter();
-            return true;
-        }
-        if (button(mouseX, mouseY, x + 6, y + 68, LEFT - 12)) {
-            mods.show();
-            return true;
-        }
+        if (mouseX < x + LEFT && mouseY < y + 198) return kindClicked(mouseX, mouseY);
         if (button(mouseX, mouseY, x + 6, y + 198, LEFT - 12)
                 || RecipeChanges.applied() && button(mouseX, mouseY, x + 6, y + 218, LEFT - 12)) {
             PacketDistributor.sendToServer(new CratePackets.Apply(mouseY < y + 218));
@@ -486,7 +490,9 @@ final class ItemsTab {
             int at = page * COLUMNS * ROWS + row * COLUMNS + column;
             if (at >= found.size()) return true;
             ItemStack picked = found.get(at);
-            if (!picking) {
+            if (naming) {
+                name(picked);
+            } else if (!picking) {
                 open(picked, button == 1);
                 // what the chosen kind makes opens on that kind's recipes
                 Machines.Job job = job();
@@ -499,11 +505,10 @@ final class ItemsTab {
                 removals.flag(id(chosen).toString(), id(picked).toString());
                 read();
             }
-            if (picking && combined) {
+            if (picking) {
                 picking = false;
                 filter();
             }
-            picking = false;
             return true;
         }
         return !chosen.isEmpty() && detailClicked(mouseX, mouseY, button);
@@ -550,7 +555,8 @@ final class ItemsTab {
             else removals.flag(key, "");
         } else if (removals.flagged(key) && mouseY >= y + 199 && mouseY < y + 215) {
             picking = true;
-            if (combined) filter();
+            naming = false;
+            filter();
             return true;
         } else {
             return false;
@@ -566,6 +572,6 @@ final class ItemsTab {
         if (step == 0) return;
         if (mouseX >= x + MIDDLE) way += step;
         else if (mouseX >= x + LEFT) turn(step);
-        else if (combined) kindTop += step;
+        else kindTop += step;
     }
 }
