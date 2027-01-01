@@ -46,7 +46,7 @@ With the jar in a dev instance (`make mod-install PACK=verdant AUTO=` installs i
 - `/testkit <chapter>` places chests with one recipe step of materials, and the machines, for what the chapter's item tasks ask for. `/testkit <chapter> items` gives the asked items instead. Chapters are named by their quest file, and reading them needs FTB Library.
 - `/testkit <name>` also places a hand-written kit from `config/packforge/kits/<name>.json`: `{"items": [["minecraft:piston", 16]]}`.
 
-The commands need cheats and creative mode. `cd mod && ./gradlew runGameTestServer` runs the mod's tests.
+The commands need cheats and work in any game mode, so you can play a test in survival. `cd mod && ./gradlew runGameTestServer` runs the mod's tests.
 
 ## Where things live
 

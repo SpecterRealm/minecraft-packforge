@@ -31,7 +31,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Tools for the person building a pack: the Pack Forge Creator world type, and for creative players
+ * Tools for the person building a pack: the Pack Forge Creator world type, and with cheats on, in any game mode,
  * {@code /testroom} and {@code /testkit <chapter or kit> [items]}.
  */
 public final class Creator {
@@ -78,23 +78,19 @@ public final class Creator {
     }
 
     private static void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("testroom").requires(Creator::allowed)
+        event.getDispatcher().register(Commands.literal("testroom").requires(source -> source.hasPermission(2))
             .executes(c -> {
                 ServerPlayer player = c.getSource().getPlayerOrException();
                 Room.build(player.serverLevel(), player.blockPosition().below());
                 return say(c.getSource(), "room built around you");
             }));
-        event.getDispatcher().register(Commands.literal("testkit").requires(Creator::allowed)
+        event.getDispatcher().register(Commands.literal("testkit").requires(source -> source.hasPermission(2))
             .executes(c -> say(c.getSource(), "kits: " + String.join(", ", Kits.names())))
             .then(Commands.argument("name", StringArgumentType.word())
                 .suggests((c, builder) -> SharedSuggestionProvider.suggest(Kits.names(), builder))
                 .executes(c -> kit(c.getSource(), StringArgumentType.getString(c, "name"), false))
                 .then(Commands.literal("items")
                     .executes(c -> kit(c.getSource(), StringArgumentType.getString(c, "name"), true)))));
-    }
-
-    private static boolean allowed(CommandSourceStack source) {
-        return source.hasPermission(2) && (!(source.getEntity() instanceof ServerPlayer p) || p.isCreative());
     }
 
     private static int kit(CommandSourceStack source, String name, boolean itemsOnly) throws CommandSyntaxException {
