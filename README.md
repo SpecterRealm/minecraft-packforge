@@ -67,7 +67,16 @@ The commands need cheats and work in any game mode, so you can play a test in su
 
 ### The workshop instance
 
-To try the tools without loading a whole pack, quit the game and run `make workshop`. It builds the mod, makes or updates the Prism instance **Pack Forge Workshop** with the mod groups turned on in `workshop/mods.toml`, and starts it. An instance with no quests gets the starter chapter in `workshop/quests`. The jars are copied from the `CP-Verdant-Dev` instance. The game opens on the workshop's own start screen; **Enter the workshop** opens its world, made the first time with the Pack Forge Workshop world type and cheats on. With cheats on, the inventory key (**E**) opens the tool in place of the inventory: your armor, off hand and items, your own storage saved with the world, quest filling, crafting and groups. **Vanilla** in the left menu opens the normal inventory, with the creative item tabs and whatever other mods add to it. **Take all shown** moves what is listed, or what the search finds, into your inventory. The Creator Kit Crate block still works for a store that stands in the world.
+To try the tools without loading a whole pack, quit the game and run `make workshop`. It builds the mod, makes or updates the Prism instance **Pack Forge Workshop** with the mod groups turned on in `workshop/mods.toml`, and starts it. An instance with no quests gets the starter chapter in `workshop/quests`. The jars are copied from the `CP-Verdant-Dev` instance. The game opens on the workshop's own start screen; **Enter the workshop** opens its world, made the first time with the Pack Forge Workshop world type and cheats on. With cheats on, the inventory key (**E**) opens the tool in place of the inventory: your armor, off hand and items, your own storage saved with the world, quest filling, crafting and groups. **Vanilla** in the left menu opens the normal inventory, with the creative item tabs and whatever other mods add to it. A **Back to Pack Forge** button there returns. The **Gear** page (or a click on an empty armor or off hand slot) lists what fits each place from the game's own registry, puts it on, and compares its stats with what is there. **Take all shown** moves what is listed, or what the search finds, into your inventory. The Creator Kit Crate block still works for a store that stands in the world.
+
+## Adding a mod to the workshop
+
+The Pack Forge screen stands in for the inventory, so each mod added to `workshop/mods.toml` is checked for what it changes there, and what it needs is added to the screen:
+
+1. Note the mods it depends on, which come with it, and any mod that builds on it.
+2. With the group on, open **Vanilla** and compare with the screen without it: new slots, buttons, tabs, panels, in survival and in creative.
+3. For each change, add support to the Pack Forge screen behind an adapter that is active only with that mod loaded, or record it on the mod's ticket as reached through **Vanilla**.
+4. Check the other pages that read the game's own data: Gear (new slots and stats), Groups and quests.
 
 ## Where things live
 

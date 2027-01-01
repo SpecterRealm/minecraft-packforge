@@ -58,6 +58,17 @@ public final class CratePackets {
         @Override public Type<Open> type() { return TYPE; }
     }
 
+    /** Puts an item in a place of {@link Gear}, by its number; no item takes off what is there. */
+    public record Equip(int menu, int place, String item) implements CustomPacketPayload {
+        public static final Type<Equip> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(PackForge.ID, "crate_equip"));
+        static final StreamCodec<ByteBuf, Equip> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, Equip::menu, ByteBufCodecs.VAR_INT, Equip::place,
+            ByteBufCodecs.STRING_UTF8, Equip::item, Equip::new);
+
+        @Override public Type<Equip> type() { return TYPE; }
+    }
+
     private CratePackets() {}
 
     static void register(RegisterPayloadHandlersEvent event) {
@@ -65,6 +76,12 @@ public final class CratePackets {
         registrar.playToServer(Open.TYPE, Open.CODEC, (p, context) -> {
             if (context.player() instanceof ServerPlayer player && player.hasPermissions(2)) {
                 Crate.stash(player).open(player);
+            }
+        });
+        registrar.playToServer(Equip.TYPE, Equip.CODEC, (p, context) -> {
+            if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu
+                    && player.hasPermissions(2) && menu.containerId == p.menu() && p.place() >= 0 && p.place() < Gear.Place.values().length) {
+                menu.equip(player, Gear.Place.values()[p.place()], p.item());
             }
         });
         registrar.playToServer(Fill.TYPE, Fill.CODEC, (p, context) -> {

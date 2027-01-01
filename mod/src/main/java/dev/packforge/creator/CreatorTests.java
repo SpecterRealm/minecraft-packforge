@@ -313,6 +313,32 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void gearIsOfferedAndMeasured(GameTestHelper helper) {
+        var player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        var sword = new ItemStack(Items.IRON_SWORD);
+        var helmet = new ItemStack(Items.IRON_HELMET);
+        helper.assertTrue(Gear.offered(Gear.Place.HEAD, helmet, player) && !Gear.offered(Gear.Place.CHEST, helmet, player)
+            && !Gear.offered(Gear.Place.HAND, helmet, player) && Gear.offered(Gear.Place.HAND, sword, player)
+            && !Gear.offered(Gear.Place.HAND, new ItemStack(Items.DIRT), player), "wrong choices");
+        var hit = Gear.stats(sword, Gear.Place.HAND.slot);
+        helper.assertTrue(hit.get("Attack damage") == 6 && Math.abs(hit.get("Attack speed") - 1.6) < 0.001
+            && hit.get("Durability") == 250, "sword: " + hit);
+        helper.assertTrue(Gear.stats(helmet, Gear.Place.HEAD.slot).containsValue(2.0), "helmet has no armor");
+
+        Crate.Contents stash = Crate.stash(player);
+        stash.clearContent();
+        player.getInventory().clearContent();
+        CrateMenu menu = new CrateMenu(1, player.getInventory(), stash, new ArrayList<>());
+        menu.equip(player, Gear.Place.HEAD, "minecraft:iron_helmet");
+        menu.equip(player, Gear.Place.HEAD, "minecraft:diamond_helmet");
+        helper.assertTrue(menu.getSlot(CrateMenu.WORN).getItem().is(Items.DIAMOND_HELMET)
+            && player.getInventory().countItem(Items.IRON_HELMET) == 0, "a plain old helmet was kept");
+        menu.equip(player, Gear.Place.HEAD, "");
+        helper.assertTrue(player.getInventory().countItem(Items.DIAMOND_HELMET) == 1, "taken off but lost");
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }

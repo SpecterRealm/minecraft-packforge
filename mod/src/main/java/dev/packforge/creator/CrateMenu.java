@@ -7,6 +7,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.SimpleContainer;
@@ -263,6 +264,28 @@ public class CrateMenu extends AbstractContainerMenu {
         }
         broadcastChanges();
         return true;
+    }
+
+    /**
+     * Puts a new one of the item in the place, or with no item takes off what is there. What was there goes to the
+     * inventory, or to storage with no room; a single plain one is dropped instead, as the list gives another.
+     */
+    void equip(ServerPlayer by, Gear.Place at, String item) {
+        ItemStack next = ItemStack.EMPTY;
+        if (!item.isEmpty()) {
+            ResourceLocation id = ResourceLocation.tryParse(item);
+            var found = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+            if (found == null) return;
+            next = new ItemStack(found);
+            if (!Gear.offered(at, next, by)) return;
+        }
+        ItemStack old = by.getItemBySlot(at.slot);
+        if (!next.isEmpty() && ItemStack.isSameItem(old, next)) return;
+        if (!old.isEmpty() && at.slot.isArmor() && !slots.get(WORN + at.ordinal()).mayPickup(by)) return;
+        by.setItemSlot(at.slot, next);
+        boolean remade = !next.isEmpty() && old.getCount() == 1 && old.getComponentsPatch().isEmpty();
+        if (!old.isEmpty() && !remade && !by.getInventory().add(old)) store(old);
+        broadcastChanges();
     }
 
     /** Moves the stacks in view, all or those the search finds, to the player as far as there is room. */

@@ -2,6 +2,7 @@ package dev.packforge.creator.client;
 
 import dev.packforge.creator.CrateMenu;
 import dev.packforge.creator.CratePackets;
+import dev.packforge.creator.Gear;
 import dev.packforge.creator.Kits;
 import dev.packforge.creator.Progress;
 import net.minecraft.client.gui.Font;
@@ -31,17 +32,19 @@ import java.util.List;
 public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final ResourceLocation CHEST =
         ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
-    private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 60, ENTRY = 20;
+    private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 64, ENTRY = 20;
     private static final int PANEL_X = CHEST_WIDTH + WORN;
-    private static final String[] PAGES = {"Inventory", "Groups", "Vanilla"};
+    private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Vanilla"};
+    private static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, VANILLA = 3;
     private static String pickedId = "";
     private static Kits.Mode mode = Kits.Mode.FINISH;
-    private static boolean grouping;
+    private static int shown = INVENTORY;
 
     private final JeiSearch jei = new JeiSearch();
     private final List<AbstractWidget> crateWidgets = new ArrayList<>();
     private QuestList quests;
     private GroupTab groups;
+    private GearTab gear;
     private EditBox search;
     private Button pick, fill, book, next;
 
@@ -61,6 +64,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         if (quests == null) {
             quests = new QuestList(menu, font);
             groups = new GroupTab(font);
+            gear = new GearTab(menu, font);
         }
         quests.place(leftPos + imageWidth - QuestList.WIDTH - 4, topPos + 41);
         crateWidgets.clear();
@@ -109,9 +113,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             groups.filter();
             jei.set(text);
         });
+        gear.place(leftPos, topPos).forEach(this::addRenderableWidget);
         menu.search(typed);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
-        tab(grouping);
+        tab(shown);
     }
 
     private <T extends AbstractWidget> T crate(T widget) {
@@ -119,14 +124,15 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         return addRenderableWidget(widget);
     }
 
-    private void tab(boolean groupsTab) {
-        grouping = groupsTab;
-        menu.hidden = groupsTab;
+    private void tab(int next) {
+        shown = next;
+        menu.hidden = next != INVENTORY;
         setFocused(null);
-        crateWidgets.forEach(w -> w.visible = !groupsTab);
-        groups.show(groupsTab);
-        // JEI follows the search box that is in view
-        jei.set(groupsTab ? groups.search.getValue() : search.getValue());
+        crateWidgets.forEach(w -> w.visible = next == INVENTORY);
+        groups.show(next == GROUPS);
+        gear.show(next == GEAR);
+        // JEI follows the search box that is in view; the gear page searches its own list
+        if (next != GEAR) jei.set(next == GROUPS ? groups.search.getValue() : search.getValue());
     }
 
     private void searched(String text) {
@@ -138,14 +144,14 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     /** The pages, listed down the left side. The one in view is light and runs into the page beside it. */
     private void menu(GuiGraphics graphics, int mouseX, int mouseY) {
         for (int i = 0; i < PAGES.length; i++) {
-            boolean here = i == (grouping ? 1 : 0);
+            boolean here = i == shown;
             int x = leftPos - NAV + (here ? 0 : 3), y = topPos + HEADER + i * (ENTRY + 2);
             boolean over = page(mouseX, mouseY) == i;
             graphics.fill(x, y, leftPos, y + ENTRY, 0xFF000000);
             graphics.fill(x + 1, y + 1, leftPos + (here ? 3 : -1), y + ENTRY - 1,
                 here ? 0xFFC6C6C6 : over ? 0xFF6A6A6A : 0xFF4A4A4A);
             if (here) graphics.fill(x + 1, y + 1, x + 4, y + ENTRY - 1, 0xFF8034C4);
-            graphics.drawString(font, PAGES[i], x + 7, y + (ENTRY - 8) / 2, here ? 0x202020 : 0xC0C0C0, false);
+            graphics.drawString(font, PAGES[i], leftPos - NAV + 9, y + (ENTRY - 8) / 2, here ? 0x202020 : 0xC0C0C0, false);
         }
     }
 
@@ -207,15 +213,16 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             graphics.pose().translate(0, 0, 400);
             quests.render(graphics, font, mouseX, mouseY, partial);
             graphics.pose().popPose();
-        } else if (!grouping) {
+        } else if (shown == INVENTORY) {
             renderTooltip(graphics, mouseX, mouseY);
         }
     }
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partial, int mouseX, int mouseY) {
-        if (grouping) {
-            groups.render(graphics, mouseX, mouseY);
+        if (shown != INVENTORY) {
+            if (shown == GROUPS) groups.render(graphics, mouseX, mouseY);
+            else gear.render(graphics, mouseX, mouseY);
             menu(graphics, mouseX, mouseY);
             return;
         }
@@ -268,7 +275,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        if (grouping) return;
+        if (shown != INVENTORY) return;
         graphics.drawString(font, title, titleLabelX, titleLabelY, 0x404040, false);
         graphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0x404040, false);
         String count = menu.search().isEmpty() ? menu.stored() + " stacks" : menu.listed() + " of " + menu.stored();
@@ -288,11 +295,12 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             return true;
         }
         boolean over = mouseX >= leftPos && mouseY >= topPos + HEADER && mouseY < topPos + imageHeight;
-        if (grouping && over && mouseX < leftPos + imageWidth) {
-            groups.scroll(mouseX, scrollY);
+        if (shown != INVENTORY && over && mouseX < leftPos + imageWidth) {
+            if (shown == GROUPS) groups.scroll(mouseX, scrollY);
+            else gear.scroll(scrollY);
             return true;
         }
-        if (!grouping && over && mouseX < leftPos + CHEST_WIDTH && mouseY < topPos + HEADER + 6 * 18 + 17) {
+        if (shown == INVENTORY && over && mouseX < leftPos + CHEST_WIDTH && mouseY < topPos + HEADER + 6 * 18 + 17) {
             int row = menu.firstRow() - (int) Math.signum(scrollY);
             press(CrateMenu.SCROLL + Math.max(0, Math.min(CrateMenu.ROWS, row)));
             return true;
@@ -318,12 +326,13 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             setFocused(null);
             return true;
         }
-        if (page(mouseX, mouseY) == 2) {
+        int clickedPage = page(mouseX, mouseY);
+        if (clickedPage == VANILLA) {
             InventoryKey.openVanilla();
             return true;
         }
-        if (page(mouseX, mouseY) >= 0) {
-            tab(page(mouseX, mouseY) == 1);
+        if (clickedPage >= 0) {
+            tab(clickedPage);
             return true;
         }
         // a click anywhere else lets go of a text box, so that the inventory key works again
@@ -331,7 +340,16 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             box.setFocused(false);
             setFocused(null);
         }
-        if (grouping && groups.clicked(mouseX, mouseY)) return true;
+        if (shown == GROUPS && groups.clicked(mouseX, mouseY)) return true;
+        if (shown == GEAR && gear.clicked(mouseX, mouseY)) return true;
+        // an empty hand on an empty armor or off hand slot asks what could go there
+        if (shown == INVENTORY && menu.getCarried().isEmpty() && hoveredSlot != null
+                && hoveredSlot.index >= CrateMenu.WORN && !hoveredSlot.hasItem()) {
+            gear.choose(Gear.Place.values()[hoveredSlot.index == CrateMenu.OFF_HAND
+                ? Gear.Place.OFF_HAND.ordinal() : hoveredSlot.index - CrateMenu.WORN]);
+            tab(GEAR);
+            return true;
+        }
         boolean used = super.mouseClicked(mouseX, mouseY, button);
         // a drop-down just opened: type straight into its search. Set here, as the click gives the button the focus
         EditBox opened = quests.open ? quests.search : groups.list.open ? groups.list.search : null;
@@ -350,13 +368,13 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (grouping && groups.dragged(mouseX, mouseY)) return true;
+        if (shown == GROUPS && groups.dragged(mouseX, mouseY)) return true;
         return quests.open || groups.list.open || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
     protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top, int button) {
-        return !grouping && page(mouseX, mouseY) < 0 && super.hasClickedOutside(mouseX, mouseY, left, top, button);
+        return shown == INVENTORY && page(mouseX, mouseY) < 0 && super.hasClickedOutside(mouseX, mouseY, left, top, button);
     }
 
     @Override

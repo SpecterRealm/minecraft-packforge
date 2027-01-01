@@ -2,7 +2,10 @@ package dev.packforge.creator.client;
 
 import dev.packforge.creator.CratePackets;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -30,6 +33,18 @@ public final class InventoryKey {
                     || !connection.hasChannel(CratePackets.Open.TYPE)) return;
             e.setCanceled(true);
             PacketDistributor.sendToServer(new CratePackets.Open());
+        });
+        // the way back from the game's inventory and the creative item tabs
+        NeoForge.EVENT_BUS.addListener(ScreenEvent.Init.Post.class, e -> {
+            var screen = e.getScreen();
+            if (!(screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen)) return;
+            var player = Minecraft.getInstance().player;
+            var connection = Minecraft.getInstance().getConnection();
+            if (player == null || !player.hasPermissions(2) || connection == null
+                    || !connection.hasChannel(CratePackets.Open.TYPE)) return;
+            e.addListener(Button.builder(Component.literal("Back to Pack Forge"),
+                    b -> PacketDistributor.sendToServer(new CratePackets.Open()))
+                .bounds(screen.width / 2 - 60, Math.min(screen.height - 20, screen.height / 2 + 118), 120, 18).build());
         });
     }
 
