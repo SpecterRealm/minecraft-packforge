@@ -94,6 +94,7 @@ public final class Groups {
     public void delete(String slug) throws IOException {
         Files.deleteIfExists(own.resolve(slug + ".json"));
         Files.deleteIfExists(copies.resolve(COPY + slug + ".json"));
+        mark(id(slug), false);
     }
 
     /** The pack's other groups: those this screen did not make. */
@@ -109,6 +110,34 @@ public final class Groups {
         }
         return out;
     }
+
+    /** The ids of the groups marked as completed, whoever made them. */
+    public Set<String> done() {
+        Set<String> out = new LinkedHashSet<>();
+        if (!Files.isRegularFile(doneFile())) return out;
+        try {
+            JsonParser.parseString(Files.readString(doneFile())).getAsJsonObject().getAsJsonArray("done")
+                .forEach(i -> out.add(i.getAsString()));
+        } catch (IOException | RuntimeException e) {
+            PackForge.LOG.warn("[PACKFORGE] could not read {}", doneFile(), e);
+        }
+        return out;
+    }
+
+    public void mark(String id, boolean completed) throws IOException {
+        Set<String> ids = done();
+        if (completed ? !ids.add(id) : !ids.remove(id)) return;
+        JsonArray list = new JsonArray();
+        ids.forEach(list::add);
+        JsonObject content = new JsonObject();
+        content.add("done", list);
+        write(doneFile(), content);
+    }
+
+    private Path doneFile() { return own.resolveSibling("groups-done.json"); }
+
+    /** The id a saved group has in Collapsible Groups. */
+    public static String id(String slug) { return COPY + slug; }
 
     /** Whether a Collapsible Groups filter takes the item; kinds of filter this does not know take nothing. */
     public static boolean takes(JsonElement filter, ItemStack item) {

@@ -220,7 +220,11 @@ public final class CreatorTests {
             helper.assertTrue(Groups.takes(copy.get("filter"), new ItemStack(Items.STONE_STAIRS))
                 && !Groups.takes(copy.get("filter"), new ItemStack(Items.STONE)), "filter: " + copy);
             helper.assertTrue(groups.others().isEmpty(), "own copy counted as another group");
+            groups.mark(Groups.id(slug), true);
+            groups.mark("cpverdant_boats", true);
+            helper.assertTrue(groups.done().size() == 2, "marks: " + groups.done());
             groups.delete(slug);
+            helper.assertTrue(groups.done().equals(java.util.Set.of("cpverdant_boats")), "mark kept: " + groups.done());
             helper.assertTrue(groups.mine().isEmpty()
                 && !Files.exists(config.resolve("collapsiblegroups/groups/custom_my_stairs.json")), "not deleted");
 

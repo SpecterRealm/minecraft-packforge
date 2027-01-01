@@ -55,7 +55,7 @@ With the jar in a dev instance (`make mod-install PACK=verdant AUTO=` installs i
 - The search box at the top filters the crate and types into JEI (`@mod` for one mod).
 - With FTB Quests, the quest list shows what is open, done or locked, and can show only one chapter, or fill a whole chapter at once. **Next open** moves to the next quest you can do, **In book** shows it in the quest book.
 - **Session log:** with cheats on, each fill and each quest completed is written to `packforge/sessions/<start time>.jsonl` in the game folder.
-- **Groups tab:** search, click items (or **Add all shown**), name the group, **Save**. It is kept as item ids in `config/packforge/groups/`, with a copy for Collapsible Groups in `config/collapsiblegroups/groups/custom_<name>.json`, which JEI picks up at once. An item shows in one group only, so one already in another group (marked orange) may stay there.
+- **Groups tab:** search items, or show only those not in a group yet; click items (or **Add all shown**), name the group, **Save**. The drop-down lists every group, including the pack's and the built-in ones, which can be viewed but not changed. **Completed** ticks a group off, kept in `config/packforge/groups-done.json`. Groups made here are kept as item ids in `config/packforge/groups/`, with a copy for Collapsible Groups in `config/collapsiblegroups/groups/custom_<name>.json`, which JEI picks up at once. An item shows in one group only, so one already in another group (marked orange) may stay there.
 
 The commands need cheats and work in any game mode, so you can play a test in survival. `cd mod && ./gradlew runGameTestServer` runs the mod's tests.
 

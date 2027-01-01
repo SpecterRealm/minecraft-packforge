@@ -26,7 +26,7 @@ import java.util.List;
 public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final ResourceLocation CHEST =
         ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
-    private static final int CHEST_WIDTH = 176, PANEL = 140, HEADER = 18;
+    private static final int CHEST_WIDTH = 176, PANEL = 140, HEADER = 18, TAB = 52, TABS_WIDTH = 2 * TAB + 2;
     private static String pickedId = "";
     private static Kits.Mode mode = Kits.Mode.FINISH;
     private static boolean grouping;
@@ -36,7 +36,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private QuestList quests;
     private GroupTab groups;
     private EditBox search;
-    private Button pick, fill, book, next, crateTab, groupTab;
+    private Button pick, fill, book, next;
 
     public CrateScreen(CrateMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -57,14 +57,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         crateWidgets.clear();
         int x = leftPos + CHEST_WIDTH + 6, width = PANEL - 12;
 
-        crateTab = addRenderableWidget(Button.builder(Component.literal("Crate"), b -> tab(false))
-            .bounds(leftPos, topPos, 50, HEADER).build());
-        groupTab = addRenderableWidget(Button.builder(Component.literal("Groups"), b -> tab(true))
-            .bounds(leftPos + 52, topPos, 50, HEADER).build());
         String typed = search == null ? "" : search.getValue();
-        search = addRenderableWidget(new EditBox(font, leftPos + 106, topPos + 1, imageWidth - 108, HEADER - 2,
-            Component.literal("Search")));
-        search.setHint(Component.literal("Search (@mod), JEI follows"));
+        search = crate(new EditBox(font, leftPos + TABS_WIDTH + 4, topPos + 1, imageWidth - TABS_WIDTH - 6, HEADER - 2,
+            Component.literal("Search this crate")));
+        search.setHint(Component.literal("Search this crate"));
         search.setValue(typed);
         search.setResponder(this::searched);
 
@@ -100,8 +96,13 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }).bounds(x + width / 2 + 1, topPos + 94, width / 2 - 1, 18).build());
 
         groups.place(leftPos, topPos).forEach(this::addRenderableWidget);
+        groups.search.setResponder(text -> {
+            groups.filter();
+            jei.set(text);
+        });
+        menu.search(typed);
+        PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
         tab(grouping);
-        searched(typed);
     }
 
     private <T extends AbstractWidget> T crate(T widget) {
@@ -112,17 +113,33 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private void tab(boolean groupsTab) {
         grouping = groupsTab;
         menu.hidden = groupsTab;
+        setFocused(null);
         crateWidgets.forEach(w -> w.visible = !groupsTab);
         groups.show(groupsTab);
-        crateTab.active = groupsTab;
-        groupTab.active = !groupsTab;
+        // JEI follows the search box that is in view
+        jei.set(groupsTab ? groups.search.getValue() : search.getValue());
     }
 
     private void searched(String text) {
         menu.search(text);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, text));
-        groups.search(text);
         jei.set(text);
+    }
+
+    /** The two tabs. The one in view is light and runs into the panel below it. */
+    private void tabs(GuiGraphics graphics, int mouseX, int mouseY) {
+        String[] names = {"Crate", "Groups"};
+        for (int i = 0; i < 2; i++) {
+            boolean here = grouping == (i == 1);
+            int x = leftPos + i * (TAB + 2), y = topPos + (here ? 0 : 3);
+            boolean over = mouseX >= x && mouseX < x + TAB && mouseY >= topPos && mouseY < topPos + HEADER;
+            graphics.fill(x, y, x + TAB, topPos + HEADER, 0xFF000000);
+            graphics.fill(x + 1, y + 1, x + TAB - 1, topPos + HEADER + (here ? 4 : 0),
+                here ? 0xFFC6C6C6 : over ? 0xFF6A6A6A : 0xFF4A4A4A);
+            if (here) graphics.fill(x + 1, y + 1, x + TAB - 1, y + 4, 0xFF8034C4);
+            graphics.drawString(font, names[i], x + (TAB - font.width(names[i])) / 2, y + (here ? 7 : 4),
+                here ? 0x202020 : 0xB0B0B0, false);
+        }
     }
 
     private void press(int button) {
@@ -159,8 +176,14 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
         // while the quest list is open, nothing under it reacts to the mouse
-        super.render(graphics, quests.open ? -1 : mouseX, quests.open ? -1 : mouseY, partial);
-        if (quests.open) {
+        boolean covered = quests.open || groups.list.open;
+        super.render(graphics, covered ? -1 : mouseX, covered ? -1 : mouseY, partial);
+        if (groups.list.open) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 400);
+            groups.list.render(graphics, font, mouseX, mouseY, partial);
+            graphics.pose().popPose();
+        } else if (quests.open) {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 400);
             quests.render(graphics, font, mouseX, mouseY, partial);
@@ -174,6 +197,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     protected void renderBg(GuiGraphics graphics, float partial, int mouseX, int mouseY) {
         if (grouping) {
             groups.render(graphics, mouseX, mouseY);
+            tabs(graphics, mouseX, mouseY);
             return;
         }
         graphics.blit(CHEST, leftPos, topPos + HEADER, 0, 0, CHEST_WIDTH, 6 * 18 + 17);
@@ -184,6 +208,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
                 slot(graphics, leftPos + slot.x - 1, topPos + slot.y - 1);
             }
         }
+        tabs(graphics, mouseX, mouseY);
         graphics.drawString(font, "v", leftPos + 244, topPos + 187, 0x404040, false);
         CrateMenu.Entry picked = quests.find(pickedId);
         if (picked != null && picked.state() != Progress.State.NONE) {
@@ -233,6 +258,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (groups.list.open) {
+            groups.list.scroll(scrollY);
+            return true;
+        }
         if (quests.open) {
             quests.scroll(scrollY);
             return true;
@@ -259,23 +288,41 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             if (!quests.open) setFocused(null);
             return true;
         }
+        if (groups.list.open) {
+            if (groups.list.search.isMouseOver(mouseX, mouseY)) {
+                return groups.list.search.mouseClicked(mouseX, mouseY, button);
+            }
+            groups.listClicked(mouseX, mouseY);
+            // the drop-down's search box takes the keys only while it is open
+            setFocused(null);
+            return true;
+        }
+        if (mouseY >= topPos && mouseY < topPos + HEADER && mouseX >= leftPos && mouseX < leftPos + TABS_WIDTH) {
+            tab(mouseX >= leftPos + TAB + 1);
+            return true;
+        }
         // a click anywhere else lets go of a text box, so that the inventory key works again
         if (getFocused() instanceof EditBox box && !box.isMouseOver(mouseX, mouseY)) {
             box.setFocused(false);
             setFocused(null);
         }
         if (grouping && groups.clicked(mouseX, mouseY)) return true;
-        return super.mouseClicked(mouseX, mouseY, button);
+        boolean used = super.mouseClicked(mouseX, mouseY, button);
+        if (groups.list.open) { // just opened: type straight into its search
+            setFocused(groups.list.search);
+            groups.list.search.setFocused(true);
+        }
+        return used;
     }
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        return quests.open || super.mouseReleased(mouseX, mouseY, button);
+        return quests.open || groups.list.open || super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        return quests.open || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return quests.open || groups.list.open || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
@@ -285,6 +332,15 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
+        if (groups.list.open) {
+            if (key == 256) {
+                groups.list.open = false;
+                setFocused(null);
+            } else {
+                groups.list.search.keyPressed(key, scan, modifiers);
+            }
+            return true;
+        }
         if (quests.open) {
             if (key == 256) { // Escape closes the list, not the crate
                 quests.open = false;
@@ -303,6 +359,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     @Override
     public boolean charTyped(char typed, int modifiers) {
+        if (groups.list.open) return groups.list.search.charTyped(typed, modifiers);
         return quests.open ? quests.search.charTyped(typed, modifiers) : super.charTyped(typed, modifiers);
     }
 }
