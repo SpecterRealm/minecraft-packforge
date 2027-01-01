@@ -15,7 +15,28 @@ import net.neoforged.neoforge.common.NeoForge;
 final class ClientSide {
     private ClientSide() {}
 
-    static void init() {
+    /** Inventory Profiles would sort the crate's scrolling rows and put its buttons over the quest panel. */
+    private static void keepSortButtonsOff() {
+        if (!net.neoforged.fml.ModList.get().isLoaded("inventoryprofilesnext")) return;
+        var file = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get()
+            .resolve("inventoryprofilesnext/integrationHints/packforge.json");
+        try {
+            java.nio.file.Files.createDirectories(file.getParent());
+            java.nio.file.Files.writeString(file, """
+                {
+                  "dev.packforge.creator.client.CrateScreen": { "ignore": true },
+                  "dev.packforge.creator.CrateMenu": { "ignore": true }
+                }
+                """);
+        } catch (java.io.IOException e) {
+            PackForge.LOG.warn("[PACKFORGE] could not write {}", file, e);
+        }
+    }
+
+    static void init(net.neoforged.bus.api.IEventBus modBus) {
+        keepSortButtonsOff();
+        modBus.addListener(net.neoforged.neoforge.client.event.RegisterMenuScreensEvent.class, e -> e.register(
+            dev.packforge.creator.Crate.MENU.get(), dev.packforge.creator.client.CrateScreen::new));
         dev.packforge.creator.CreateWorldList.init();
         Exporters.register(new KeybindingsExporter());
         Exporters.register(new TooltipsExporter());

@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -52,9 +53,12 @@ public final class CreatorTests {
     public static void kitGivesMaterials(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         var registries = level.registryAccess();
-        List<ItemStack> materials = Kits.materials(List.of(new ItemStack(Items.PISTON, 2), new ItemStack(Items.IRON_INGOT, 5)),
+        List<ItemStack> materials = Materials.raw(
+            List.of(new ItemStack(Items.PISTON, 2), new ItemStack(Items.IRON_INGOT, 5)),
             level.getServer().getRecipeManager(), registries);
         helper.assertTrue(has(materials, Items.COBBLESTONE, 8), "two pistons need 8 cobblestone: " + materials);
+        helper.assertTrue(has(materials, Items.IRON_INGOT, 7), "iron should stay as ingots: " + materials);
+        helper.assertTrue(materials.stream().noneMatch(m -> m.is(Items.OAK_PLANKS)), "planks not taken down to logs: " + materials);
         helper.assertTrue(has(materials, Items.CRAFTING_TABLE, 1), "no crafting table: " + materials);
         helper.assertTrue(materials.stream().noneMatch(s -> s.is(Items.IRON_BLOCK)), "unpacked an iron block: " + materials);
 
@@ -70,8 +74,6 @@ public final class CreatorTests {
         int crates = Kits.place(level, start, Direction.EAST, List.of(new ItemStack(Items.STONE, 64 * 600)));
         helper.assertTrue(crates == 2, "600 stacks need 2 crates, got " + crates);
         Crate.Contents crate = (Crate.Contents) level.getBlockEntity(start);
-        helper.assertTrue(crate.waiting() == Crate.SLOTS - Crate.SHOWN, "wrong count behind the window: " + crate.waiting());
-
         crate.setItem(0, ItemStack.EMPTY);
         crate.setItem(300, new ItemStack(Items.PISTON, 3));
         var saved = crate.saveWithoutMetadata(level.registryAccess());
@@ -87,33 +89,93 @@ public final class CreatorTests {
     }
 
     @GameTest(template = "empty")
-    public static void kitReadsQuestFiles(GameTestHelper helper) {
+    public static void crateMenuScrollsClearsAndCrafts(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = new BlockPos(1200, 10, 1200);
+        level.removeBlock(at, false);
+        level.setBlockAndUpdate(at, Crate.BLOCK.get().defaultBlockState());
+        Crate.Contents crate = (Crate.Contents) level.getBlockEntity(at);
+        var player = FakePlayerFactory.getMinecraft(level);
+        CrateMenu menu = new CrateMenu(1, player.getInventory(), crate, List.of());
+
+        crate.setItem(100, new ItemStack(Items.OAK_LOG, 2));
+        menu.broadcastChanges();
+        helper.assertTrue(menu.stored() == 1, "stacks not counted");
+        menu.clickMenuButton(player, CrateMenu.SCROLL + 11);
+        helper.assertTrue(menu.getSlot(1).getItem().is(Items.OAK_LOG), "scrolling does not reach slot 100");
+
+        menu.layOut(player, ResourceLocation.parse("minecraft:oak_planks"), true);
+        helper.assertTrue(menu.getSlot(CrateMenu.GRID).getItem().getCount() == 2 && crate.getItem(100).isEmpty(),
+            "the grid did not take both logs from the crate");
+        helper.assertTrue(menu.getSlot(CrateMenu.RESULT).getItem().is(Items.OAK_PLANKS), "no planks offered");
+        menu.removed(player);
+        helper.assertTrue(crate.getItem(0).is(Items.OAK_LOG) && crate.getItem(0).getCount() == 2,
+            "the grid was not returned to the crate");
+
+        menu.clickMenuButton(player, CrateMenu.CLEAR);
+        helper.assertTrue(crate.isEmpty(), "clear left something");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void questsAreReadAndFilled(GameTestHelper helper) {
         if (!ModList.get().isLoaded("ftblibrary")) {
-            PackForge.LOG.warn("[PACKFORGE] kitReadsQuestFiles skipped: no FTB Library");
+            PackForge.LOG.warn("[PACKFORGE] questsAreReadAndFilled skipped: no FTB Library");
             helper.succeed();
             return;
         }
+        var registries = helper.getLevel().registryAccess();
+        var recipes = helper.getLevel().getServer().getRecipeManager();
         try {
-            Path file = Files.createTempFile("chapter", ".snbt");
-            Files.writeString(file, """
+            Path folder = Files.createTempDirectory("quests");
+            Files.createDirectories(folder.resolve("chapters"));
+            Files.createDirectories(folder.resolve("lang"));
+            Files.writeString(folder.resolve("lang/en_us.snbt"), """
                 {
+                    chapter.C1.title: "First"
+                    quest.B.title: "&aA piston"
+                }
+                """);
+            Files.writeString(folder.resolve("chapters/one.snbt"), """
+                {
+                    id: "C1"
                     quests: [
                         {
+                            id: "A"
+                            tasks: [ { id: "1", item: { count: 1, id: "minecraft:furnace" }, type: "item" } ]
+                        }
+                        {
+                            dependencies: ["A"]
+                            id: "B"
                             tasks: [
-                                { count: 3L, id: "1", item: { count: 1, id: "minecraft:piston" }, type: "item" }
-                                { id: "2", type: "checkmark" }
+                                { count: 3L, id: "2", item: { count: 1, id: "minecraft:piston" }, type: "item" }
+                                { id: "3", type: "checkmark" }
                             ]
                         }
                     ]
                 }
                 """);
-            List<ItemStack> asked = Kits.asked(file, helper.getLevel().registryAccess());
-            helper.assertTrue(asked.size() == 1 && has(asked, Items.PISTON, 3), "wrong items: " + asked);
-            String real = System.getProperty("packforge.testChapter", System.getenv("PACKFORGE_TEST_CHAPTER"));
+            var quests = Quests.load(folder, registries);
+            var piston = quests.get("B");
+            helper.assertTrue(piston.title().getString().equals("A piston") && piston.chapter().equals("First"),
+                "wrong names: " + piston);
+            var finish = Kits.quest(quests, piston, Kits.Mode.FINISH, recipes, registries);
+            helper.assertTrue(finish.size() == 1 && has(finish, Items.PISTON, 3), "finish: " + finish);
+            var craft = Kits.quest(quests, piston, Kits.Mode.CRAFT, recipes, registries);
+            helper.assertTrue(has(craft, Items.IRON_INGOT, 3) && craft.stream().noneMatch(s -> s.is(Items.FURNACE)),
+                "craft: " + craft);
+            var catchUp = Kits.quest(quests, piston, Kits.Mode.CATCH_UP, recipes, registries);
+            helper.assertTrue(has(catchUp, Items.FURNACE, 1) && has(catchUp, Items.IRON_INGOT, 3), "catch up: " + catchUp);
+
+            String real = System.getenv("PACKFORGE_TEST_QUESTS");
             if (real != null) {
-                PackForge.LOG.info("[PACKFORGE] {} asks for {}", real, Kits.asked(Path.of(real), helper.getLevel().registryAccess()));
+                var book = Quests.load(Path.of(real), registries);
+                PackForge.LOG.info("[PACKFORGE] {}: {} quests, {} with items, first {}", real, book.size(),
+                    book.values().stream().filter(q -> !q.asked().isEmpty()).count(),
+                    book.values().stream().limit(3).map(q -> q.chapter() + " > " + q.title().getString()).toList());
             }
         } catch (Exception e) {
+            PackForge.LOG.error("quest test", e);
             helper.fail(e.toString());
         }
         helper.succeed();

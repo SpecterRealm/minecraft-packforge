@@ -103,8 +103,8 @@ public final class Creator {
             if (Files.isRegularFile(custom)) {
                 items = Kits.custom(custom);
             } else {
-                items = Kits.asked(Kits.chapters().resolve(name + ".snbt"), registries);
-                if (!itemsOnly) items = Kits.materials(items, player.server.getRecipeManager(), registries);
+                items = Kits.chapter(Quests.load(Quests.folder(), registries), name);
+                if (!itemsOnly) items = Materials.raw(items, player.server.getRecipeManager(), registries);
             }
         } catch (Exception e) {
             PackForge.LOG.warn("[PACKFORGE] kit {} failed", name, e);

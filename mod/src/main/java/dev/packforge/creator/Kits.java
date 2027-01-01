@@ -8,43 +8,32 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Ingredient;
-import net.minecraft.world.item.crafting.Recipe;
-import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraft.world.item.crafting.RecipeType;
 import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
-/**
- * What a test needs, from one of two places: a quest chapter (what its item tasks ask for, turned into one step of
- * materials) or a hand-written kit in {@code config/packforge/kits/<name>.json}.
- */
+/** What a test needs, from the pack's quests or a hand-written kit in {@code config/packforge/kits/<name>.json}. */
 public final class Kits {
     private static final int MAX_CRATES = 8;
 
     private Kits() {}
 
-    static Path chapters() { return FMLPaths.CONFIGDIR.get().resolve("ftbquests/quests/chapters"); }
-
     static Path custom() { return FMLPaths.CONFIGDIR.get().resolve("packforge/kits"); }
 
     public static TreeSet<String> names() {
         TreeSet<String> names = new TreeSet<>();
-        addNames(names, chapters(), ".snbt");
+        addNames(names, Quests.folder().resolve("chapters"), ".snbt");
         addNames(names, custom(), ".json");
         return names;
     }
@@ -59,67 +48,37 @@ public final class Kits {
         }
     }
 
-    /** The items the chapter's item tasks ask for. FTB Library reads the file, so a pack without it has no chapters. */
-    public static List<ItemStack> asked(Path chapter, HolderLookup.Provider registries) throws ReflectiveOperationException {
-        CompoundTag root = (CompoundTag) Class.forName("dev.ftb.mods.ftblibrary.snbt.SNBT")
-            .getMethod("read", Path.class).invoke(null, chapter);
+    public enum Mode { FINISH, CRAFT, CATCH_UP }
+
+    /** What a chapter's quests ask for, all together. */
+    public static List<ItemStack> chapter(Map<String, Quests.Quest> quests, String file) {
         List<ItemStack> out = new ArrayList<>();
-        if (root == null) return out;
-        for (Tag quest : root.getList("quests", Tag.TAG_COMPOUND)) {
-            for (Tag entry : ((CompoundTag) quest).getList("tasks", Tag.TAG_COMPOUND)) {
-                CompoundTag task = (CompoundTag) entry;
-                if (!task.getString("type").equals("item")) continue;
-                ItemStack item = ItemStack.parseOptional(registries, task.getCompound("item"));
-                if (!item.isEmpty()) add(out, item, (int) Math.max(1, task.getLong("count")));
-            }
-        }
+        quests.values().stream().filter(q -> q.file().equals(file))
+            .forEach(q -> q.asked().forEach(s -> add(out, s, s.getCount())));
         return out;
     }
 
-    /** For each asked item, one step of its recipe and the machine it is made in; the item itself when it has none. */
-    public static List<ItemStack> materials(List<ItemStack> asked, RecipeManager recipes, HolderLookup.Provider registries) {
+    /**
+     * What to test a quest with: the items it asks for; the raw materials and machines to make them; or, to skip
+     * ahead, what the quests before it asked for plus those materials.
+     */
+    public static List<ItemStack> quest(Map<String, Quests.Quest> quests, Quests.Quest quest, Mode mode,
+                                        RecipeManager recipes, HolderLookup.Provider registries) {
+        if (mode == Mode.FINISH) return quest.asked();
+        List<ItemStack> materials = Materials.raw(quest.asked(), recipes, registries);
+        if (mode == Mode.CRAFT) return materials;
+        // one of each earlier thing is kept and reused, so the largest count asked is enough
         List<ItemStack> out = new ArrayList<>();
-        List<ItemStack> stations = new ArrayList<>();
-        for (ItemStack want : asked) {
-            Recipe<?> recipe = pick(want, recipes, registries);
-            if (recipe == null) {
-                add(out, want, want.getCount());
-                continue;
-            }
-            int made = Math.max(1, recipe.getResultItem(registries).getCount());
-            int crafts = (want.getCount() + made - 1) / made;
-            for (Ingredient ingredient : recipe.getIngredients()) {
-                ItemStack[] choices = ingredient.getItems();
-                if (choices.length > 0) add(out, choices[0], crafts * choices[0].getCount());
-            }
-            ItemStack station = recipe.getToastSymbol();
-            if (!station.isEmpty() && stations.stream().noneMatch(s -> ItemStack.isSameItem(s, station))) {
-                stations.add(station.copyWithCount(1));
+        for (Quests.Quest earlier : Quests.before(quests, quest)) {
+            for (ItemStack item : earlier.asked()) {
+                ItemStack have = out.stream().filter(s -> ItemStack.isSameItemSameComponents(s, item)).findFirst()
+                    .orElse(null);
+                if (have == null) out.add(item.copy());
+                else have.setCount(Math.max(have.getCount(), item.getCount()));
             }
         }
-        stations.forEach(s -> add(out, s, 1));
+        materials.forEach(s -> add(out, s, s.getCount()));
         return out;
-    }
-
-    private static Recipe<?> pick(ItemStack want, RecipeManager recipes, HolderLookup.Provider registries) {
-        return recipes.getRecipes().stream()
-            .filter(h -> ItemStack.isSameItem(h.value().getResultItem(registries), want))
-            .filter(h -> builds(h.value(), want, registries))
-            .min(Comparator.<RecipeHolder<?>>comparingInt(h -> h.value().getType() == RecipeType.CRAFTING ? 0 : 1)
-                .thenComparing(h -> h.id().toString()))
-            .<Recipe<?>>map(RecipeHolder::value)
-            .orElse(null);
-    }
-
-    /** False for a recipe that only takes a block apart or packs nuggets, and for one that needs its own result. */
-    private static boolean builds(Recipe<?> recipe, ItemStack want, HolderLookup.Provider registries) {
-        List<Ingredient> used = recipe.getIngredients().stream().filter(i -> !i.isEmpty()).toList();
-        if (used.isEmpty() || used.stream().anyMatch(i -> i.test(want))) return false;
-        boolean oneKind = used.stream().allMatch(i -> i.getItems().length > 0 && used.get(0).getItems().length > 0
-            && ItemStack.isSameItem(i.getItems()[0], used.get(0).getItems()[0]));
-        if (!oneKind) return true;
-        int made = recipe.getResultItem(registries).getCount();
-        return !(used.size() == 1 && made == 9) && !(used.size() == 9 && made == 1);
     }
 
     /** A hand-written kit: {@code {"items": [["minecraft:piston", 16]]}}. Items the game does not have are left out. */
@@ -134,7 +93,7 @@ public final class Kits {
         return out;
     }
 
-    private static void add(List<ItemStack> list, ItemStack item, int count) {
+    static void add(List<ItemStack> list, ItemStack item, int count) {
         for (ItemStack have : list) {
             if (ItemStack.isSameItemSameComponents(have, item)) {
                 have.grow(count);
@@ -144,14 +103,20 @@ public final class Kits {
         list.add(item.copyWithCount(count));
     }
 
-    /** Puts the items into new kit crates in a row, on free blocks only. Returns how many crates it placed. */
-    public static int place(ServerLevel level, BlockPos start, Direction row, List<ItemStack> items) {
-        List<ItemStack> stacks = new ArrayList<>();
+    /** The items in stacks no larger than each allows. */
+    static List<ItemStack> stacks(List<ItemStack> items) {
+        List<ItemStack> out = new ArrayList<>();
         for (ItemStack item : items) {
             for (int left = item.getCount(); left > 0; left -= item.getMaxStackSize()) {
-                stacks.add(item.copyWithCount(Math.min(left, item.getMaxStackSize())));
+                out.add(item.copyWithCount(Math.min(left, item.getMaxStackSize())));
             }
         }
+        return out;
+    }
+
+    /** Puts the items into new kit crates in a row, on free blocks only. Returns how many crates it placed. */
+    public static int place(ServerLevel level, BlockPos start, Direction row, List<ItemStack> items) {
+        List<ItemStack> stacks = stacks(items);
         int placed = 0, next = 0;
         for (int step = 0; next < stacks.size() && placed < MAX_CRATES && step < MAX_CRATES * 2; step++) {
             BlockPos pos = start.relative(row, step);

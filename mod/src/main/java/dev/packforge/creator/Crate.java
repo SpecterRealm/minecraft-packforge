@@ -15,7 +15,7 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
@@ -31,15 +31,17 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/**
- * The Creator Kit Crate: a big store for test materials that needs no other mod. It opens as a double chest showing the
- * first stacks; each time it is opened the ones behind move up into the gaps. Hoppers and pipes reach every slot.
- */
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
+
+/** The Creator Kit Crate: a big store for test materials that needs no other mod. Hoppers and pipes reach every slot. */
 public final class Crate {
     static final int SLOTS = 540;
     static final int SHOWN = 54;
@@ -50,6 +52,11 @@ public final class Crate {
         DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE, PackForge.ID);
     private static final DeferredRegister<CreativeModeTab> TABS =
         DeferredRegister.create(Registries.CREATIVE_MODE_TAB, PackForge.ID);
+
+    private static final DeferredRegister<MenuType<?>> MENUS =
+        DeferredRegister.create(Registries.MENU, PackForge.ID);
+    public static final DeferredHolder<MenuType<?>, MenuType<CrateMenu>> MENU = MENUS.register("kit_crate",
+        () -> IMenuTypeExtension.create(CrateMenu::new));
 
     static final DeferredBlock<Box> BLOCK = BLOCKS.register("kit_crate",
         () -> new Box(BlockBehaviour.Properties.of().strength(1.0f).sound(SoundType.WOOD)));
@@ -72,6 +79,8 @@ public final class Crate {
         ITEMS.register(modBus);
         TYPES.register(modBus);
         TABS.register(modBus);
+        MENUS.register(modBus);
+        modBus.addListener(CratePackets::register);
         modBus.addListener(RegisterCapabilitiesEvent.class, e -> e.registerBlockEntity(
             Capabilities.ItemHandler.BLOCK, TYPE.get(), (crate, side) -> new InvWrapper(crate)));
     }
@@ -101,12 +110,7 @@ public final class Crate {
 
         Contents(BlockPos pos, BlockState state) { super(TYPE.get(), pos, state); }
 
-        /** How many stacks are behind the ones the screen shows. */
-        int waiting() {
-            return (int) items.subList(SHOWN, SLOTS).stream().filter(s -> !s.isEmpty()).count();
-        }
-
-        /** Closes the gaps, so that stacks from behind come into view. */
+        /** Closes the gaps between stacks. */
         void moveUp() {
             var full = items.stream().filter(s -> !s.isEmpty()).toList();
             for (int i = 0; i < SLOTS; i++) items.set(i, i < full.size() ? full.get(i) : ItemStack.EMPTY);
@@ -114,12 +118,15 @@ public final class Crate {
         }
 
         void open(Player player) {
+            if (!(player instanceof ServerPlayer viewer)) return;
             moveUp();
-            int behind = waiting();
-            Component title = Component.literal(behind == 0 ? "Creator Kit Crate"
-                : "Kit Crate: " + behind + " more, reopen");
-            player.openMenu(new SimpleMenuProvider((id, inventory, p) ->
-                new ChestMenu(MenuType.GENERIC_9x6, id, inventory, new Window(this), 6), title));
+            List<CrateMenu.Entry> entries = new ArrayList<>();
+            Kits.names().stream().filter(n -> Files.isRegularFile(Kits.custom().resolve(n + ".json")))
+                .forEach(n -> entries.add(new CrateMenu.Entry("kit:" + n, "Kits", Component.literal(n))));
+            Quests.load(Quests.folder(), viewer.registryAccess()).values().stream().filter(q -> !q.asked().isEmpty())
+                .forEach(q -> entries.add(new CrateMenu.Entry(q.id(), q.chapter(), q.title())));
+            viewer.openMenu(new SimpleMenuProvider((id, inventory, p) -> new CrateMenu(id, inventory, this, entries),
+                Component.literal("Creator Kit Crate")), buf -> CrateMenu.write(buf, entries));
         }
 
         // ContainerHelper saves a slot as one byte, too small for this many
@@ -171,18 +178,5 @@ public final class Crate {
 
         @Override public boolean stillValid(Player player) { return Container.stillValidBlockEntity(this, player); }
         @Override public void clearContent() { items.clear(); }
-    }
-
-    /** The first stacks of a crate, as a container of a double chest's size. */
-    private record Window(Contents crate) implements Container {
-        @Override public int getContainerSize() { return SHOWN; }
-        @Override public boolean isEmpty() { return crate.isEmpty(); }
-        @Override public ItemStack getItem(int slot) { return crate.getItem(slot); }
-        @Override public ItemStack removeItem(int slot, int amount) { return crate.removeItem(slot, amount); }
-        @Override public ItemStack removeItemNoUpdate(int slot) { return crate.removeItemNoUpdate(slot); }
-        @Override public void setItem(int slot, ItemStack stack) { crate.setItem(slot, stack); }
-        @Override public void setChanged() { crate.setChanged(); }
-        @Override public boolean stillValid(Player player) { return crate.stillValid(player); }
-        @Override public void clearContent() { crate.clearContent(); }
     }
 }

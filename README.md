@@ -43,10 +43,15 @@ With the jar in a dev instance (`make mod-install PACK=verdant AUTO=` installs i
 
 - A new world of type **Pack Forge Creator** starts in a walled, lit room, in a biome where nothing spawns.
 - `/testroom` builds that room around you in any world.
-- `/testkit <chapter>` places Creator Kit Crates with one recipe step of materials, and the machines, for what the chapter's item tasks ask for. `/testkit <chapter> items` gives the asked items instead. Chapters are named by their quest file, and reading them needs FTB Library.
+- `/testkit <chapter>` places Creator Kit Crates with the raw materials and machines for what the chapter's item tasks ask for. `/testkit <chapter> items` gives the asked items instead. Chapters are named by their quest file, and reading them needs FTB Library.
 - `/testkit <name>` also places a hand-written kit from `config/packforge/kits/<name>.json`: `{"items": [["minecraft:piston", 16]]}`.
 
-- The **Creator Kit Crate** (purple, with a C) is the mod's own store, so kits need no storage mod. It opens like a double chest; close and reopen it to bring up what is behind. Hoppers and pipes reach everything. It is in the Pack Forge Creator creative tab.
+- The **Creator Kit Crate** (purple, with a C) is the mod's own store of 540 stacks, six rows at a time: scroll for the rest. Hoppers and pipes reach everything. It is in the Pack Forge Creator creative tab.
+- On the crate's screen, pick a quest (or a hand-written kit) and **Fill**, which empties the crate first and needs cheats:
+  - **Finish quest**: the items the quest asks for.
+  - **Craft quest**: raw materials (ingots, gems, ores, logs, stone) and the machines to make those items.
+  - **Catch up**: what the quests before it asked for, plus those raw materials.
+- The crate's crafting grid takes items from it; JEI's + button on a crafting recipe lays the recipe out.
 
 The commands need cheats and work in any game mode, so you can play a test in survival. `cd mod && ./gradlew runGameTestServer` runs the mod's tests.
 

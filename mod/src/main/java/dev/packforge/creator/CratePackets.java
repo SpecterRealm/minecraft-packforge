@@ -1,0 +1,51 @@
+package dev.packforge.creator;
+
+import dev.packforge.PackForge;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+
+/** What the crate's screen asks the server to do. */
+public final class CratePackets {
+    public record Fill(int menu, String quest, int mode) implements CustomPacketPayload {
+        public static final Type<Fill> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(PackForge.ID, "crate_fill"));
+        static final StreamCodec<ByteBuf, Fill> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, Fill::menu, ByteBufCodecs.STRING_UTF8, Fill::quest,
+            ByteBufCodecs.VAR_INT, Fill::mode, Fill::new);
+
+        @Override public Type<Fill> type() { return TYPE; }
+    }
+
+    public record LayOut(int menu, ResourceLocation recipe, boolean all) implements CustomPacketPayload {
+        public static final Type<LayOut> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(PackForge.ID, "crate_lay_out"));
+        static final StreamCodec<ByteBuf, LayOut> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, LayOut::menu, ResourceLocation.STREAM_CODEC, LayOut::recipe,
+            ByteBufCodecs.BOOL, LayOut::all, LayOut::new);
+
+        @Override public Type<LayOut> type() { return TYPE; }
+    }
+
+    private CratePackets() {}
+
+    static void register(RegisterPayloadHandlersEvent event) {
+        var registrar = event.registrar("1").optional();
+        registrar.playToServer(Fill.TYPE, Fill.CODEC, (p, context) -> {
+            if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu
+                    && menu.containerId == p.menu() && p.mode() >= 0 && p.mode() < Kits.Mode.values().length) {
+                menu.fill(player, p.quest(), Kits.Mode.values()[p.mode()]);
+            }
+        });
+        registrar.playToServer(LayOut.TYPE, LayOut.CODEC, (p, context) -> {
+            if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu
+                    && menu.containerId == p.menu()) {
+                menu.layOut(player, p.recipe(), p.all());
+            }
+        });
+    }
+}

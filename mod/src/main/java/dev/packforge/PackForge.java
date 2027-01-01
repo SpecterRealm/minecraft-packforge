@@ -23,7 +23,7 @@ public class PackForge {
 
     public PackForge(IEventBus modBus) {
         // Client and server code live in separate classes, so a dedicated server never loads a client class.
-        if (FMLEnvironment.dist.isClient()) ClientSide.init();
+        if (FMLEnvironment.dist.isClient()) ClientSide.init(modBus);
         else ServerAuto.init();
         dev.packforge.creator.Creator.init();
         dev.packforge.creator.Crate.register(modBus);
