@@ -5,15 +5,22 @@ import dev.packforge.creator.Progress;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** The list laid over the crate to pick a quest, a whole chapter or a kit, filtered by how far it is. */
+/**
+ * The drop-down that picks a quest, a whole chapter or a kit. Typing searches every quest, by its name, its chapter or
+ * an item it asks for, whatever the "Show" filter says.
+ */
 final class QuestList {
-    private static final int LINE = 12, LINES = 16, FIRST = 44;
+    private static final int LINE = 12, LINES = 10, FIRST = 42;
+    static final int WIDTH = 224, HEIGHT = FIRST + LINES * LINE + 4;
 
     private enum Filter {
         OPEN("Open now"), NOT_DONE("Not done"), ALL("All quests");
@@ -36,7 +43,7 @@ final class QuestList {
 
     private final CrateMenu menu;
     final EditBox search;
-    private int x, y, width, height, top;
+    private int x, y, top;
     boolean open;
 
     QuestList(CrateMenu menu, Font font) {
@@ -46,14 +53,12 @@ final class QuestList {
         search.setResponder(text -> top = 0);
     }
 
-    void place(int x, int y, int width, int height) {
+    void place(int x, int y) {
         this.x = x;
         this.y = y;
-        this.width = width;
-        this.height = height;
-        search.setX(x + 8);
-        search.setY(y + 24);
-        search.setWidth(width - 16);
+        search.setX(x + 6);
+        search.setY(y + 5);
+        search.setWidth(WIDTH - 12);
     }
 
     void show() {
@@ -74,15 +79,28 @@ final class QuestList {
         }
         menu.entries.stream()
             .filter(e -> chapter.isEmpty() || e.chapter().equals(chapter))
-            .filter(e -> filter.shows(e.state()))
-            .filter(e -> (e.chapter() + " " + e.title().getString()).toLowerCase(Locale.ROOT).contains(wanted))
+            .filter(e -> wanted.isEmpty() ? filter.shows(e.state())
+                : named(e, wanted) || item(e, wanted) != null)
             .forEach(out::add);
         return out;
     }
 
+    private static boolean named(CrateMenu.Entry e, String wanted) {
+        return (e.chapter() + " " + e.title().getString()).toLowerCase(Locale.ROOT).contains(wanted);
+    }
+
+    /** The name of the item the quest asks for that the search finds, or null. */
+    private static String item(CrateMenu.Entry e, String wanted) {
+        for (String id : e.items()) {
+            var stack = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(id)).map(ItemStack::new).orElse(null);
+            if (stack != null && CrateMenu.matches(stack, wanted)) return stack.getHoverName().getString();
+        }
+        return null;
+    }
+
     private static CrateMenu.Entry whole(String chapter) {
         return new CrateMenu.Entry("chapter:" + chapter, chapter, Component.literal("Whole chapter: " + chapter),
-            Progress.State.NONE);
+            Progress.State.NONE, List.of());
     }
 
     CrateMenu.Entry find(String id) {
@@ -125,35 +143,40 @@ final class QuestList {
     }
 
     void render(GuiGraphics graphics, Font font, int mouseX, int mouseY, float partial) {
-        CrateScreen.panel(graphics, x, y, width, height);
-        int half = (width - 20) / 2;
-        CrateScreen.flat(graphics, font, x + 8, y + 5, half, "Show: " + filter.label, mouseX, mouseY);
-        CrateScreen.flat(graphics, font, x + 12 + half, y + 5, half,
-            chapter.isEmpty() ? "All chapters" : chapter, mouseX, mouseY);
+        CrateScreen.panel(graphics, x, y, WIDTH, HEIGHT);
         search.render(graphics, mouseX, mouseY, partial);
+        int half = (WIDTH - 16) / 2;
+        CrateScreen.flat(graphics, font, x + 6, y + 23, half, "Show: " + filter.label, mouseX, mouseY);
+        CrateScreen.flat(graphics, font, x + 10 + half, y + 23, half,
+            chapter.isEmpty() ? "All chapters" : chapter, mouseX, mouseY);
         List<CrateMenu.Entry> found = matches();
         top = Math.max(0, Math.min(top, found.size() - LINES));
+        String wanted = search.getValue().toLowerCase(Locale.ROOT);
         for (int i = 0; i < LINES && top + i < found.size(); i++) {
             CrateMenu.Entry e = found.get(top + i);
             int line = y + FIRST + i * LINE;
-            boolean over = mouseX >= x + 6 && mouseX < x + width - 6 && mouseY >= line && mouseY < line + LINE;
-            if (over) graphics.fill(x + 6, line, x + width - 6, line + LINE, 0xFF8034C4);
-            String text = mark(e.state()) + (chapter.isEmpty() ? e.chapter() + " > " : "") + e.title().getString();
-            graphics.drawString(font, font.plainSubstrByWidth(text, width - 20), x + 10, line + 2,
-                over ? 0xFFFFFF : color(e.state()), false);
+            boolean over = mouseX >= x + 4 && mouseX < x + WIDTH - 4 && mouseY >= line && mouseY < line + LINE;
+            if (over) graphics.fill(x + 4, line, x + WIDTH - 4, line + LINE, 0xFF8034C4);
+            // the right column says why a search found it: the item, and otherwise the chapter
+            String why = wanted.isEmpty() || named(e, wanted) ? null : item(e, wanted);
+            String right = font.plainSubstrByWidth(why != null ? why : chapter.isEmpty() ? e.chapter() : "", 80);
+            graphics.drawString(font, font.plainSubstrByWidth(mark(e.state()) + e.title().getString(),
+                WIDTH - 22 - font.width(right)), x + 8, line + 2, over ? 0xFFFFFF : color(e.state()), false);
+            graphics.drawString(font, right, x + WIDTH - 8 - font.width(right), line + 2,
+                over ? 0xFFFFFF : why != null ? 0x6A2A9E : 0x666666, false);
         }
         if (found.isEmpty()) {
             graphics.drawString(font, menu.entries.isEmpty() ? "No quests or kits in this pack" : "Nothing to show here",
-                x + 10, y + FIRST + 2, 0x202020, false);
+                x + 8, y + FIRST + 2, 0x202020, false);
         }
     }
 
     /** Returns the id picked by this click, or null. */
     String clicked(double mouseX, double mouseY, int button) {
-        int half = (width - 20) / 2;
-        if (mouseX < x || mouseX >= x + width || mouseY < y || mouseY >= y + height) {
+        int half = (WIDTH - 16) / 2;
+        if (mouseX < x || mouseX >= x + WIDTH || mouseY < y || mouseY >= y + HEIGHT) {
             open = false;
-        } else if (mouseY >= y + 5 && mouseY < y + 21) {
+        } else if (mouseY >= y + 23 && mouseY < y + 39) {
             if (mouseX < x + 8 + half) {
                 filter = Filter.values()[(filter.ordinal() + 1) % Filter.values().length];
             } else {

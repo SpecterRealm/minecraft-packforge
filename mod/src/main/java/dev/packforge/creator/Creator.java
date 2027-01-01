@@ -72,7 +72,6 @@ public final class Creator {
         rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false, server);
         rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server);
         level.setDayTime(6000);
-        player.getInventory().add(new ItemStack(Crate.BLOCK.get()));
 
         Built built = new Built();
         built.setDirty();

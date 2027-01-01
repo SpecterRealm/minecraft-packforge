@@ -61,7 +61,7 @@ final class GroupTab {
     private int x, y, top, inTop;
 
     private final List<AbstractWidget> widgets = new ArrayList<>();
-    private final Button choose, show, completed, save, delete, addAll, pickAll, remove, split, showHere;
+    private final Button choose, fresh, show, completed, save, delete, addAll, pickAll, remove, split, showHere;
     final EditBox name, search;
     final GroupList list;
 
@@ -78,11 +78,12 @@ final class GroupTab {
             if (viewing != null && !text.equals(viewing.name())) unsaved = true;
         });
         choose = Button.builder(Component.empty(), b -> list.show(known, done)).size(130, 18).build();
+        fresh = Button.builder(Component.literal("New group"), b -> chosen(null)).size(60, 16).build();
         show = Button.builder(Component.empty(), b -> {
             view = View.values()[(view.ordinal() + 1) % View.values().length];
             filter();
         }).size(162, 18).build();
-        completed = Button.builder(Component.empty(), b -> toggleCompleted()).size(130, 16).build();
+        completed = Button.builder(Component.empty(), b -> toggleCompleted()).size(68, 16).build();
         save = Button.builder(Component.literal("Save"), b -> save(Set.of())).size(64, 18).build();
         delete = Button.builder(Component.literal("Delete"), b -> delete()).size(64, 18).build();
         addAll = Button.builder(Component.literal("Add all shown"), b -> {
@@ -95,7 +96,7 @@ final class GroupTab {
         split = Button.builder(Component.literal("Split off"), b -> split()).size(64, 18).build();
         showHere = Button.builder(Component.empty(), b -> showHere()).size(130, 16).build();
         widgets.addAll(List.of(search, show, addAll, choose, name, completed, save, delete, pickAll, remove, split,
-            showHere));
+            showHere, fresh));
         reload();
         open(null);
     }
@@ -104,12 +105,12 @@ final class GroupTab {
         this.x = x;
         this.y = y;
         int[][] at = {{0, 1}, {7, 199}, {7, 218}, {181, 22}, {181, 43}, {181, 62}, {181, 207}, {247, 207}, {90, 218},
-            {181, 187}, {247, 187}, {181, 169}};
+            {181, 187}, {247, 187}, {181, 169}, {251, 62}};
         for (int i = 0; i < widgets.size(); i++) {
             widgets.get(i).setX(x + at[i][0]);
             widgets.get(i).setY(y + at[i][1]);
         }
-        list.place(x, y, 316, 240);
+        list.place(x + 316 - GroupList.WIDTH - 4, y + 41);
         return widgets;
     }
 
@@ -164,9 +165,9 @@ final class GroupTab {
 
     private void refresh() {
         choose.setMessage(Component.literal(font.plainSubstrByWidth(
-            viewing == null ? "New group" : viewing.name(), 110) + " ▼"));
+            viewing == null ? "Pick a group" : viewing.name(), 110) + " ▼"));
         boolean marked = viewing != null && done.contains(viewing.id());
-        completed.setMessage(Component.literal((marked ? "[✔] " : "[  ] ") + "Completed"));
+        completed.setMessage(Component.literal((marked ? "[✔] " : "[  ] ") + "Done"));
         completed.active = viewing != null;
         delete.active = ours();
         remove.active = !picked.isEmpty();
@@ -177,12 +178,13 @@ final class GroupTab {
         delete.setMessage(Component.literal(ours() && !viewing.replaces().isEmpty() ? "Revert" : "Delete"));
     }
 
-    private void chosen(Object choice) {
-        AllGroups.Info group = choice instanceof AllGroups.Info info ? info : null;
+    /** Opens a group, or an empty new one for null; asks twice before dropping unsaved changes. */
+    private void chosen(AllGroups.Info group) {
         String key = group == null ? "new" : group.id();
         if (unsaved && !warned.equals(key)) {
             warned = key;
-            message = "Unsaved! Pick again";
+            message = "Unsaved! Click again";
+            refresh();
             return;
         }
         open(group);
@@ -397,7 +399,7 @@ final class GroupTab {
 
     /** A click while the drop-down is open. */
     void listClicked(double mouseX, double mouseY) {
-        Object choice = list.clicked(mouseX, mouseY);
+        AllGroups.Info choice = list.clicked(mouseX, mouseY);
         if (choice != null) chosen(choice);
     }
 

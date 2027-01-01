@@ -34,12 +34,12 @@ import java.util.Map;
  */
 public class CrateMenu extends AbstractContainerMenu {
     public static final int GRID = Crate.SHOWN, RESULT = GRID + 9, PLAYER = RESULT + 1;
-    public static final int CLEAR = 0, SCROLL = 1000;
+    public static final int CLEAR = 0, TAKE_ALL = 1, SCROLL = 1000;
     public static final int ROWS = Crate.SLOTS / 9 - 6;
 
     /** One line of the quest list. A hand-written kit has an id that starts with {@code kit:}. */
-    public record Entry(String id, String chapter, Component title, Progress.State state) {
-        Entry at(Progress.State now) { return new Entry(id, chapter, title, now); }
+    public record Entry(String id, String chapter, Component title, Progress.State state, List<String> items) {
+        Entry at(Progress.State now) { return new Entry(id, chapter, title, now, items); }
     }
 
     public final List<Entry> entries;
@@ -98,14 +98,20 @@ public class CrateMenu extends AbstractContainerMenu {
             buf.writeUtf(e.chapter());
             ComponentSerialization.STREAM_CODEC.encode(buf, e.title());
             buf.writeEnum(e.state());
+            buf.writeVarInt(e.items().size());
+            e.items().forEach(buf::writeUtf);
         }
     }
 
     private static List<Entry> read(RegistryFriendlyByteBuf buf) {
         List<Entry> out = new ArrayList<>();
         for (int i = buf.readVarInt(); i > 0; i--) {
-            out.add(new Entry(buf.readUtf(), buf.readUtf(), ComponentSerialization.STREAM_CODEC.decode(buf),
-                buf.readEnum(Progress.State.class)));
+            String id = buf.readUtf(), chapter = buf.readUtf();
+            Component title = ComponentSerialization.STREAM_CODEC.decode(buf);
+            Progress.State state = buf.readEnum(Progress.State.class);
+            List<String> items = new ArrayList<>();
+            for (int n = buf.readVarInt(); n > 0; n--) items.add(buf.readUtf());
+            out.add(new Entry(id, chapter, title, state, items));
         }
         return out;
     }
@@ -194,6 +200,8 @@ public class CrateMenu extends AbstractContainerMenu {
             crate.setChanged();
             data.set(0, 0);
             match();
+        } else if (button == TAKE_ALL) {
+            takeAll(by);
         } else if (button >= SCROLL && button - SCROLL <= ROWS) {
             data.set(0, button - SCROLL);
         } else {
@@ -201,6 +209,18 @@ public class CrateMenu extends AbstractContainerMenu {
         }
         broadcastChanges();
         return true;
+    }
+
+    /** Moves the stacks in view, all or those the search finds, to the player as far as there is room. */
+    private void takeAll(Player by) {
+        match();
+        for (int i = 0; i < Crate.SLOTS; i++) {
+            ItemStack stack = crate.getItem(i);
+            if (stack.isEmpty() || !search.isEmpty() && !matches.contains(i)) continue;
+            by.getInventory().add(stack); // leaves in the stack what did not fit
+        }
+        crate.setChanged();
+        match();
     }
 
     /** Empties the crate and fills it for a quest or hand-written kit. Needs cheats, as it makes items. */

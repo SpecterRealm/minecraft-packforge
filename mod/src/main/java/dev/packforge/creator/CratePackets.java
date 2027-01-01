@@ -49,10 +49,22 @@ public final class CratePackets {
         @Override public Type<States> type() { return TYPE; }
     }
 
+    /** Opens the player's own store. */
+    public record Open() implements CustomPacketPayload {
+        public static final Type<Open> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(PackForge.ID, "crate_open"));
+        static final StreamCodec<ByteBuf, Open> CODEC = StreamCodec.unit(new Open());
+
+        @Override public Type<Open> type() { return TYPE; }
+    }
+
     private CratePackets() {}
 
     static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("1").optional();
+        registrar.playToServer(Open.TYPE, Open.CODEC, (p, context) -> {
+            if (context.player() instanceof ServerPlayer player) Crate.stash(player).open(player);
+        });
         registrar.playToServer(Fill.TYPE, Fill.CODEC, (p, context) -> {
             if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu
                     && menu.containerId == p.menu() && p.mode() >= 0 && p.mode() < Kits.Mode.values().length) {

@@ -4,6 +4,7 @@ import dev.packforge.PackForge;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -27,6 +28,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.Capabilities;
@@ -39,9 +41,14 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-/** The Creator Kit Crate: a big store for test materials that needs no other mod. Hoppers and pipes reach every slot. */
+/**
+ * A big store for test materials that needs no other mod. Each player has one of their own, opened by a key; the
+ * Creator Kit Crate block is one that stands in the world, where hoppers and pipes reach every slot.
+ */
 public final class Crate {
     static final int SLOTS = 540;
     static final int SHOWN = 54;
@@ -85,6 +92,38 @@ public final class Crate {
             Capabilities.ItemHandler.BLOCK, TYPE.get(), (crate, side) -> new InvWrapper(crate)));
     }
 
+    private static Contents unplaced() { return new Contents(BlockPos.ZERO, BLOCK.get().defaultBlockState()); }
+
+    /** The players' own stores, saved with the world. */
+    private static final class Stashes extends SavedData {
+        private final Map<String, Contents> of = new HashMap<>();
+
+        static Stashes load(CompoundTag tag, HolderLookup.Provider registries) {
+            Stashes out = new Stashes();
+            for (String player : tag.getAllKeys()) {
+                Contents contents = unplaced();
+                contents.loadWithComponents(tag.getCompound(player), registries);
+                out.of.put(player, contents);
+            }
+            return out;
+        }
+
+        @Override
+        public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+            of.forEach((player, contents) -> tag.put(player, contents.saveWithoutMetadata(registries)));
+            return tag;
+        }
+
+        // a store has no way to say it changed, so every world save writes them
+        @Override public boolean isDirty() { return !of.isEmpty(); }
+    }
+
+    static Contents stash(ServerPlayer player) {
+        return player.server.overworld().getDataStorage()
+            .computeIfAbsent(new SavedData.Factory<>(Stashes::new, Stashes::load), "packforge_stash")
+            .of.computeIfAbsent(player.getStringUUID(), id -> unplaced());
+    }
+
     static final class Box extends Block implements EntityBlock {
         Box(Properties properties) { super(properties); }
 
@@ -123,14 +162,16 @@ public final class Crate {
             List<CrateMenu.Entry> entries = new ArrayList<>();
             Kits.names().stream().filter(n -> Files.isRegularFile(Kits.custom().resolve(n + ".json")))
                 .forEach(n -> entries.add(new CrateMenu.Entry("kit:" + n, "Kits", Component.literal(n),
-                    Progress.State.NONE)));
+                    Progress.State.NONE, List.of())));
             var book = Quests.load(Quests.folder(), viewer.registryAccess());
             Session.know(book);
             Progress progress = Progress.of(viewer).orElse(null);
             book.values().forEach(q -> entries.add(new CrateMenu.Entry(q.id(), q.chapter(), q.title(),
-                progress == null ? Progress.State.NONE : progress.state(q.id()))));
+                progress == null ? Progress.State.NONE : progress.state(q.id()),
+                q.asked().stream().map(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).toString()).toList())));
             viewer.openMenu(new SimpleMenuProvider((id, inventory, p) -> new CrateMenu(id, inventory, this, entries),
-                Component.literal("Creator Kit Crate")), buf -> CrateMenu.write(buf, entries));
+                Component.literal(level == null ? "Pack Forge" : "Creator Kit Crate")),
+                buf -> CrateMenu.write(buf, entries));
         }
 
         // ContainerHelper saves a slot as one byte, too small for this many
@@ -180,7 +221,9 @@ public final class Crate {
             setChanged();
         }
 
-        @Override public boolean stillValid(Player player) { return Container.stillValidBlockEntity(this, player); }
+        // a player's own store stands in no world
+        @Override
+        public boolean stillValid(Player player) { return level == null || Container.stillValidBlockEntity(this, player); }
         @Override public void clearContent() { items.clear(); }
     }
 }

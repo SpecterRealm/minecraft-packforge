@@ -38,6 +38,7 @@ final class ClientSide {
         modBus.addListener(net.neoforged.neoforge.client.event.RegisterMenuScreensEvent.class, e -> e.register(
             dev.packforge.creator.Crate.MENU.get(), dev.packforge.creator.client.CrateScreen::new));
         dev.packforge.creator.CreateWorldList.init();
+        dev.packforge.creator.client.OpenKey.register(modBus);
         dev.packforge.creator.client.WorkshopScreen.register();
         Exporters.register(new KeybindingsExporter());
         Exporters.register(new TooltipsExporter());

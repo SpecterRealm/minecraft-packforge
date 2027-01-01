@@ -273,6 +273,23 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void ownStoreIsKeptAndTaken(GameTestHelper helper) {
+        var player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        Crate.Contents stash = Crate.stash(player);
+        stash.clearContent();
+        player.getInventory().clearContent();
+        helper.assertTrue(Crate.stash(player) == stash && stash.stillValid(player), "not the same store");
+        stash.setItem(0, new ItemStack(Items.STONE, 5));
+        stash.setItem(200, new ItemStack(Items.OAK_STAIRS, 2));
+        CrateMenu menu = new CrateMenu(1, player.getInventory(), stash, new ArrayList<>());
+        menu.search("stairs");
+        menu.clickMenuButton(player, CrateMenu.TAKE_ALL);
+        helper.assertTrue(player.getInventory().countItem(Items.OAK_STAIRS) == 2 && stash.getItem(200).isEmpty()
+            && stash.getItem(0).getCount() == 5, "took the wrong stacks");
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }

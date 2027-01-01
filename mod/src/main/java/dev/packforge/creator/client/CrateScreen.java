@@ -60,7 +60,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             quests = new QuestList(menu, font);
             groups = new GroupTab(font);
         }
-        quests.place(leftPos, topPos, imageWidth, imageHeight);
+        quests.place(leftPos + imageWidth - QuestList.WIDTH - 4, topPos + 41);
         crateWidgets.clear();
         int x = leftPos + CHEST_WIDTH + 6, width = PANEL - 12;
 
@@ -71,11 +71,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         search.setValue(typed);
         search.setResponder(this::searched);
 
-        pick = crate(Button.builder(Component.empty(), b -> {
-            quests.show();
-            setFocused(quests.search);
-            quests.search.setFocused(true);
-        }).bounds(x, topPos + 22, width, 18).build());
+        pick = crate(Button.builder(Component.empty(), b -> quests.show()).bounds(x, topPos + 22, width, 18).build());
         crate(CycleButton.<Kits.Mode>builder(m -> Component.literal(switch (m) {
                 case FINISH -> "Finish quest";
                 case CRAFT -> "Craft quest";
@@ -101,6 +97,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             CrateMenu.Entry found = quests.next(pickedId);
             if (found != null) pickedId = found.id();
         }).bounds(x + width / 2 + 1, topPos + 94, width / 2 - 1, 18).build());
+
+        crate(Button.builder(Component.literal("Take all shown"), b -> press(CrateMenu.TAKE_ALL))
+            .bounds(x, topPos + 218, width, 18)
+            .tooltip(Tooltip.create(Component.literal("Moves what is listed into your inventory"))).build());
 
         groups.place(leftPos, topPos).forEach(this::addRenderableWidget);
         groups.search.setResponder(text -> {
@@ -264,13 +264,12 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         if (grouping) return;
-        graphics.drawString(font, "Creator Kit Crate", titleLabelX, titleLabelY, 0x404040, false);
+        graphics.drawString(font, title, titleLabelX, titleLabelY, 0x404040, false);
         graphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0x404040, false);
         String count = menu.search().isEmpty() ? menu.stored() + " stacks" : menu.listed() + " of " + menu.stored();
         if (menu.firstRow() > 0) count = "row " + (menu.firstRow() + 1) + ", " + count;
         graphics.drawString(font, count, CHEST_WIDTH - 8 - font.width(count), titleLabelY, 0x404040, false);
         graphics.drawString(font, "Crafting", CHEST_WIDTH + 8, 118, 0x404040, false);
-        graphics.drawString(font, "JEI + fills it", CHEST_WIDTH + 8, 224, 0x606060, false);
     }
 
     @Override
@@ -325,9 +324,11 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         if (grouping && groups.clicked(mouseX, mouseY)) return true;
         boolean used = super.mouseClicked(mouseX, mouseY, button);
-        if (groups.list.open) { // just opened: type straight into its search
-            setFocused(groups.list.search);
-            groups.list.search.setFocused(true);
+        // a drop-down just opened: type straight into its search. Set here, as the click gives the button the focus
+        EditBox opened = quests.open ? quests.search : groups.list.open ? groups.list.search : null;
+        if (opened != null) {
+            setFocused(opened);
+            opened.setFocused(true);
         }
         return used;
     }
@@ -371,6 +372,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         if (key != 256 && getFocused() instanceof EditBox box && box.isFocused()) {
             box.keyPressed(key, scan, modifiers);
+            return true;
+        }
+        if (OpenKey.KEY.matches(key, scan)) { // the key that opened it closes it
+            onClose();
             return true;
         }
         return super.keyPressed(key, scan, modifiers);
