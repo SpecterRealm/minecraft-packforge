@@ -75,6 +75,10 @@ Every item, filtered by flag and by a drop-down of mods where one or several can
 
 **Flag for removal** records the item, and a substitute if you choose one, in `config/packforge/items/removed.json`. **Apply to game** then drops the recipes that make a flagged item, puts the substitute into those that need it, and drops the ones with none; **Undo** puts them back. The same changes are written as data pack files under `config/packforge/export/recipes`, which a pack can ship without Pack Forge. Loot, trades, brewing and recipes a mod works out in code are not touched or counted.
 
+### Taking items and emptying your inventory
+
+The button over the Inventory page's grid switches between your storage and every item of the game; in creative it starts on every item. Taking works as in the creative menu: right-click takes one and then puts one back, left-click takes one and then one more, shift-click takes a stack, and a number key puts a stack on that place of the hotbar. **Empty Bar**, **Bag** and **All** destroy what is on the hotbar, above it, or everything you have, worn items included, without asking.
+
 ## Design guidance for the screen
 
 - **Show what changed.** Something new or reworked on the screen is listed in `creator/client/Changes.java`: its page gets an orange dot in the menu and the area a dashed orange box, until the developer ticks the box. An area that changes again gets a new id. Signed-off areas look ordinary. Which changes are signed off is each developer's own (`config/packforge/signed-off.json`), never part of a pack.

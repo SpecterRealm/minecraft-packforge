@@ -35,7 +35,11 @@ final class Changes {
         new Change("search-shared-1", CrateScreen.GROUPS, 0, 0, 356, 18,
             "The search keeps what you typed when you change pages"),
         new Change("search-clear-inventory-1", CrateScreen.INVENTORY, 338, 0, 18, 18,
-            "One click empties the search, on every page"));
+            "One click empties the search, on every page"),
+        new Change("inventory-all-items-1", CrateScreen.INVENTORY, 0, 18, 176, 126,
+            "Storage or every item; take from it as from the creative menu"),
+        new Change("inventory-empty-1", CrateScreen.INVENTORY, 59, 142, 114, 15,
+            "Empty the hotbar, the inventory, or everything you have"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

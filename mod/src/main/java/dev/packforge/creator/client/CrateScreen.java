@@ -1,5 +1,6 @@
 package dev.packforge.creator.client;
 
+import net.minecraft.world.item.ItemStack;
 import dev.packforge.creator.CrateMenu;
 import dev.packforge.creator.CratePackets;
 import dev.packforge.creator.Gear;
@@ -43,6 +44,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static int shown = INVENTORY;
 
     private final JeiSearch jei = new JeiSearch();
+    private final ItemList every = new ItemList();
+    /** What the player picked for the Inventory page's grid; until they do, creative shows every item. */
+    private static Boolean everyItem;
+    private AbstractWidget takeAllShown;
     private final List<AbstractWidget> crateWidgets = new ArrayList<>();
     private QuestList quests;
     private GroupTab groups;
@@ -94,6 +99,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         search.setHint(Component.literal("Search storage"));
         search.setValue(typed);
         search.setResponder(this::searched);
+        every.search(typed);
 
         pick = crate(Button.builder(Component.empty(), b -> quests.show()).bounds(x, topPos + 22, width, 18).build());
         crate(CycleButton.<Kits.Mode>builder(m -> Component.literal(switch (m) {
@@ -122,7 +128,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             if (found != null) pickedId = found.id();
         }).bounds(x + width / 2 + 1, topPos + 94, width / 2 - 1, 18).build());
 
-        crate(Button.builder(Component.literal("Take all shown"), b -> press(CrateMenu.TAKE_ALL))
+        takeAllShown = crate(Button.builder(Component.literal("Take all shown"), b -> press(CrateMenu.TAKE_ALL))
             .bounds(x, topPos + 218, width, 18)
             .tooltip(Tooltip.create(Component.literal("Moves what is listed into your inventory"))).build());
 
@@ -161,14 +167,74 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         groups.show(next == GROUPS);
         gear.show(next == GEAR);
         items.show(next == ITEMS);
+        menu.browsing = browsing();
+        search.setHint(Component.literal(menu.browsing ? "Search every item" : "Search storage"));
+        takeAllShown.visible = next == INVENTORY && !menu.browsing;
         // JEI follows the search box that is in view; the gear and items pages search their own lists
         if (next != GEAR && next != ITEMS) jei.set(next == GROUPS ? groups.search.getValue() : search.getValue());
     }
 
+    private boolean browsing() { return everyItem != null ? everyItem : minecraft.player.isCreative(); }
+
     private void searched(String text) {
+        every.search(text);
         menu.search(text);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, text));
         jei.set(text);
+    }
+
+    private static final int EMPTY_X = 96, EMPTY_Y = 143, EMPTY_STEP = 25, EMPTY_WIDTH = 24, EMPTY_HIGH = 13;
+    private static final String[] EMPTIES = {"Bar", "Bag", "All"};
+    private static final String[] EMPTIES_MEAN = {"Destroys what is on the hotbar", "Destroys what is above the hotbar",
+        "Destroys everything you have: hotbar, inventory, armor, off hand"};
+
+    private int overEmpty(double mouseX, double mouseY) {
+        double across = mouseX - leftPos - EMPTY_X, down = mouseY - topPos - EMPTY_Y;
+        if (across < 0 || across >= 3 * EMPTY_STEP || down < 0 || down >= EMPTY_HIGH
+                || across % EMPTY_STEP >= EMPTY_WIDTH) return -1;
+        return (int) (across / EMPTY_STEP);
+    }
+
+    private boolean overSwitch(double mouseX, double mouseY) {
+        double across = mouseX - leftPos - 6, down = mouseY - topPos - 19;
+        return across >= 0 && across < 74 && down >= 0 && down < 16;
+    }
+
+    private void inventoryTips(GuiGraphics graphics, int mouseX, int mouseY) {
+        int empty = overEmpty(mouseX, mouseY);
+        ItemStack listed = menu.browsing ? every.at(mouseX, mouseY, leftPos, topPos) : ItemStack.EMPTY;
+        if (empty >= 0) {
+            graphics.renderTooltip(font, Component.literal(EMPTIES_MEAN[empty]), mouseX, mouseY);
+        } else if (overSwitch(mouseX, mouseY)) {
+            graphics.renderTooltip(font, Component.literal(menu.browsing
+                ? "Every item of the game. Click for your storage" : "Your storage. Click for every item"),
+                mouseX, mouseY);
+        } else if (!listed.isEmpty() && menu.getCarried().isEmpty()) {
+            graphics.renderTooltip(font, listed, mouseX, mouseY);
+        }
+    }
+
+    /** The parts of the Inventory page that are not slots. */
+    private boolean inventoryClicked(double mouseX, double mouseY, int button) {
+        int empty = overEmpty(mouseX, mouseY);
+        if (empty >= 0) {
+            press(CrateMenu.EMPTY_BAR + empty);
+            return true;
+        }
+        if (overSwitch(mouseX, mouseY)) {
+            everyItem = !browsing();
+            tab(INVENTORY);
+            return true;
+        }
+        if (!menu.browsing || !every.over(mouseX, mouseY, leftPos, topPos)) return false;
+        take(every.at(mouseX, mouseY, leftPos, topPos), button == 1 ? 1 : 0, button == 2 || hasShiftDown(), -1);
+        return true;
+    }
+
+    /** Done here at once, for the cursor to follow the click, and on the server, which has the last word. */
+    private void take(ItemStack listed, int button, boolean whole, int hotbar) {
+        menu.take(listed, button, whole, hotbar);
+        PacketDistributor.sendToServer(new CratePackets.Take(menu.containerId, listed, button, whole, hotbar));
     }
 
     private boolean overClear(double mouseX, double mouseY) {
@@ -263,7 +329,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             graphics.pose().popPose();
         } else {
             Changes.render(graphics, font, shown, leftPos, topPos, mouseX, mouseY);
-            if (shown == INVENTORY) renderTooltip(graphics, mouseX, mouseY);
+            if (shown == INVENTORY) {
+                renderTooltip(graphics, mouseX, mouseY);
+                inventoryTips(graphics, mouseX, mouseY);
+            }
         }
     }
 
@@ -284,6 +353,17 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             if (slot.index >= CrateMenu.GRID && slot.index < CrateMenu.PLAYER || slot.index >= CrateMenu.WORN) {
                 slot(graphics, leftPos + slot.x - 1, topPos + slot.y - 1);
             }
+        }
+        flat(graphics, font, leftPos + 6, topPos + 19, 74, menu.browsing ? "All items" : "Storage", mouseX, mouseY);
+        if (menu.browsing) every.render(graphics, font, leftPos, topPos, mouseX, mouseY);
+        graphics.drawString(font, "Empty", leftPos + 62, topPos + 146, 0x404040, false);
+        for (int i = 0; i < 3; i++) {
+            int x = leftPos + EMPTY_X + i * EMPTY_STEP, y = topPos + EMPTY_Y;
+            graphics.fill(x, y, x + EMPTY_WIDTH, y + EMPTY_HIGH, 0xFF000000);
+            graphics.fill(x + 1, y + 1, x + EMPTY_WIDTH - 1, y + EMPTY_HIGH - 1,
+                overEmpty(mouseX, mouseY) == i ? 0xFF8034C4 : 0xFF6F6F6F);
+            graphics.drawString(font, EMPTIES[i],
+                x + (EMPTY_WIDTH - font.width(EMPTIES[i])) / 2, y + 3, 0xFFFFFF, false);
         }
         InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, leftPos + CHEST_WIDTH + 3, topPos + 140,
             leftPos + PANEL_X - 3, topPos + 232, 30, 0.0625f, mouseX, mouseY, minecraft.player);
@@ -326,10 +406,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
         if (shown != INVENTORY) return;
-        graphics.drawString(font, title, titleLabelX, titleLabelY, 0x404040, false);
         graphics.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0x404040, false);
         String count = menu.search().isEmpty() ? menu.stored() + " stacks" : menu.listed() + " of " + menu.stored();
         if (menu.firstRow() > 0) count = "row " + (menu.firstRow() + 1) + ", " + count;
+        if (menu.browsing) count = every.count() + " items";
         graphics.drawString(font, count, CHEST_WIDTH - 8 - font.width(count), titleLabelY, 0x404040, false);
         graphics.drawString(font, "Crafting", PANEL_X + 8, 118, 0x404040, false);
     }
@@ -355,7 +435,12 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             else items.scroll(mouseX, scrollY);
             return true;
         }
-        if (shown == INVENTORY && over && mouseX < leftPos + CHEST_WIDTH && mouseY < topPos + HEADER + 6 * 18 + 17) {
+        if (shown == INVENTORY && menu.browsing && every.over(mouseX, mouseY, leftPos, topPos)) {
+            every.scroll(scrollY);
+            return true;
+        }
+        if (shown == INVENTORY && !menu.browsing && over && mouseX < leftPos + CHEST_WIDTH
+                && mouseY < topPos + HEADER + 6 * 18 + 17) {
             int row = menu.firstRow() - (int) Math.signum(scrollY);
             press(CrateMenu.SCROLL + Math.max(0, Math.min(CrateMenu.ROWS, row)));
             return true;
@@ -429,6 +514,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             tab(GEAR);
             return true;
         }
+        if (shown == INVENTORY && inventoryClicked(mouseX, mouseY, button)) return true;
         boolean used = super.mouseClicked(mouseX, mouseY, button);
         // a drop-down just opened: type straight into its search. Set here, as the click gives the button the focus
         EditBox opened = quests.open ? quests.search : groups.list.open ? groups.list.search : null;
@@ -484,6 +570,18 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
                 items.mods.search.keyPressed(key, scan, modifiers);
             }
             return true;
+        }
+        // as in the creative menu, a number key puts the item pointed at on the hotbar
+        if (shown == INVENTORY && menu.browsing && !(getFocused() instanceof EditBox box && box.isFocused())) {
+            var window = minecraft.getWindow();
+            ItemStack listed = every.at(
+                minecraft.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth(),
+                minecraft.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight(), leftPos, topPos);
+            for (int i = 0; i < 9 && !listed.isEmpty(); i++) {
+                if (!minecraft.options.keyHotbarSlots[i].matches(key, scan)) continue;
+                take(listed, 0, true, i);
+                return true;
+            }
         }
         if (key != 256 && getFocused() instanceof EditBox box && box.isFocused()) {
             box.keyPressed(key, scan, modifiers);

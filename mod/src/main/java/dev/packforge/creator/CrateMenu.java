@@ -48,7 +48,7 @@ public class CrateMenu extends AbstractContainerMenu {
     private static final ResourceLocation[] ARMOR_ICONS = {InventoryMenu.EMPTY_ARMOR_SLOT_HELMET,
         InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE, InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS,
         InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS};
-    public static final int CLEAR = 0, TAKE_ALL = 1, SCROLL = 1000;
+    public static final int CLEAR = 0, TAKE_ALL = 1, EMPTY_BAR = 2, EMPTY_BAG = 3, EMPTY_ALL = 4, SCROLL = 1000;
     public static final int ROWS = Crate.SLOTS / 9 - 6;
 
     /** One line of the quest list. A hand-written kit has an id that starts with {@code kit:}. */
@@ -59,6 +59,8 @@ public class CrateMenu extends AbstractContainerMenu {
     public final List<Entry> entries;
     /** Set by the screen while another tab covers the slots. */
     public boolean hidden;
+    /** Set by the screen while every item of the game is listed in place of the storage slots. */
+    public boolean browsing;
     private String search = "";
     private List<Integer> matches = List.of();
     private int ticks;
@@ -83,7 +85,7 @@ public class CrateMenu extends AbstractContainerMenu {
         Container shown = crate == null ? new SimpleContainer(Crate.SHOWN) : window;
         for (int i = 0; i < Crate.SHOWN; i++) {
             addSlot(new Slot(shown, i, 8 + i % 9 * 18, 36 + i / 9 * 18) {
-                @Override public boolean isActive() { return !hidden; }
+                @Override public boolean isActive() { return !hidden && !browsing; }
                 // while searching, the slots stand for scattered places in the crate
                 @Override public boolean mayPlace(ItemStack stack) { return search.isEmpty(); }
             });
@@ -266,6 +268,11 @@ public class CrateMenu extends AbstractContainerMenu {
 
     @Override
     public boolean clickMenuButton(Player by, int button) {
+        if (button >= EMPTY_BAR && button <= EMPTY_ALL) {
+            empty(by, button);
+            broadcastChanges();
+            return true;
+        }
         if (crate == null) return false;
         if (button == CLEAR) {
             crate.clearContent();
@@ -274,6 +281,7 @@ public class CrateMenu extends AbstractContainerMenu {
             match();
         } else if (button == TAKE_ALL) {
             takeAll(by);
+
         } else if (button >= SCROLL && button - SCROLL <= ROWS) {
             data.set(0, button - SCROLL);
         } else {
@@ -281,6 +289,41 @@ public class CrateMenu extends AbstractContainerMenu {
         }
         broadcastChanges();
         return true;
+    }
+
+    /** Destroys what the player carries: the hotbar, the rows above it, or with {@code EMPTY_ALL} all and what is worn. */
+    private void empty(Player by, int which) {
+        var inventory = by.getInventory();
+        int from = which == EMPTY_BAG ? 9 : 0;
+        int to = which == EMPTY_BAR ? 9 : which == EMPTY_BAG ? 36 : inventory.getContainerSize();
+        for (int i = from; i < to; i++) inventory.setItem(i, ItemStack.EMPTY);
+        if (which == EMPTY_ALL) setCarried(ItemStack.EMPTY);
+    }
+
+    /**
+     * A click on an item in the list of every item, doing what the creative menu does. With a hotbar place, a whole
+     * stack goes there. Otherwise the cursor: a left click takes one and then one more, a right click takes one and then
+     * puts one back, and {@code whole} takes a stack. A left click on another item empties the cursor.
+     */
+    public void take(ItemStack listed, int button, boolean whole, int hotbar) {
+        if (hotbar >= 0) {
+            if (hotbar < 9 && !listed.isEmpty()) {
+                player.getInventory().setItem(hotbar, listed.copyWithCount(listed.getMaxStackSize()));
+            }
+            return;
+        }
+        ItemStack held = getCarried();
+        if (!held.isEmpty() && !listed.isEmpty() && ItemStack.isSameItemSameComponents(held, listed)) {
+            if (button == 1) held.shrink(1);
+            else if (whole) held.setCount(held.getMaxStackSize());
+            else if (held.getCount() < held.getMaxStackSize()) held.grow(1);
+        } else if (held.isEmpty()) {
+            if (!listed.isEmpty()) setCarried(listed.copyWithCount(whole ? listed.getMaxStackSize() : 1));
+        } else if (button == 0) {
+            setCarried(ItemStack.EMPTY);
+        } else {
+            held.shrink(1);
+        }
     }
 
     /**

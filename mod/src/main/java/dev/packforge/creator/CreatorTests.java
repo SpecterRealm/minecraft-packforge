@@ -540,6 +540,39 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void everyItemIsTakenAsInCreativeAndTheInventoryEmpties(GameTestHelper helper) {
+        var player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        var inventory = player.getInventory();
+        inventory.clearContent();
+        CrateMenu menu = new CrateMenu(1, inventory, null, new ArrayList<>());
+        ItemStack stone = new ItemStack(Items.STONE), dirt = new ItemStack(Items.DIRT);
+        menu.take(stone, 1, false, -1);
+        helper.assertTrue(menu.getCarried().getCount() == 1, "a right click takes one");
+        menu.take(stone, 0, false, -1);
+        menu.take(stone, 0, false, -1);
+        menu.take(stone, 1, false, -1);
+        helper.assertTrue(menu.getCarried().getCount() == 2, "left adds one, right takes one back");
+        menu.take(stone, 0, true, -1);
+        helper.assertTrue(menu.getCarried().getCount() == 64, "shift takes a stack");
+        menu.take(dirt, 0, false, -1);
+        helper.assertTrue(menu.getCarried().isEmpty(), "a left click on another item empties the cursor");
+        menu.take(dirt, 0, false, 3);
+        helper.assertTrue(inventory.getItem(3).getCount() == 64, "a number key fills that place");
+
+        inventory.setItem(12, stone.copy());
+        inventory.setItem(39, new ItemStack(Items.IRON_HELMET));
+        menu.clickMenuButton(player, CrateMenu.EMPTY_BAR);
+        helper.assertTrue(inventory.getItem(3).isEmpty() && !inventory.getItem(12).isEmpty(), "only the hotbar");
+        inventory.setItem(3, dirt.copy());
+        menu.clickMenuButton(player, CrateMenu.EMPTY_BAG);
+        helper.assertTrue(inventory.getItem(12).isEmpty() && !inventory.getItem(3).isEmpty(), "only above it");
+        helper.assertTrue(!inventory.getItem(39).isEmpty(), "what is worn stayed");
+        menu.clickMenuButton(player, CrateMenu.EMPTY_ALL);
+        helper.assertTrue(inventory.isEmpty(), "everything");
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }

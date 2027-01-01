@@ -1,5 +1,7 @@
 package dev.packforge.creator;
 
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import dev.packforge.PackForge;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -89,6 +91,18 @@ public final class CratePackets {
         @Override public Type<Apply> type() { return TYPE; }
     }
 
+    /** A click on an item in the list of every item. */
+    public record Take(int menu, ItemStack item, int button, boolean whole, int hotbar) implements CustomPacketPayload {
+        public static final Type<Take> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(PackForge.ID, "crate_take"));
+        static final StreamCodec<RegistryFriendlyByteBuf, Take> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, Take::menu, ItemStack.OPTIONAL_STREAM_CODEC, Take::item,
+            ByteBufCodecs.VAR_INT, Take::button, ByteBufCodecs.BOOL, Take::whole,
+            ByteBufCodecs.VAR_INT, Take::hotbar, Take::new);
+
+        @Override public Type<Take> type() { return TYPE; }
+    }
+
     private CratePackets() {}
 
     static void register(RegisterPayloadHandlersEvent event) {
@@ -102,6 +116,13 @@ public final class CratePackets {
             if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu
                     && player.hasPermissions(2) && menu.containerId == p.menu() && p.place() >= 0 && p.place() < Gear.Place.values().length) {
                 menu.equip(player, Gear.Place.values()[p.place()], p.item());
+            }
+        });
+        registrar.playToServer(Take.TYPE, Take.CODEC, (p, context) -> {
+            if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu
+                    && (player.isCreative() || player.hasPermissions(2)) && menu.containerId == p.menu()) {
+                menu.take(p.item(), p.button(), p.whole(), p.hotbar());
+                menu.broadcastChanges();
             }
         });
         registrar.playToServer(Apply.TYPE, Apply.CODEC, (p, context) -> {
