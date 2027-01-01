@@ -27,7 +27,7 @@ import java.util.Set;
 
 /** Putting items into groups for the item list, and going through the groups there are. */
 final class GroupTab {
-    private static final int COLUMNS = 9, ROWS = 8, IN_COLUMNS = 7, IN_ROWS = 4, GRID_Y = 72, IN_Y = 95;
+    private static final int COLUMNS = 9, ROWS = 9, IN_COLUMNS = 7, IN_ROWS = 4, GRID_Y = 36, IN_Y = 95, SPLIT = 176;
 
     private final Groups groups = new Groups(FMLPaths.CONFIGDIR.get());
     private final Font font;
@@ -69,7 +69,7 @@ final class GroupTab {
         this.font = font;
         BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR).forEach(i -> all.add(new ItemStack(i)));
         list = new GroupList(font);
-        search = new EditBox(font, 0, 0, 162, 16, Component.literal("Search items"));
+        search = new EditBox(font, 0, 0, 316, 16, Component.literal("Search items"));
         search.setHint(Component.literal("Search items, e.g. stairs"));
         name = new EditBox(font, 0, 0, 130, 16, Component.literal("Group name"));
         name.setHint(Component.literal("Group name"));
@@ -103,8 +103,8 @@ final class GroupTab {
     List<AbstractWidget> place(int x, int y) {
         this.x = x;
         this.y = y;
-        int[][] at = {{8, 22}, {8, 40}, {7, 218}, {178, 22}, {178, 43}, {178, 62}, {178, 207}, {244, 207}, {90, 218},
-            {178, 187}, {244, 187}, {178, 169}};
+        int[][] at = {{0, 1}, {7, 199}, {7, 218}, {181, 22}, {181, 43}, {181, 62}, {181, 207}, {247, 207}, {90, 218},
+            {181, 187}, {247, 187}, {181, 169}};
         for (int i = 0; i < widgets.size(); i++) {
             widgets.get(i).setX(x + at[i][0]);
             widgets.get(i).setY(y + at[i][1]);
@@ -343,12 +343,13 @@ final class GroupTab {
     }
 
     void render(GuiGraphics graphics, int mouseX, int mouseY) {
-        CrateScreen.panel(graphics, x, y + 18, 174, 222);
-        CrateScreen.panel(graphics, x + 174, y + 18, 142, 222);
-        graphics.drawString(font, found.size() + " items" + (hidden > 0 ? ", " + hidden + " more in groups" : ""),
-            x + 8, y + 61, 0x404040, false);
-        graphics.drawString(font, "In group: " + items.size() + (picked.isEmpty() ? "" : ", " + picked.size() + " picked"), x + 180, y + 83, 0x404040, false);
-        graphics.drawString(font, font.plainSubstrByWidth(message, 132), x + 180, y + 228, 0x404040, false);
+        CrateScreen.panel(graphics, x, y + 18, SPLIT, 222);
+        CrateScreen.panel(graphics, x + SPLIT, y + 18, 316 - SPLIT, 222);
+        String count = found.size() + (hidden > 0 ? ", " + hidden + " in groups" : "");
+        graphics.drawString(font, "Items", x + 8, y + 24, 0x404040, false);
+        graphics.drawString(font, count, x + SPLIT - 8 - font.width(count), y + 24, 0x404040, false);
+        graphics.drawString(font, "In group: " + items.size() + (picked.isEmpty() ? "" : ", " + picked.size() + " picked"), x + 183, y + 83, 0x404040, false);
+        graphics.drawString(font, font.plainSubstrByWidth(message, 132), x + 183, y + 228, 0x404040, false);
         ItemStack hovered = ItemStack.EMPTY;
         for (int i = 0; i < COLUMNS * ROWS; i++) {
             int sx = x + 7 + i % COLUMNS * 18, sy = y + GRID_Y - 1 + i / COLUMNS * 18, at = top * COLUMNS + i;
@@ -363,7 +364,7 @@ final class GroupTab {
         }
         List<ItemStack> in = inGroup();
         for (int i = 0; i < IN_COLUMNS * IN_ROWS; i++) {
-            int sx = x + 181 + i % IN_COLUMNS * 18, sy = y + IN_Y - 1 + i / IN_COLUMNS * 18, at = inTop * IN_COLUMNS + i;
+            int sx = x + 183 + i % IN_COLUMNS * 18, sy = y + IN_Y - 1 + i / IN_COLUMNS * 18, at = inTop * IN_COLUMNS + i;
             CrateScreen.slot(graphics, sx, sy);
             if (at >= in.size()) continue;
             if (picked.contains(AllGroups.id(in.get(at)))) {
@@ -407,7 +408,7 @@ final class GroupTab {
             int at = (top + row) * COLUMNS + column;
             return at < found.size() ? AllGroups.id(found.get(at)) : null;
         }
-        column = (int) Math.floor((mouseX - x - 181) / 18);
+        column = (int) Math.floor((mouseX - x - 183) / 18);
         row = (int) Math.floor((mouseY - y - IN_Y + 1) / 18);
         if (column >= 0 && column < IN_COLUMNS && row >= 0 && row < IN_ROWS) {
             int at = (inTop + row) * IN_COLUMNS + column;
@@ -445,7 +446,7 @@ final class GroupTab {
 
     void scroll(double mouseX, double amount) {
         int step = -(int) Math.signum(amount);
-        if (mouseX < x + 174) {
+        if (mouseX < x + SPLIT) {
             top = Math.max(0, Math.min(top + step, (found.size() + COLUMNS - 1) / COLUMNS - ROWS));
         } else {
             inTop = Math.max(0, Math.min(inTop + step, (items.size() + IN_COLUMNS - 1) / IN_COLUMNS - IN_ROWS));

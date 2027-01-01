@@ -12,6 +12,7 @@ import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
@@ -22,11 +23,15 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The crate's screen. The Crate tab has the stores, quest filling and crafting; the Groups tab sorts items. */
+/**
+ * The crate's screen: a menu of pages on the left, the search of the page in view across the top. The Crate page has
+ * the stores, quest filling and crafting; the Groups page sorts items.
+ */
 public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final ResourceLocation CHEST =
         ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
-    private static final int CHEST_WIDTH = 176, PANEL = 140, HEADER = 18, TAB = 52, TABS_WIDTH = 2 * TAB + 2;
+    private static final int CHEST_WIDTH = 176, PANEL = 140, HEADER = 18, NAV = 52, ENTRY = 20;
+    private static final String[] PAGES = {"Crate", "Groups"};
     private static String pickedId = "";
     private static Kits.Mode mode = Kits.Mode.FINISH;
     private static boolean grouping;
@@ -49,6 +54,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     protected void init() {
         super.init();
+        // leftPos stays the page's own edge; the page and the menu beside it are centered together
+        leftPos += NAV / 2;
         if (quests == null) {
             quests = new QuestList(menu, font);
             groups = new GroupTab(font);
@@ -58,7 +65,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         int x = leftPos + CHEST_WIDTH + 6, width = PANEL - 12;
 
         String typed = search == null ? "" : search.getValue();
-        search = crate(new EditBox(font, leftPos + TABS_WIDTH + 4, topPos + 1, imageWidth - TABS_WIDTH - 6, HEADER - 2,
+        search = crate(new EditBox(font, leftPos, topPos + 1, imageWidth, HEADER - 2,
             Component.literal("Search this crate")));
         search.setHint(Component.literal("Search this crate"));
         search.setValue(typed);
@@ -126,20 +133,30 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         jei.set(text);
     }
 
-    /** The two tabs. The one in view is light and runs into the panel below it. */
-    private void tabs(GuiGraphics graphics, int mouseX, int mouseY) {
-        String[] names = {"Crate", "Groups"};
-        for (int i = 0; i < 2; i++) {
+    /** The pages, listed down the left side. The one in view is light and runs into the page beside it. */
+    private void menu(GuiGraphics graphics, int mouseX, int mouseY) {
+        for (int i = 0; i < PAGES.length; i++) {
             boolean here = grouping == (i == 1);
-            int x = leftPos + i * (TAB + 2), y = topPos + (here ? 0 : 3);
-            boolean over = mouseX >= x && mouseX < x + TAB && mouseY >= topPos && mouseY < topPos + HEADER;
-            graphics.fill(x, y, x + TAB, topPos + HEADER, 0xFF000000);
-            graphics.fill(x + 1, y + 1, x + TAB - 1, topPos + HEADER + (here ? 4 : 0),
+            int x = leftPos - NAV + (here ? 0 : 3), y = topPos + HEADER + i * (ENTRY + 2);
+            boolean over = page(mouseX, mouseY) == i;
+            graphics.fill(x, y, leftPos, y + ENTRY, 0xFF000000);
+            graphics.fill(x + 1, y + 1, leftPos + (here ? 3 : -1), y + ENTRY - 1,
                 here ? 0xFFC6C6C6 : over ? 0xFF6A6A6A : 0xFF4A4A4A);
-            if (here) graphics.fill(x + 1, y + 1, x + TAB - 1, y + 4, 0xFF8034C4);
-            graphics.drawString(font, names[i], x + (TAB - font.width(names[i])) / 2, y + (here ? 7 : 4),
-                here ? 0x202020 : 0xB0B0B0, false);
+            if (here) graphics.fill(x + 1, y + 1, x + 4, y + ENTRY - 1, 0xFF8034C4);
+            graphics.drawString(font, PAGES[i], x + 7, y + (ENTRY - 8) / 2, here ? 0x202020 : 0xC0C0C0, false);
         }
+    }
+
+    /** The page whose menu entry is under the mouse, or -1. */
+    private int page(double mouseX, double mouseY) {
+        double down = mouseY - topPos - HEADER;
+        if (mouseX < leftPos - NAV || mouseX >= leftPos || down < 0 || down >= PAGES.length * (ENTRY + 2)) return -1;
+        return (int) (down / (ENTRY + 2));
+    }
+
+    /** Where the menu stands, for the item list to keep clear of. */
+    public Rect2i menuArea() {
+        return new Rect2i(leftPos - NAV, topPos + HEADER, NAV, PAGES.length * (ENTRY + 2));
     }
 
     private void press(int button) {
@@ -197,7 +214,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     protected void renderBg(GuiGraphics graphics, float partial, int mouseX, int mouseY) {
         if (grouping) {
             groups.render(graphics, mouseX, mouseY);
-            tabs(graphics, mouseX, mouseY);
+            menu(graphics, mouseX, mouseY);
             return;
         }
         graphics.blit(CHEST, leftPos, topPos + HEADER, 0, 0, CHEST_WIDTH, 6 * 18 + 17);
@@ -208,7 +225,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
                 slot(graphics, leftPos + slot.x - 1, topPos + slot.y - 1);
             }
         }
-        tabs(graphics, mouseX, mouseY);
+        menu(graphics, mouseX, mouseY);
         graphics.drawString(font, "v", leftPos + 244, topPos + 187, 0x404040, false);
         CrateMenu.Entry picked = quests.find(pickedId);
         if (picked != null && picked.state() != Progress.State.NONE) {
@@ -297,8 +314,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             setFocused(null);
             return true;
         }
-        if (mouseY >= topPos && mouseY < topPos + HEADER && mouseX >= leftPos && mouseX < leftPos + TABS_WIDTH) {
-            tab(mouseX >= leftPos + TAB + 1);
+        if (page(mouseX, mouseY) >= 0) {
+            tab(page(mouseX, mouseY) == 1);
             return true;
         }
         // a click anywhere else lets go of a text box, so that the inventory key works again
@@ -329,7 +346,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     @Override
     protected boolean hasClickedOutside(double mouseX, double mouseY, int left, int top, int button) {
-        return !grouping && super.hasClickedOutside(mouseX, mouseY, left, top, button);
+        return !grouping && page(mouseX, mouseY) < 0 && super.hasClickedOutside(mouseX, mouseY, left, top, button);
     }
 
     @Override
