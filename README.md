@@ -55,7 +55,13 @@ With the jar in a dev instance (`make mod-install PACK=verdant AUTO=` installs i
 - The search box at the top filters the crate and types into JEI (`@mod` for one mod).
 - With FTB Quests, the quest list shows what is open, done or locked, and can show only one chapter, or fill a whole chapter at once. **Next open** moves to the next quest you can do, **In book** shows it in the quest book.
 - **Session log:** with cheats on, each fill and each quest completed is written to `packforge/sessions/<start time>.jsonl` in the game folder.
-- **Groups tab:** search items, or show only those not in a group yet; click items (or **Add all shown**), name the group, **Save**. The drop-down lists every group, including the pack's and the built-in ones, which can be viewed but not changed. **Completed** ticks a group off, kept in `config/packforge/groups-done.json`. Groups made here are kept as item ids in `config/packforge/groups/`, with a copy for Collapsible Groups in `config/collapsiblegroups/groups/custom_<name>.json`, which JEI picks up at once. An item shows in one group only, so one already in another group (marked orange) may stay there.
+- **Groups tab:** search items, or show only those not in a group yet; click items (or **Add all shown**), name the group, **Save**. The drop-down lists every group. Any of them can be changed: saving the pack's or a built-in group makes your own version and switches the original off, and **Revert** brings it back. A group saved this way lists its items one by one, so an item added by a later mod does not join it by itself. **Completed** ticks a group off, kept in `config/packforge/groups-done.json`. An item shows in one group only.
+
+### Our files first, adapters for other mods
+
+The creator tools keep their own data in `config/packforge/`; that is the source. Another mod gets it through an adapter (`creator/adapter/`), which writes it the way the mod wants and reads back what the mod already has. Changing or replacing a mod then means writing an adapter, not building the groups again. The screens are ours: other mods' data, not their UIs.
+
+Groups: `GroupAdapter`, with one adapter so far, for Collapsible Groups (JEI). It writes `config/collapsiblegroups/groups/custom_<name>.json`. A replaced group is switched off with `"enabled": false` in its own file, or in `enabled_overrides.json` if it has no file there.
 
 The commands need cheats and work in any game mode, so you can play a test in survival. `cd mod && ./gradlew runGameTestServer` runs the mod's tests.
 

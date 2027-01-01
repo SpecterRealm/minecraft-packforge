@@ -78,7 +78,7 @@ final class GroupList {
             if (over) graphics.fill(x + 6, line, x + width - 6, line + LINE, 0xFF8034C4);
             boolean completed = done.contains(g.id());
             String from = switch (g.source()) {
-                case MINE -> "made here";
+                case MINE -> g.replaces().isEmpty() ? "made here" : "edited";
                 case PACK -> "pack";
                 case BUILT_IN -> "built in";
             } + ", " + g.items().size();

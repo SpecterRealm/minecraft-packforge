@@ -1,5 +1,6 @@
 package dev.packforge.creator;
 
+import dev.packforge.creator.adapter.CollapsibleGroupsAdapter;
 import dev.packforge.PackForge;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -213,13 +214,13 @@ public final class CreatorTests {
             Groups groups = new Groups(config);
             String slug = Groups.slug("My Stairs!");
             groups.save(new Groups.Group(slug, "My Stairs!",
-                new java.util.LinkedHashSet<>(List.of("minecraft:oak_stairs", "minecraft:stone_stairs"))));
+                new java.util.LinkedHashSet<>(List.of("minecraft:oak_stairs", "minecraft:stone_stairs")), ""));
             helper.assertTrue(slug.equals("my_stairs") && groups.mine().get(0).items().size() == 2, "not saved");
             var copy = com.google.gson.JsonParser.parseString(
                 Files.readString(config.resolve("collapsiblegroups/groups/custom_my_stairs.json"))).getAsJsonObject();
-            helper.assertTrue(Groups.takes(copy.get("filter"), new ItemStack(Items.STONE_STAIRS))
-                && !Groups.takes(copy.get("filter"), new ItemStack(Items.STONE)), "filter: " + copy);
-            helper.assertTrue(groups.others().isEmpty(), "own copy counted as another group");
+            helper.assertTrue(CollapsibleGroupsAdapter.takes(copy.get("filter"), new ItemStack(Items.STONE_STAIRS))
+                && !CollapsibleGroupsAdapter.takes(copy.get("filter"), new ItemStack(Items.STONE)), "filter: " + copy);
+            helper.assertTrue(groups.adapters().get(0).read(List.of()).isEmpty(), "own copy counted as another group");
             groups.mark(Groups.id(slug), true);
             groups.mark("cpverdant_boats", true);
             helper.assertTrue(groups.done().size() == 2, "marks: " + groups.done());
@@ -227,6 +228,25 @@ public final class CreatorTests {
             helper.assertTrue(groups.done().equals(java.util.Set.of("cpverdant_boats")), "mark kept: " + groups.done());
             helper.assertTrue(groups.mine().isEmpty()
                 && !Files.exists(config.resolve("collapsiblegroups/groups/custom_my_stairs.json")), "not deleted");
+
+            // an edit of a group that has a file switches it off there, and of any other in the override list
+            Path packFile = config.resolve("collapsiblegroups/groups/family_boats.json");
+            Files.writeString(packFile, "{\"id\": \"cpverdant_boats\", \"enabled\": true}");
+            Path overrides = config.resolve("collapsiblegroups/enabled_overrides.json");
+            groups.save(new Groups.Group("cpverdant_boats", "Boats",
+                new java.util.LinkedHashSet<>(List.of("minecraft:oak_boat")), "cpverdant_boats"));
+            helper.assertTrue(groups.mine().get(0).replaces().equals("cpverdant_boats")
+                && Files.readString(packFile).contains("\"enabled\": false") && !Files.exists(overrides),
+                "pack group left on");
+            groups.delete("cpverdant_boats");
+            helper.assertTrue(Files.readString(packFile).contains("\"enabled\": true"), "pack group left off");
+            groups.save(new Groups.Group("colored_wool", "Wool",
+                new java.util.LinkedHashSet<>(List.of("minecraft:white_wool")), "__default_wool"));
+            var off = com.google.gson.JsonParser.parseString(Files.readString(overrides)).getAsJsonObject()
+                .getAsJsonObject("overrides");
+            helper.assertTrue(off.has("__default_wool") && !off.get("__default_wool").getAsBoolean(), "built-in left on");
+            groups.delete("colored_wool");
+            helper.assertTrue(!Files.readString(overrides).contains("__default_wool"), "built-in left off");
 
             Session.filled("ABC", Kits.Mode.CRAFT, 3);
             String log = Files.readString(Session.file());

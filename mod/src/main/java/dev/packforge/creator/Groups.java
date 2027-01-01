@@ -2,16 +2,11 @@ package dev.packforge.creator;
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.packforge.PackForge;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.TagKey;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
+import dev.packforge.creator.adapter.CollapsibleGroupsAdapter;
+import dev.packforge.creator.adapter.GroupAdapter;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,20 +19,24 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 /**
- * Item groups made in the crate. {@code config/packforge/groups/} holds them as plain item ids; a copy in the format of
- * Collapsible Groups is what JEI shows. Another grouping system gets its own copy from the same files.
+ * Item groups made in the crate, kept in {@code config/packforge/groups/} as plain item ids. These files are the source:
+ * each grouping mod gets them through its {@link GroupAdapter}.
  */
 public final class Groups {
-    private static final String COPY = "custom_";
+    private static final String PREFIX = "custom_";
 
-    public record Group(String slug, String name, Set<String> items) {}
+    /** {@code replaces} is the id of another mod's or the pack's group that this one is the edit of, or empty. */
+    public record Group(String slug, String name, Set<String> items, String replaces) {}
 
-    private final Path own, copies;
+    private final Path own;
+    private final List<GroupAdapter> adapters;
 
     public Groups(Path config) {
         own = config.resolve("packforge/groups");
-        copies = config.resolve("collapsiblegroups/groups");
+        adapters = List.of(new CollapsibleGroupsAdapter(config));
     }
+
+    public List<GroupAdapter> adapters() { return adapters; }
 
     public static String slug(String name) {
         return name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "_").replaceAll("^_+|_+$", "");
@@ -51,7 +50,8 @@ public final class Groups {
                 Set<String> items = new LinkedHashSet<>();
                 g.getAsJsonArray("items").forEach(i -> items.add(i.getAsString()));
                 String slug = file.getFileName().toString().replace(".json", "");
-                out.add(new Group(slug, g.get("name").getAsString(), items));
+                out.add(new Group(slug, g.get("name").getAsString(), items,
+                    g.has("replaces") ? g.get("replaces").getAsString() : ""));
             } catch (IOException | RuntimeException e) {
                 PackForge.LOG.warn("[PACKFORGE] could not read {}", file, e);
             }
@@ -61,54 +61,22 @@ public final class Groups {
 
     public void save(Group group) throws IOException {
         JsonArray ids = new JsonArray();
-        JsonArray nodes = new JsonArray();
-        for (String id : group.items()) {
-            ids.add(id);
-            JsonObject node = new JsonObject();
-            node.addProperty("type", "item");
-            node.addProperty("id", id);
-            nodes.add(node);
-        }
+        group.items().forEach(ids::add);
         JsonObject plain = new JsonObject();
         plain.addProperty("name", group.name());
         plain.add("items", ids);
-
-        JsonObject copy = new JsonObject();
-        copy.addProperty("schema_version", 1);
-        copy.addProperty("id", COPY + group.slug());
-        JsonObject name = new JsonObject();
-        name.addProperty("fallback", group.name());
-        copy.add("name", name);
-        copy.addProperty("enabled", true);
-        if (nodes.size() == 1) {
-            copy.add("filter", nodes.get(0));
-        } else {
-            JsonObject any = new JsonObject();
-            any.add("any", nodes);
-            copy.add("filter", any);
-        }
+        if (!group.replaces().isEmpty()) plain.addProperty("replaces", group.replaces());
         write(own.resolve(group.slug() + ".json"), plain);
-        write(copies.resolve(COPY + group.slug() + ".json"), copy);
+        for (GroupAdapter adapter : adapters) adapter.publish(group);
     }
 
+    /** Removes the group; one it replaced comes back. */
     public void delete(String slug) throws IOException {
+        Group group = mine().stream().filter(g -> g.slug().equals(slug)).findFirst().orElse(null);
+        if (group == null) return;
         Files.deleteIfExists(own.resolve(slug + ".json"));
-        Files.deleteIfExists(copies.resolve(COPY + slug + ".json"));
+        for (GroupAdapter adapter : adapters) adapter.withdraw(group);
         mark(id(slug), false);
-    }
-
-    /** The pack's other groups: those this screen did not make. */
-    public List<JsonObject> others() {
-        List<JsonObject> out = new ArrayList<>();
-        for (Path file : json(copies)) {
-            if (file.getFileName().toString().startsWith(COPY)) continue;
-            try {
-                out.add(JsonParser.parseString(Files.readString(file)).getAsJsonObject());
-            } catch (IOException | RuntimeException e) {
-                PackForge.LOG.warn("[PACKFORGE] could not read {}", file, e);
-            }
-        }
-        return out;
     }
 
     /** The ids of the groups marked as completed, whoever made them. */
@@ -136,26 +104,10 @@ public final class Groups {
 
     private Path doneFile() { return own.resolveSibling("groups-done.json"); }
 
-    /** The id a saved group has in Collapsible Groups. */
-    public static String id(String slug) { return COPY + slug; }
+    /** The id a group made here goes by. */
+    public static String id(String slug) { return PREFIX + slug; }
 
-    /** Whether a Collapsible Groups filter takes the item; kinds of filter this does not know take nothing. */
-    public static boolean takes(JsonElement filter, ItemStack item) {
-        if (filter == null || !filter.isJsonObject()) return false;
-        JsonObject f = filter.getAsJsonObject();
-        if (f.has("any")) return f.getAsJsonArray("any").asList().stream().anyMatch(n -> takes(n, item));
-        if (f.has("all")) return f.getAsJsonArray("all").asList().stream().allMatch(n -> takes(n, item));
-        ResourceLocation key = BuiltInRegistries.ITEM.getKey(item.getItem());
-        if (f.has("id")) return f.get("id").getAsString().equals(key.toString());
-        if (f.has("namespace")) return f.get("namespace").getAsString().equals(key.getNamespace());
-        if (f.has("tag")) {
-            ResourceLocation tag = ResourceLocation.tryParse(f.get("tag").getAsString());
-            return tag != null && item.is(TagKey.<Item>create(Registries.ITEM, tag));
-        }
-        return false;
-    }
-
-    private static List<Path> json(Path folder) {
+    public static List<Path> json(Path folder) {
         if (!Files.isDirectory(folder)) return List.of();
         try (Stream<Path> files = Files.list(folder)) {
             return files.filter(f -> f.toString().endsWith(".json")).sorted().toList();
@@ -165,8 +117,8 @@ public final class Groups {
         }
     }
 
-    private static void write(Path file, JsonObject content) throws IOException {
+    public static void write(Path file, JsonObject content) throws IOException {
         Files.createDirectories(file.getParent());
-        Files.writeString(file, new GsonBuilder().setPrettyPrinting().create().toJson(content) + "\n");
+        Files.writeString(file, new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(content) + "\n");
     }
 }

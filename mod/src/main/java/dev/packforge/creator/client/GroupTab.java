@@ -12,10 +12,8 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;
@@ -61,7 +59,7 @@ final class GroupTab {
         name.setHint(Component.literal("Group name"));
         name.setMaxLength(40);
         name.setResponder(text -> {
-            if (editable() && viewing != null && !text.equals(viewing.name())) unsaved = true;
+            if (viewing != null && !text.equals(viewing.name())) unsaved = true;
         });
         choose = Button.builder(Component.empty(), b -> list.show(known, done)).size(130, 18).build();
         show = Button.builder(Component.empty(), b -> {
@@ -97,7 +95,7 @@ final class GroupTab {
         if (!visible) list.open = false;
     }
 
-    private boolean editable() { return viewing == null || viewing.source() == AllGroups.Source.MINE; }
+    private boolean ours() { return viewing != null && viewing.source() == AllGroups.Source.MINE; }
 
     /** Reads the groups again and works out which items have one. */
     private void reload() {
@@ -124,12 +122,11 @@ final class GroupTab {
         items.clear();
         inTop = 0;
         if (group != null) items.addAll(group.items());
-        name.setEditable(editable());
         name.setValue(group == null ? "" : group.name());
         unsaved = false;
         warned = "";
-        message = editable() ? "" : group.source() == AllGroups.Source.PACK ? "Pack group: view only"
-            : "Built-in: view only";
+        message = group == null || ours() ? "" : group.source() == AllGroups.Source.PACK ? "Pack: save to change"
+            : "Built-in: save to change";
         refresh();
     }
 
@@ -139,9 +136,8 @@ final class GroupTab {
         boolean marked = viewing != null && done.contains(viewing.id());
         completed.setMessage(Component.literal((marked ? "[✔] " : "[  ] ") + "Completed"));
         completed.active = viewing != null;
-        save.active = editable();
-        delete.active = viewing != null && editable();
-        addAll.active = editable();
+        delete.active = ours();
+        delete.setMessage(Component.literal(ours() && !viewing.replaces().isEmpty() ? "Revert" : "Delete"));
     }
 
     private void picked(Object choice) {
@@ -172,20 +168,26 @@ final class GroupTab {
     }
 
     private void save() {
-        String slug = viewing != null ? viewing.slug() : Groups.slug(name.getValue());
+        // an edit of another's group is kept as one of ours that replaces it
+        String replaces = ours() ? viewing.replaces() : viewing != null ? viewing.id() : "";
+        String slug = ours() ? viewing.slug() : Groups.slug(viewing != null ? viewing.id() : name.getValue());
         if (slug.isEmpty() || items.isEmpty() || name.getValue().isBlank()) {
             message = items.isEmpty() && !slug.isEmpty() ? "Add some items first" : "Give it a name first";
             return;
         }
-        if (viewing == null && known.stream().anyMatch(g -> g.id().equals(Groups.id(slug)))) {
+        if (!ours() && known.stream().anyMatch(g -> g.id().equals(Groups.id(slug)))) {
             message = "That name is taken";
             return;
         }
         try {
-            groups.save(new Groups.Group(slug, name.getValue().strip(), items));
+            groups.save(new Groups.Group(slug, name.getValue().strip(), items, replaces));
+            if (viewing != null && !ours() && done.contains(viewing.id())) {
+                groups.mark(Groups.id(slug), true);
+                groups.mark(viewing.id(), false);
+            }
             boolean updated = apply();
             reload();
-            open(known.stream().filter(g -> g.id().equals(Groups.id(slug))).findFirst().orElse(null));
+            open(find(Groups.id(slug)));
             message = updated ? "Saved, JEI updated" : "Saved";
         } catch (IOException e) {
             PackForge.LOG.warn("[PACKFORGE] could not save group {}", slug, e);
@@ -193,33 +195,30 @@ final class GroupTab {
         }
     }
 
+    private AllGroups.Info find(String id) {
+        return known.stream().filter(g -> g.id().equals(id)).findFirst().orElse(null);
+    }
+
     private void delete() {
-        String slug = viewing.slug();
+        String slug = viewing.slug(), replaced = viewing.replaces();
         try {
             groups.delete(slug);
             boolean updated = apply();
             reload();
-            open(null);
-            message = updated ? "Deleted, JEI updated" : "Deleted";
+            open(find(replaced));
+            message = !replaced.isEmpty() ? "Original is back" : updated ? "Deleted, JEI updated" : "Deleted";
         } catch (IOException e) {
             PackForge.LOG.warn("[PACKFORGE] could not delete group {}", slug, e);
             message = "Could not delete: see the log";
         }
     }
 
-    /** Has Collapsible Groups read its files again. */
-    private static boolean apply() {
-        if (!ModList.get().isLoaded("collapsible_groups")) return false;
-        try {
-            // reload reads the files again and tells JEI; its shorter "load" keeps the ones already read
-            Class.forName("com.starskyxiii.collapsible_groups.group.GroupRepository")
-                .getMethod("reload", ResourceManager.class)
-                .invoke(null, Minecraft.getInstance().getResourceManager());
-            return true;
-        } catch (ReflectiveOperationException e) {
-            PackForge.LOG.warn("[PACKFORGE] could not reload Collapsible Groups", e);
-            return false;
-        }
+    /** Has the grouping mods read what was written. */
+    private boolean apply() {
+        var resources = Minecraft.getInstance().getResourceManager();
+        boolean updated = false;
+        for (var adapter : groups.adapters()) updated |= adapter.reload(resources);
+        return updated;
     }
 
     private List<ItemStack> inGroup() {
@@ -277,7 +276,7 @@ final class GroupTab {
         int column = (int) Math.floor((mouseX - x - 7) / 18), row = (int) Math.floor((mouseY - y - GRID_Y + 1) / 18);
         if (column >= 0 && column < COLUMNS && row >= 0 && row < ROWS) {
             int at = (top + row) * COLUMNS + column;
-            if (at < found.size() && editable()) {
+            if (at < found.size()) {
                 String id = AllGroups.id(found.get(at));
                 if (!items.remove(id)) items.add(id);
                 changed("Not saved yet");
@@ -288,7 +287,7 @@ final class GroupTab {
         row = (int) Math.floor((mouseY - y - IN_Y + 1) / 18);
         if (column >= 0 && column < IN_COLUMNS && row >= 0 && row < IN_ROWS) {
             int at = (inTop + row) * IN_COLUMNS + column;
-            if (at < items.size() && editable()) {
+            if (at < items.size()) {
                 items.remove(new ArrayList<>(items).get(at));
                 changed("Not saved yet");
             }
