@@ -3,11 +3,13 @@ package dev.packforge.creator;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -81,7 +83,8 @@ public final class Gear {
         out.put("Toughness", toughness);
         out.put("Knockback held %", 100 * total.apply(Attributes.KNOCKBACK_RESISTANCE, 0.0));
         out.put("Health", total.apply(Attributes.MAX_HEALTH, 20.0));
-        out.put("Attack damage", total.apply(Attributes.ATTACK_DAMAGE, 1.0));
+        out.put("Attack damage",
+            total.apply(Attributes.ATTACK_DAMAGE, 1.0) + sharpness(worn.get(Place.HAND.ordinal())));
         out.put("Attack speed", total.apply(Attributes.ATTACK_SPEED, 4.0));
         out.put("Movement %", 1000 * total.apply(Attributes.MOVEMENT_SPEED, 0.1));
         double efficiency = total.apply(Attributes.MINING_EFFICIENCY, 0.0);
@@ -130,6 +133,17 @@ public final class Gear {
             .findFirst().orElse(null);
     }
 
+    public static int level(ItemStack stack, ResourceKey<Enchantment> key) {
+        return enchantments(stack).entrySet().stream().filter(e -> e.getKey().is(key))
+            .mapToInt(e -> e.getIntValue()).findFirst().orElse(0);
+    }
+
+    /** What Sharpness adds to a melee hit; the game applies it as damage, not as an attribute. */
+    private static double sharpness(ItemStack stack) {
+        int level = level(stack, Enchantments.SHARPNESS);
+        return level == 0 ? 0 : 0.5 * level + 0.5;
+    }
+
     public static ItemEnchantments enchantments(ItemStack stack) {
         return stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
     }
@@ -162,7 +176,20 @@ public final class Gear {
             tool.rules().stream().flatMap(r -> r.speed().stream()).max(Float::compare)
                 .ifPresent(speed -> out.put("Mining speed", (double) speed));
         }
-        if (stack.isDamageableItem()) out.put("Durability", (double) (stack.getMaxDamage() - stack.getDamageValue()));
+        if (slot == EquipmentSlot.MAINHAND && out.containsKey("Attack damage")) {
+            out.merge("Attack damage", sharpness(stack), Double::sum);
+        }
+        if (stack.isDamageableItem()) {
+            double durability = stack.getMaxDamage() - stack.getDamageValue();
+            out.put("Durability", durability);
+            int unbreaking = level(stack, Enchantments.UNBREAKING);
+            if (unbreaking > 0) {
+                // the game's chance that a use costs durability, which is higher for armor
+                double costs = stack.getItem() instanceof ArmorItem ? 0.6 + 0.4 / (unbreaking + 1)
+                    : 1.0 / (unbreaking + 1);
+                out.put("Lasts about", (double) Math.round(durability / costs));
+            }
+        }
         // what Efficiency adds is part of the mining speed, not a stat of its own
         Double efficiency = out.remove(net.minecraft.network.chat.Component
             .translatable(Attributes.MINING_EFFICIENCY.value().getDescriptionId()).getString());

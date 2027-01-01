@@ -10,6 +10,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -235,6 +236,7 @@ final class GearTab {
             line += 10;
         }
         if (!shown.isEmpty()) line = uses(graphics, Uses.of(shown), left, right, line + 2, mouseX, mouseY);
+        gives(graphics, shown, left, right, line + 3, mouseX, mouseY);
         if (rowTip != null) graphics.renderComponentTooltip(font, row, mouseX, mouseY);
         if (overYou) {
             List<Component> all = new ArrayList<>(List.of(Component.literal("You, in everything worn and held")));
@@ -247,6 +249,49 @@ final class GearTab {
             }
             graphics.renderComponentTooltip(font, all, mouseX, mouseY);
         }
+    }
+
+    /** What the item's enchantments do, a line each; pointing at one explains it. */
+    private void gives(GuiGraphics graphics, ItemStack shown, int left, int right, int from, int mouseX, int mouseY) {
+        var on = Gear.enchantments(shown).entrySet().stream()
+            .sorted(Comparator.comparing(e -> e.getKey().value().description().getString())).toList();
+        int line = from, last = y + 236;
+        List<Component> tip = null;
+        for (int i = 0; i < on.size() && line + 10 <= last; i++) {
+            var enchantment = on.get(i).getKey();
+            if (line + 20 > last && i < on.size() - 1) {
+                graphics.drawString(font, "and " + (on.size() - i) + " more", left, line, 0x666666, false);
+                break;
+            }
+            String text = text(enchantment, "short", enchantment.value().description().getString());
+            graphics.drawString(font, font.plainSubstrByWidth(text, right - left), left, line,
+                enchantment.is(EnchantmentTags.CURSE) ? 0x8A1C12 : 0x6A2A9E, false);
+            if (mouseX >= left && mouseX < right && mouseY >= line - 1 && mouseY < line + 9) {
+                tip = List.of(Enchantment.getFullname(enchantment, on.get(i).getIntValue()), explained(enchantment));
+            }
+            line += 10;
+        }
+        if (tip != null) tooltip(graphics, tip, mouseX, mouseY);
+    }
+
+    /**
+     * Words about an enchantment under its own name with {@code .desc} (the key mods commonly use) or {@code .short}.
+     * Pack Forge has them for the game's own.
+     */
+    private static String text(Holder<Enchantment> enchantment, String kind, String otherwise) {
+        String key = enchantment.unwrapKey()
+            .map(k -> "enchantment." + k.location().getNamespace() + "." + k.location().getPath() + "." + kind)
+            .orElse("");
+        return I18n.exists(key) ? I18n.get(key) : otherwise;
+    }
+
+    private static Component explained(Holder<Enchantment> enchantment) {
+        return Component.literal(text(enchantment, "desc", "Its mod gives no description.")).withColor(0xCCCCCC);
+    }
+
+    /** A tooltip whose long lines wrap. */
+    private void tooltip(GuiGraphics graphics, List<Component> lines, int mouseX, int mouseY) {
+        graphics.renderTooltip(font, lines.stream().flatMap(c -> font.split(c, 190).stream()).toList(), mouseX, mouseY);
     }
 
     /** The two buttons that turn the pages of the items. */
@@ -345,6 +390,7 @@ final class GearTab {
             if (over) {
                 List<Component> tip = new ArrayList<>();
                 tip.add(Component.literal(name + ", " + level + " of " + most));
+                tip.add(explained(each));
                 if (curse) tip.add(Component.literal("A curse").withColor(0xFF5555));
                 if (clash != null) {
                     tip.add(Component.literal("Cannot go with " + clash.value().description().getString()
@@ -353,7 +399,7 @@ final class GearTab {
                     tip.add(Component.literal("Click for the next level, right-click for the one below")
                         .withColor(0x999999));
                 }
-                graphics.renderComponentTooltip(font, tip, mouseX, mouseY);
+                tooltip(graphics, tip, mouseX, mouseY);
             }
         }
     }

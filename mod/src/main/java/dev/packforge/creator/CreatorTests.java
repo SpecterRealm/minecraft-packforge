@@ -429,6 +429,32 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void modifiersAreExplainedAndCounted(GameTestHelper helper) {
+        try (var in = CreatorTests.class.getResourceAsStream("/assets/packforge/lang/en_us.json")) {
+            var lang = com.google.gson.JsonParser.parseReader(new java.io.InputStreamReader(in)).getAsJsonObject();
+            var missing = helper.getLevel().registryAccess()
+                .registryOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT).keySet().stream()
+                .filter(id -> id.getNamespace().equals("minecraft"))
+                .filter(id -> !lang.has("enchantment.minecraft." + id.getPath() + ".desc")
+                    || !lang.has("enchantment.minecraft." + id.getPath() + ".short"))
+                .toList();
+            helper.assertTrue(missing.isEmpty(), "no words for " + missing);
+        } catch (Exception e) {
+            helper.fail(e.toString());
+        }
+        var player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        player.getInventory().clearContent();
+        CrateMenu menu = new CrateMenu(1, player.getInventory(), Crate.stash(player), new ArrayList<>());
+        menu.equip(player, Gear.Place.HAND, "minecraft:diamond_sword");
+        menu.enchant(player, Gear.Place.HAND, ResourceLocation.parse("minecraft:sharpness"), 5);
+        menu.enchant(player, Gear.Place.HAND, ResourceLocation.parse("minecraft:unbreaking"), 3);
+        var sword = Gear.stats(player.getMainHandItem(), Gear.Place.HAND.slot);
+        helper.assertTrue(sword.get("Attack damage") == 10 && sword.get("Lasts about") == 6244, "sword: " + sword);
+        player.getInventory().clearContent();
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }
