@@ -17,5 +17,5 @@ mods = [
 ]
 
 [groups.quests]
-on = false
+on = true
 mods = ["architectury-*.jar", "ftb-library-*.jar", "ftb-quests-*.jar", "ftb-teams-*.jar"]

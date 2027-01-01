@@ -1,5 +1,5 @@
 {
-  "generator.packforge.creator": "Pack Forge Creator",
+  "generator.packforge.creator": "Pack Forge Workshop",
   "block.packforge.kit_crate": "Creator Kit Crate",
-  "itemGroup.packforge": "Pack Forge Creator"
+  "itemGroup.packforge": "Pack Forge Workshop"
 }

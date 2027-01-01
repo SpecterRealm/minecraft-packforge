@@ -41,12 +41,12 @@ Restart `make serve` after a collect.
 
 With the jar in a dev instance (`make mod-install PACK=verdant AUTO=` installs it without captures):
 
-- A new world of type **Pack Forge Creator** starts in a walled, lit room, in a biome where nothing spawns.
+- A new world of type **Pack Forge Workshop** starts in a walled, lit room, in a biome where nothing spawns.
 - `/testroom` builds that room around you in any world.
 - `/testkit <chapter>` places Creator Kit Crates with the raw materials and machines for what the chapter's item tasks ask for. `/testkit <chapter> items` gives the asked items instead. Chapters are named by their quest file, and reading them needs FTB Library.
 - `/testkit <name>` also places a hand-written kit from `config/packforge/kits/<name>.json`: `{"items": [["minecraft:piston", 16]]}`.
 
-- The **Creator Kit Crate** (purple, with a C) is the mod's own store of 540 stacks, six rows at a time: scroll for the rest. Hoppers and pipes reach everything. It is in the Pack Forge Creator creative tab.
+- The **Creator Kit Crate** (purple, with a C) is the mod's own store of 540 stacks, six rows at a time: scroll for the rest. Hoppers and pipes reach everything. It is in the Pack Forge Workshop creative tab.
 - On the crate's screen, pick a quest (or a hand-written kit) and **Fill**, which empties the crate first and needs cheats:
   - **Finish quest**: the items the quest asks for.
   - **Craft quest**: raw materials (ingots, gems, ores, logs, stone) and the machines to make those items.
@@ -67,7 +67,7 @@ The commands need cheats and work in any game mode, so you can play a test in su
 
 ### The workshop instance
 
-To try the tools without loading a whole pack, quit the game and run `make workshop`. It builds the mod, makes or updates the Prism instance **PackForge-Workshop** with the mod groups turned on in `workshop/mods.toml`, and starts it. The jars are copied from the `CP-Verdant-Dev` instance.
+To try the tools without loading a whole pack, quit the game and run `make workshop`. It builds the mod, makes or updates the Prism instance **Pack Forge Workshop** with the mod groups turned on in `workshop/mods.toml`, and starts it. The jars are copied from the `CP-Verdant-Dev` instance. The game opens on the workshop's own start screen; **Enter the workshop** opens its world, made the first time with the Pack Forge Workshop world type and cheats on, and you arrive holding a Creator Kit Crate.
 
 ## Where things live
 

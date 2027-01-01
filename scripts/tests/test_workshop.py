@@ -35,9 +35,24 @@ class WorkshopTest(unittest.TestCase):
     def test_the_new_instance_does_not_pull_the_source_pack(self):
         workshop.create(self.instance, self.source)
         cfg = (self.instance / "instance.cfg").read_text()
-        self.assertIn("name=Workshop", cfg)
+        self.assertIn("name=Pack Forge Workshop", cfg)
         self.assertNotIn("sync", cfg)
         self.assertNotIn("totalTimePlayed", cfg)
+
+    def test_branding_marks_the_instance_for_the_start_screen(self):
+        workshop.create(self.instance, self.source)
+        workshop.brand(self.instance, self.root / "icons")
+        self.assertIn("name=Pack Forge Workshop", (self.instance / "instance.cfg").read_text())
+        self.assertTrue((self.instance / "minecraft/config/packforge/workshop").exists())
+        self.assertTrue((self.root / "icons/packforge_workshop.png").exists())
+
+    def test_automatic_capture_is_turned_off_and_other_settings_stay(self):
+        workshop.create(self.instance, self.source)
+        settings = self.instance / "minecraft/config/packforge.properties"
+        settings.parent.mkdir(parents=True)
+        settings.write_text("auto=all\ndelay=100\n")
+        workshop.capture_off(self.instance / "minecraft")
+        self.assertEqual(settings.read_text(), "delay=100\nauto=\n")
 
     def test_a_pattern_that_finds_nothing_stops(self):
         self.manifest.write_text('[groups.a]\non = true\nmods = ["b-*.jar"]\n')

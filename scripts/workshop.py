@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import subprocess
 import sys
 import tomllib
 import uuid
@@ -17,6 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PRISM = Path.home() / "Library/Application Support/PrismLauncher/instances"
+TITLE = "Pack Forge Workshop"
+ICON = "packforge_workshop"
 PLACED = "workshop-mods.json"  # the jars this script put in, so that turning a group off takes them out again
 
 
@@ -40,7 +43,7 @@ def create(instance: Path, source: Path) -> None:
     (game / "mods").mkdir(parents=True, exist_ok=True)
     cfg = instance / "instance.cfg"
     if not cfg.exists():
-        changes = {"name": instance.name, "uuid": uuid.uuid4().hex, "PreLaunchCommand": "", "OverrideCommands": "false"}
+        changes = {"name": TITLE, "uuid": uuid.uuid4().hex, "PreLaunchCommand": "", "OverrideCommands": "false"}
         lines = []
         for line in (source / "instance.cfg").read_text(encoding="utf-8").split("[UI]")[0].splitlines():
             key = line.split("=", 1)[0]
@@ -56,6 +59,32 @@ def create(instance: Path, source: Path) -> None:
             shutil.copyfile(source / relative, target)
 
 
+def brand(instance: Path, icons: Path) -> None:
+    """Names the instance and gives it the Pack Forge icon, and marks it so the mod shows the workshop's start screen."""
+    icons.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "brand/app-icons/app-icon-dark-128.png", icons / f"{ICON}.png")
+    cfg = instance / "instance.cfg"
+    changes = {"name": TITLE, "iconKey": ICON}
+    lines = cfg.read_text(encoding="utf-8").splitlines()
+    cfg.write_text("\n".join(f"{k}={changes[k]}" if (k := line.split("=", 1)[0]) in changes else line
+                             for line in lines) + "\n", encoding="utf-8")
+    marker = instance / "minecraft/config/packforge/workshop"
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("The mod shows the workshop's start screen in an instance that has this file.\n", encoding="utf-8")
+
+
+def capture_off(game: Path) -> None:
+    """The mod captures pack data on every join unless told not to; nothing reads it from the workshop."""
+    settings = game / "config/packforge.properties"
+    lines = settings.read_text(encoding="utf-8").splitlines() if settings.exists() else []
+    lines = [line for line in lines if not line.startswith("auto=")] + ["auto="]
+    settings.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def prism_running() -> bool:
+    return subprocess.call(["pgrep", "-q", "-i", "prismlauncher"]) == 0
+
+
 def sync(instance: Path, jars: list[Path]) -> tuple[list[str], list[str]]:
     """Puts these jars in and takes out those an earlier run put in. Returns the names added and removed."""
     mods = instance / "minecraft/mods"
@@ -67,7 +96,10 @@ def sync(instance: Path, jars: list[Path]) -> tuple[list[str], list[str]]:
         (mods / name).unlink()
     added = sorted(n for n in names if not (mods / n).exists())
     for jar in jars:
-        shutil.copyfile(jar, mods / jar.name)
+        # swapped in whole: a running game may be reading the old jar
+        part = mods / (jar.name + ".part")
+        shutil.copyfile(jar, part)
+        part.replace(mods / jar.name)
     record.write_text(json.dumps(sorted(names), indent=2) + "\n", encoding="utf-8")
     return added, removed
 
@@ -84,11 +116,15 @@ def main(argv: list[str] | None = None) -> int:
     try:
         jars = wanted(ROOT / "workshop/mods.toml", args.source, built[-1])
         create(args.instance, args.source)
+        brand(args.instance, args.instance.parent.parent / "icons")
         added, removed = sync(args.instance, jars)
+        capture_off(args.instance / "minecraft")
     except (ValueError, OSError) as error:
         print(f"✗ {error}", file=sys.stderr)
         return 1
     print(f"✓ {args.instance.name}: {len(jars)} mods ({len(added)} added, {len(removed)} removed)")
+    if prism_running():
+        print("! Prism is open and may put the old name and icon back: quit Prism, then run this again")
     return 0
 
 

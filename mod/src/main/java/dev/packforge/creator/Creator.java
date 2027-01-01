@@ -31,7 +31,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Tools for the person building a pack: the Pack Forge Creator world type, and with cheats on, in any game mode,
+ * Tools for the person building a pack: the Pack Forge Workshop world type, and with cheats on, in any game mode,
  * {@code /testroom} and {@code /testkit <chapter or kit> [items]}.
  */
 public final class Creator {
@@ -72,6 +72,7 @@ public final class Creator {
         rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false, server);
         rules.getRule(GameRules.RULE_DOMOBSPAWNING).set(false, server);
         level.setDayTime(6000);
+        player.getInventory().add(new ItemStack(Crate.BLOCK.get()));
 
         Built built = new Built();
         built.setDirty();
