@@ -71,7 +71,9 @@ To try the tools without loading a whole pack, quit the game and run `make works
 
 ### The Items page
 
-Every item, searched and filtered by mod or by flag. For the chosen one: what it is, the ways it is made and the recipes that use it (red where nothing else fits the slot, so the recipe would break). **Flag for removal** records the item, and a substitute if you choose one, in `config/packforge/items/removed.json`. Nothing in the game changes: applying that record to the pack's recipes is not built yet. Brewing, loot, trades and recipes a mod works out in code are not counted.
+Every item, searched and filtered by mod or by flag. The chosen one shows its recipes laid out one at a time, grouped by what they are made in. As in JEI, a left click on any item shows how it is made and a right click what it is used in; the arrows go back and forward. A use is marked where the recipe would break without the item.
+
+**Flag for removal** records the item, and a substitute if you choose one, in `config/packforge/items/removed.json`. **Apply to game** then drops the recipes that make a flagged item, puts the substitute into those that need it, and drops the ones with none; **Undo** puts them back. The same changes are written as data pack files under `config/packforge/export/recipes`, which a pack can ship without Pack Forge. Loot, trades, brewing and recipes a mod works out in code are not touched or counted.
 
 ## Design guidance for the screen
 

@@ -79,6 +79,16 @@ public final class CratePackets {
         @Override public Type<Enchant> type() { return TYPE; }
     }
 
+    /** Puts the flagged items' changes into the game's recipes, or takes them out. */
+    public record Apply(boolean on) implements CustomPacketPayload {
+        public static final Type<Apply> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(PackForge.ID, "recipes_apply"));
+        static final StreamCodec<ByteBuf, Apply> CODEC =
+            StreamCodec.composite(ByteBufCodecs.BOOL, Apply::on, Apply::new);
+
+        @Override public Type<Apply> type() { return TYPE; }
+    }
+
     private CratePackets() {}
 
     static void register(RegisterPayloadHandlersEvent event) {
@@ -92,6 +102,11 @@ public final class CratePackets {
             if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu
                     && player.hasPermissions(2) && menu.containerId == p.menu() && p.place() >= 0 && p.place() < Gear.Place.values().length) {
                 menu.equip(player, Gear.Place.values()[p.place()], p.item());
+            }
+        });
+        registrar.playToServer(Apply.TYPE, Apply.CODEC, (p, context) -> {
+            if (context.player() instanceof ServerPlayer player && player.hasPermissions(2)) {
+                RecipeChanges.apply(player.server, p.on());
             }
         });
         registrar.playToServer(Enchant.TYPE, Enchant.CODEC, (p, context) -> {

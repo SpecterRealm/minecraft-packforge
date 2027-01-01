@@ -23,7 +23,9 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 import java.nio.file.Files;
@@ -44,6 +46,8 @@ public final class Creator {
     public static void init() {
         Session.init();
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, Creator::commands);
+        NeoForge.EVENT_BUS.addListener(ServerStartedEvent.class, RecipeChanges::onStarted);
+        NeoForge.EVENT_BUS.addListener(OnDatapackSyncEvent.class, RecipeChanges::onReload);
         NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, e -> {
             if (e.getEntity() instanceof ServerPlayer player) firstJoin(player);
         });

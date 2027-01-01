@@ -369,7 +369,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         if (shown == GROUPS && groups.clicked(mouseX, mouseY)) return true;
         if (shown == GEAR && gear.clicked(mouseX, mouseY, button)) return true;
-        if (shown == ITEMS && items.clicked(mouseX, mouseY)) return true;
+        if (shown == ITEMS && items.clicked(mouseX, mouseY, button)) return true;
         // an empty hand on an empty armor or off hand slot asks what could go there
         if (shown == INVENTORY && menu.getCarried().isEmpty() && hoveredSlot != null
                 && hoveredSlot.index >= CrateMenu.WORN && !hoveredSlot.hasItem()) {

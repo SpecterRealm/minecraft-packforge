@@ -26,8 +26,10 @@ final class Changes {
             "Items come a page at a time; clicking what you are wearing or holding takes it off"),
         new Change("gear-explain-1", CrateScreen.GEAR, 92, 132, 114, 106,
             "Point at a modifier to read what it does; what cannot go together is greyed out"),
-        new Change("items-page-1", CrateScreen.ITEMS, 210, 20, 144, 218,
-            "New page: look an item up, see its recipes, flag it for removal and pick a substitute"));
+        new Change("items-recipes-2", CrateScreen.ITEMS, 210, 20, 144, 218,
+            "Recipes laid out one at a time; left-click shows how an item is made, right-click what uses it"),
+        new Change("items-apply-1", CrateScreen.ITEMS, 2, 194, 86, 44,
+            "Apply to game takes the flagged items out of the recipes; Undo puts them back"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

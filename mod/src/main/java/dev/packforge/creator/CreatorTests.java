@@ -463,7 +463,7 @@ public final class CreatorTests {
         Recipes wooden = Recipes.of(Items.WOODEN_PICKAXE, all, registries, java.util.Set.of());
         Recipes diamond = Recipes.of(Items.DIAMOND_PICKAXE, all, registries, java.util.Set.of());
         Recipes planks = Recipes.of(Items.OAK_PLANKS, all, registries, java.util.Set.of());
-        helper.assertTrue(wooden.makes().size() == 1 && !wooden.makes().get(0).from().isEmpty(), "wooden: " + wooden);
+        helper.assertTrue(wooden.makes().size() == 1 && wooden.makes().get(0).slots().stream().filter(s -> !s.isEmpty()).count() == 5, "wooden: " + wooden);
         helper.assertTrue(diamond.uses().stream().anyMatch(u -> u.result().is(Items.NETHERITE_PICKAXE) && u.breaks()),
             "the netherite upgrade should break without the diamond pickaxe: " + diamond.uses());
         helper.assertTrue(planks.uses().stream().anyMatch(u -> u.result().is(Items.STICK) && !u.breaks()),
@@ -483,6 +483,40 @@ public final class CreatorTests {
         } catch (Exception e) {
             helper.fail(e.toString());
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void removalsChangeTheRecipes(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var registries = server.registryAccess();
+        var changes = RecipeChanges.plan(server,
+            java.util.Map.of("minecraft:diamond_pickaxe", "minecraft:iron_pickaxe"));
+        var netherite = changes.stream()
+            .filter(c -> c.id().toString().equals("minecraft:netherite_pickaxe_smithing")).findFirst().orElse(null);
+        helper.assertTrue(netherite != null && netherite.recipe() != null
+            && ((net.minecraft.world.item.crafting.SmithingRecipe) netherite.recipe().value())
+                .isBaseIngredient(new ItemStack(Items.IRON_PICKAXE)), "the substitute is not in: " + netherite);
+        helper.assertTrue(changes.stream().anyMatch(c -> c.recipe() == null
+            && c.id().toString().equals("minecraft:diamond_pickaxe")), "the recipe that makes it stayed");
+        var bare = RecipeChanges.plan(server, java.util.Map.of("minecraft:diamond_pickaxe", ""));
+        helper.assertTrue(bare.stream().anyMatch(c -> c.recipe() == null
+            && c.id().toString().equals("minecraft:netherite_pickaxe_smithing")), "a broken recipe stayed");
+        try {
+            Path folder = Files.createTempDirectory("recipes");
+            RecipeChanges.write(folder, bare);
+            helper.assertTrue(Files.readString(folder.resolve("data/minecraft/recipe/diamond_pickaxe.json"))
+                .contains("neoforge:false"), "no file that takes the recipe out");
+        } catch (java.io.IOException e) {
+            helper.fail(e.toString());
+        }
+        var manager = server.getRecipeManager();
+        int before = manager.getRecipes().size();
+        RecipeChanges.use(server, bare);
+        int during = manager.getRecipes().size();
+        RecipeChanges.use(server, List.of());
+        helper.assertTrue(during == before - bare.size() && manager.getRecipes().size() == before,
+            before + " " + during + " " + bare.size());
         helper.succeed();
     }
 
