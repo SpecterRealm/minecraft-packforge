@@ -19,3 +19,11 @@ mods = [
 [groups.quests]
 on = true
 mods = ["architectury-*.jar", "ftb-library-*.jar", "ftb-quests-*.jar", "ftb-teams-*.jar"]
+
+[groups.gear]
+on = true
+mods = ["silent-gear-*.jar", "silent-lib-*.jar"]
+
+[groups.sieving]
+on = true
+mods = ["exdeorum-*.jar"]
