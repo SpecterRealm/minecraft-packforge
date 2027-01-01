@@ -112,7 +112,10 @@ public final class Gear {
         return stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
     }
 
-    /** What the item does in the slot, by name. Damage and attack speed are the player's totals with it. */
+    /**
+     * What the item does in the slot, by name. Damage and attack speed are the player's totals with it; a name that ends
+     * in " x" is a share the item multiplies the stat by, on top of one.
+     */
     public static Map<String, Double> stats(ItemStack stack, EquipmentSlot slot) {
         Map<String, Double> out = new LinkedHashMap<>();
         if (stack.isEmpty()) return out;
@@ -121,11 +124,16 @@ public final class Gear {
                 .getString();
             boolean added = modifier.operation() == AttributeModifier.Operation.ADD_VALUE;
             var id = attribute.unwrapKey().map(k -> k.location().getPath()).orElse("");
-            double base = 0;
+            double base = 0, scale = 1;
+            if (id.endsWith("armor")) name = "Armor";
+            if (id.endsWith("armor_toughness")) name = "Toughness";
+            if (id.endsWith("knockback_resistance")) { name = "Knockback held %"; scale = 100; }
+            if (id.endsWith("max_health")) name = "Health";
+            if (id.endsWith("movement_speed")) { name = "Movement %"; scale = added ? 1000 : 1; }
             if (id.endsWith("attack_damage")) { name = "Attack damage"; base = 1; }
             if (id.endsWith("attack_speed")) { name = "Attack speed"; base = 4; }
             if (!added) name += " x";
-            out.merge(name, modifier.amount() + (out.containsKey(name) ? 0 : added ? base : 0), Double::sum);
+            out.merge(name, scale * modifier.amount() + (out.containsKey(name) ? 0 : added ? base : 0), Double::sum);
         });
         var tool = stack.get(DataComponents.TOOL);
         if (tool != null) {

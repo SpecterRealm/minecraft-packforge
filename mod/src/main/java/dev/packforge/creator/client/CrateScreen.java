@@ -299,7 +299,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         boolean over = mouseX >= leftPos && mouseY >= topPos + HEADER && mouseY < topPos + imageHeight;
         if (shown != INVENTORY && over && mouseX < leftPos + imageWidth) {
             if (shown == GROUPS) groups.scroll(mouseX, scrollY);
-            else gear.scroll(scrollY);
+            else gear.scroll(mouseX, scrollY);
             return true;
         }
         if (shown == INVENTORY && over && mouseX < leftPos + CHEST_WIDTH && mouseY < topPos + HEADER + 6 * 18 + 17) {
