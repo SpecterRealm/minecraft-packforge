@@ -27,7 +27,7 @@ public record Recipes(List<Use> makes, List<Use> uses) {
      * {@code slots} is the layout, three to a row, each with the items that fit it; {@code machine} is what the game
      * shows the recipe as made in. {@code breaks}: with the removed items gone, a slot has nothing left that fits it.
      */
-    public record Use(String id, String kind, String shape, ItemStack machine, ItemStack result,
+    public record Use(String id, String type, String kind, String shape, ItemStack machine, ItemStack result,
                       List<List<ItemStack>> slots, boolean breaks) {}
 
     public static final int SLOTS = 9;
@@ -45,7 +45,7 @@ public record Recipes(List<Use> makes, List<Use> uses) {
             var kind = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
             String shape = recipe instanceof ShapedRecipe ? "Shaped"
                 : recipe instanceof CraftingRecipe ? "Shapeless" : "";
-            Use use = new Use(holder.id().toString(), kind == null ? "" : kind.getPath().replace('_', ' '), shape,
+            Use use = new Use(holder.id().toString(), Machines.type(recipe), kind == null ? "" : kind.getPath().replace('_', ' '), shape,
                 recipe.getToastSymbol(), result, layout(recipe), used && breaks(recipe, item, removed));
             if (made) makes.add(use);
             if (used) uses.add(use);

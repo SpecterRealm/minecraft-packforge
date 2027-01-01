@@ -105,7 +105,7 @@ final class ItemsTab {
     private void turn(int by) { page = Math.floorMod(page + by, pages()); }
 
     /** Looks at an item, and remembers it for the way back. */
-    private void open(ItemStack stack, boolean uses) {
+    void open(ItemStack stack, boolean uses) {
         Seen next = new Seen(stack.getItem(), uses);
         if (here < 0 || !history.get(here).equals(next)) {
             history.subList(here + 1, history.size()).clear();

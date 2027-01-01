@@ -1,0 +1,114 @@
+package dev.packforge.creator;
+
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParser;
+import dev.packforge.PackForge;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Which blocks run which kind of recipe. A recipe only says its kind, so the game's own kinds are listed here, and for
+ * a mod's kind the pack can name the machines itself, in {@code config/packforge/machines.json}.
+ */
+public final class Machines {
+    private static final Map<String, List<String>> GAME = Map.of(
+        "minecraft:crafting", List.of("minecraft:crafting_table", "minecraft:crafter"),
+        "minecraft:smelting", List.of("minecraft:furnace"),
+        "minecraft:blasting", List.of("minecraft:blast_furnace"),
+        "minecraft:smoking", List.of("minecraft:smoker"),
+        "minecraft:campfire_cooking", List.of("minecraft:campfire", "minecraft:soul_campfire"),
+        "minecraft:stonecutting", List.of("minecraft:stonecutter"),
+        "minecraft:smithing", List.of("minecraft:smithing_table"));
+
+    /** One kind of recipe: what does it, and everything it makes. */
+    public record Job(String type, List<ItemStack> machines, List<ItemStack> results) {}
+
+    private final Path file;
+    /** The pack's own word on a kind, which replaces any other. */
+    private final Map<String, List<String>> named = new TreeMap<>();
+
+    public Machines(Path config) {
+        file = config.resolve("packforge/machines.json");
+        if (!Files.isRegularFile(file)) return;
+        try {
+            JsonParser.parseString(Files.readString(file)).getAsJsonObject().entrySet().forEach(e -> named.put(
+                e.getKey(), e.getValue().getAsJsonArray().asList().stream().map(v -> v.getAsString()).toList()));
+        } catch (IOException | RuntimeException e) {
+            PackForge.LOG.warn("[PACKFORGE] could not read {}", file, e);
+        }
+    }
+
+    public static String type(Recipe<?> recipe) {
+        var key = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
+        return key == null ? "" : key.toString();
+    }
+
+    /**
+     * The machines for a kind of recipe. Where neither the pack nor this list names one, the recipe's own picture for
+     * itself counts, unless it is the crafting table every recipe has by default, and then an item named as the kind.
+     */
+    public List<ItemStack> of(Recipe<?> recipe) {
+        String type = type(recipe);
+        List<String> known = named.containsKey(type) ? named.get(type) : GAME.get(type);
+        if (known != null) {
+            return known.stream().map(id -> new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id))))
+                .filter(s -> !s.isEmpty()).toList();
+        }
+        ItemStack symbol = recipe.getToastSymbol();
+        if (!symbol.isEmpty() && !symbol.is(net.minecraft.world.item.Items.CRAFTING_TABLE)) return List.of(symbol);
+        Item same = type.isEmpty() ? null
+            : BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(type)).orElse(null);
+        return same == null ? List.of() : List.of(new ItemStack(same));
+    }
+
+    /** Adds the item to a kind's machines, or takes it off, and keeps that as the pack's word on the kind. */
+    public void toggle(Recipe<?> recipe, Item item) {
+        List<String> ids = new ArrayList<>(of(recipe).stream()
+            .map(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).toString()).toList());
+        String id = BuiltInRegistries.ITEM.getKey(item).toString();
+        if (!ids.remove(id)) ids.add(id);
+        named.put(type(recipe), List.copyOf(ids));
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file,
+                new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create().toJson(named) + "\n");
+        } catch (IOException e) {
+            PackForge.LOG.warn("[PACKFORGE] could not write {}", file, e);
+        }
+    }
+
+    /** Every kind that makes something, in order of its name. */
+    public List<Job> jobs(Collection<RecipeHolder<?>> all, HolderLookup.Provider registries) {
+        Map<String, Recipe<?>> one = new TreeMap<>();
+        Map<String, Map<String, ItemStack>> made = new LinkedHashMap<>();
+        for (RecipeHolder<?> holder : all) {
+            ItemStack result = holder.value().getResultItem(registries);
+            if (result.isEmpty()) continue;
+            String type = type(holder.value());
+            one.putIfAbsent(type, holder.value());
+            // variants of one item, such as potions, are listed each
+            made.computeIfAbsent(type, t -> new TreeMap<>()).putIfAbsent(
+                BuiltInRegistries.ITEM.getKey(result.getItem()) + " " + result.getComponentsPatch(), result);
+        }
+        return one.entrySet().stream()
+            .map(e -> new Job(e.getKey(), of(e.getValue()), List.copyOf(made.get(e.getKey()).values())))
+            .sorted(Comparator.comparing((Job j) -> ResourceLocation.parse(j.type()).getPath()))
+            .toList();
+    }
+}

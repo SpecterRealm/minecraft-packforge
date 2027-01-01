@@ -79,6 +79,10 @@ Every item, filtered by flag and by a drop-down of mods where one or several can
 
 The button over the Inventory page's grid switches between your storage and every item of the game; in creative it starts on every item. Taking works as in the creative menu: right-click takes one and then puts one back, left-click takes one and then one more, shift-click takes a stack, and a number key puts a stack on that place of the hotbar. **Empty Bar**, **Bag** and **All** destroy what is on the hotbar, above it, or everything you have, worn items included, without asking.
 
+### The Machines page
+
+Each kind of recipe the game has loaded, with the machines that do it and everything it makes. Click a machine or a result to see how it is made; click an item in a recipe to look it up on the Items page. The game's own kinds come with their machines. For a mod's kind that shows none or the wrong one, **Set** lets you click any item to add or remove it, kept in `config/packforge/machines.json`. Brewing, composting, the anvil and other work done in code have no recipes to list.
+
 ## Design guidance for the screen
 
 - **Show what changed.** Something new or reworked on the screen is listed in `creator/client/Changes.java`: its page gets an orange dot in the menu and the area a dashed orange box, until the developer ticks the box. An area that changes again gets a new id. Signed-off areas look ordinary. Which changes are signed off is each developer's own (`config/packforge/signed-off.json`), never part of a pack.

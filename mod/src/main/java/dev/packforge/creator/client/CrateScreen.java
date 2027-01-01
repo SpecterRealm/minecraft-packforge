@@ -37,8 +37,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final int PANEL_X = CHEST_WIDTH + WORN;
     // the screen and its menu, which is drawn outside it, in GUI pixels
     private static final int ROOM_WIDTH = 424, ROOM_HEIGHT = 240;
-    private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Items", "Vanilla"};
-    static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, ITEMS = 3, VANILLA = 4;
+    private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Items", "Machines", "Vanilla"};
+    static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, ITEMS = 3, MACHINES = 4, VANILLA = 5;
     private static String pickedId = "";
     private static Kits.Mode mode = Kits.Mode.FINISH;
     private static int shown = INVENTORY;
@@ -53,6 +53,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private GroupTab groups;
     private GearTab gear;
     private ItemsTab items;
+    private MachinesTab machinesPage;
     private EditBox search;
     private Button pick, fill, book, next;
 
@@ -88,6 +89,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             groups = new GroupTab(font);
             gear = new GearTab(menu, font);
             items = new ItemsTab(font);
+            machinesPage = new MachinesTab(font, (stack, uses) -> {
+                tab(ITEMS);
+                items.open(stack, uses);
+            });
         }
         quests.place(leftPos + imageWidth - QuestList.WIDTH - 4, topPos + 41);
         crateWidgets.clear();
@@ -139,10 +144,11 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         });
         gear.place(leftPos, topPos).forEach(this::addRenderableWidget);
         addRenderableWidget(items.place(leftPos, topPos));
+        addRenderableWidget(machinesPage.place(leftPos, topPos));
         menu.search(typed);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
         // room at the end of every page's search for the button that empties it
-        for (int page = INVENTORY; page <= ITEMS; page++) searchOf(page).setWidth(imageWidth - CLEAR - 2);
+        for (int page = INVENTORY; page <= MACHINES; page++) searchOf(page).setWidth(imageWidth - CLEAR - 2);
         tab(shown);
     }
 
@@ -153,7 +159,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     /** The search box across the top of a page. Every page has its own, and they share one text. */
     private EditBox searchOf(int page) {
-        return page == GROUPS ? groups.search : page == GEAR ? gear.search : page == ITEMS ? items.search : search;
+        return page == GROUPS ? groups.search : page == GEAR ? gear.search : page == ITEMS ? items.search
+            : page == MACHINES ? machinesPage.search : search;
     }
 
     private void tab(int next) {
@@ -167,11 +174,12 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         groups.show(next == GROUPS);
         gear.show(next == GEAR);
         items.show(next == ITEMS);
+        machinesPage.show(next == MACHINES);
         menu.browsing = browsing();
         search.setHint(Component.literal(menu.browsing ? "Search every item" : "Search storage"));
         takeAllShown.visible = next == INVENTORY && !menu.browsing;
-        // JEI follows the search box that is in view; the gear and items pages search their own lists
-        if (next != GEAR && next != ITEMS) jei.set(next == GROUPS ? groups.search.getValue() : search.getValue());
+        // JEI follows the search box that is in view; the other pages search their own lists
+        if (next == INVENTORY || next == GROUPS) jei.set(next == GROUPS ? groups.search.getValue() : search.getValue());
     }
 
     private boolean browsing() { return everyItem != null ? everyItem : minecraft.player.isCreative(); }
@@ -341,7 +349,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         if (shown != INVENTORY) {
             if (shown == GROUPS) groups.render(graphics, mouseX, mouseY);
             else if (shown == GEAR) gear.render(graphics, mouseX, mouseY);
-            else items.render(graphics, mouseX, mouseY);
+            else if (shown == ITEMS) items.render(graphics, mouseX, mouseY);
+            else machinesPage.render(graphics, mouseX, mouseY);
             menu(graphics, mouseX, mouseY);
             return;
         }
@@ -432,7 +441,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         if (shown != INVENTORY && over && mouseX < leftPos + imageWidth) {
             if (shown == GROUPS) groups.scroll(mouseX, scrollY);
             else if (shown == GEAR) gear.scroll(mouseX, mouseY, scrollY);
-            else items.scroll(mouseX, scrollY);
+            else if (shown == ITEMS) items.scroll(mouseX, scrollY);
+            else machinesPage.scroll(mouseX, scrollY);
             return true;
         }
         if (shown == INVENTORY && menu.browsing && every.over(mouseX, mouseY, leftPos, topPos)) {
@@ -499,6 +509,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         if (shown == GROUPS && groups.clicked(mouseX, mouseY)) return true;
         if (shown == GEAR && gear.clicked(mouseX, mouseY, button)) return true;
+        if (shown == MACHINES && machinesPage.clicked(mouseX, mouseY, button)) return true;
         if (shown == ITEMS && items.clicked(mouseX, mouseY, button)) {
             if (items.mods.open) {
                 setFocused(items.mods.search);

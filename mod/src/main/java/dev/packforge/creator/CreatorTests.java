@@ -573,6 +573,28 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void machinesAreKnownForEveryKindOfRecipeAndCanBeNamed(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var recipes = server.getRecipeManager().getRecipes();
+        try {
+            Path config = Files.createTempDirectory("machines");
+            var jobs = new Machines(config).jobs(recipes, server.registryAccess());
+            var smelting = jobs.stream().filter(j -> j.type().equals("minecraft:smelting")).findFirst().orElseThrow();
+            helper.assertTrue(smelting.machines().get(0).is(Items.FURNACE), "smelting is the furnace's");
+            helper.assertTrue(smelting.results().stream().anyMatch(s -> s.is(Items.GLASS)), "no glass from it");
+            var sample = recipes.stream().map(h -> h.value())
+                .filter(r -> Machines.type(r).equals("minecraft:smelting")).findFirst().orElseThrow();
+            new Machines(config).toggle(sample, Items.BLAST_FURNACE);
+            helper.assertTrue(new Machines(config).of(sample).size() == 2, "the added machine was not kept");
+            new Machines(config).toggle(sample, Items.FURNACE);
+            helper.assertTrue(new Machines(config).of(sample).get(0).is(Items.BLAST_FURNACE), "not taken off");
+        } catch (java.io.IOException e) {
+            helper.fail(e.toString());
+        }
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }

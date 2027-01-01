@@ -39,7 +39,9 @@ final class Changes {
         new Change("inventory-all-items-1", CrateScreen.INVENTORY, 0, 18, 176, 126,
             "Storage or every item; take from it as from the creative menu"),
         new Change("inventory-empty-1", CrateScreen.INVENTORY, 59, 142, 114, 15,
-            "Empty the hotbar, the inventory, or everything you have"));
+            "Empty the hotbar, the inventory, or everything you have"),
+        new Change("machines-page-1", CrateScreen.MACHINES, 0, 18, 356, 222,
+            "Each kind of recipe, the machines that do it, how they are made and what they make"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;
