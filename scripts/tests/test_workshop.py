@@ -54,6 +54,14 @@ class WorkshopTest(unittest.TestCase):
         workshop.capture_off(self.instance / "minecraft")
         self.assertEqual(settings.read_text(), "delay=100\nauto=\n")
 
+    def test_starter_quests_do_not_overwrite_quests_made_in_the_game(self):
+        game = self.instance / "minecraft"
+        workshop.starter_quests(game)
+        chapter = game / "config/ftbquests/quests/chapters/starting_out.snbt"
+        chapter.write_text("mine")
+        workshop.starter_quests(game)
+        self.assertEqual(chapter.read_text(), "mine")
+
     def test_a_pattern_that_finds_nothing_stops(self):
         self.manifest.write_text('[groups.a]\non = true\nmods = ["b-*.jar"]\n')
         with self.assertRaises(ValueError):

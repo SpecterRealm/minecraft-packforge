@@ -67,7 +67,7 @@ The commands need cheats and work in any game mode, so you can play a test in su
 
 ### The workshop instance
 
-To try the tools without loading a whole pack, quit the game and run `make workshop`. It builds the mod, makes or updates the Prism instance **Pack Forge Workshop** with the mod groups turned on in `workshop/mods.toml`, and starts it. The jars are copied from the `CP-Verdant-Dev` instance. The game opens on the workshop's own start screen; **Enter the workshop** opens its world, made the first time with the Pack Forge Workshop world type and cheats on. Press **G** in any world for the tool (change the key under Options, Controls): your own store, saved with the world, with quest filling, crafting and groups. **Take all shown** moves what is listed, or what the search finds, into your inventory. The Creator Kit Crate block still works for a store that stands in the world.
+To try the tools without loading a whole pack, quit the game and run `make workshop`. It builds the mod, makes or updates the Prism instance **Pack Forge Workshop** with the mod groups turned on in `workshop/mods.toml`, and starts it. An instance with no quests gets the starter chapter in `workshop/quests`. The jars are copied from the `CP-Verdant-Dev` instance. The game opens on the workshop's own start screen; **Enter the workshop** opens its world, made the first time with the Pack Forge Workshop world type and cheats on. Press **G** in any world for the tool (change the key under Options, Controls): your own store, saved with the world, with quest filling, crafting and groups. **Take all shown** moves what is listed, or what the search finds, into your inventory. The Creator Kit Crate block still works for a store that stands in the world.
 
 ## Where things live
 

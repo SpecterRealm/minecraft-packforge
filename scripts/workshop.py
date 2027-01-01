@@ -81,6 +81,13 @@ def capture_off(game: Path) -> None:
     settings.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def starter_quests(game: Path) -> None:
+    """A few plain Minecraft quests to try the tools on, only where there are none: edits in the game stay."""
+    quests = game / "config/ftbquests/quests"
+    if not any(quests.glob("chapters/*.snbt")):
+        shutil.copytree(ROOT / "workshop/quests", quests, dirs_exist_ok=True)
+
+
 def prism_running() -> bool:
     return subprocess.call(["pgrep", "-q", "-i", "prismlauncher"]) == 0
 
@@ -119,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         brand(args.instance, args.instance.parent.parent / "icons")
         added, removed = sync(args.instance, jars)
         capture_off(args.instance / "minecraft")
+        starter_quests(args.instance / "minecraft")
     except (ValueError, OSError) as error:
         print(f"✗ {error}", file=sys.stderr)
         return 1
