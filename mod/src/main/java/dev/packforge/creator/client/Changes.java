@@ -33,7 +33,9 @@ final class Changes {
         new Change("items-mods-1", CrateScreen.ITEMS, 3, 65, 84, 22,
             "A drop-down of mods: tick one or several. Search also takes @mod"),
         new Change("search-shared-1", CrateScreen.GROUPS, 0, 0, 356, 18,
-            "The search keeps what you typed when you change pages"));
+            "The search keeps what you typed when you change pages"),
+        new Change("search-clear-inventory-1", CrateScreen.INVENTORY, 338, 0, 18, 18,
+            "One click empties the search, on every page"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

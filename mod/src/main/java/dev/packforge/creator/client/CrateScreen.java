@@ -32,7 +32,7 @@ import java.util.List;
 public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final ResourceLocation CHEST =
         ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
-    private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 64, ENTRY = 20;
+    private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 64, ENTRY = 20, CLEAR = 16;
     private static final int PANEL_X = CHEST_WIDTH + WORN;
     // the screen and its menu, which is drawn outside it, in GUI pixels
     private static final int ROOM_WIDTH = 424, ROOM_HEIGHT = 240;
@@ -135,6 +135,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         addRenderableWidget(items.place(leftPos, topPos));
         menu.search(typed);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
+        // room at the end of every page's search for the button that empties it
+        for (int page = INVENTORY; page <= ITEMS; page++) searchOf(page).setWidth(imageWidth - CLEAR - 2);
         tab(shown);
     }
 
@@ -167,6 +169,11 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         menu.search(text);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, text));
         jei.set(text);
+    }
+
+    private boolean overClear(double mouseX, double mouseY) {
+        double across = mouseX - leftPos - imageWidth + CLEAR, down = mouseY - topPos - 1;
+        return across >= 0 && across < CLEAR && down >= 0 && down < CLEAR;
     }
 
     /** The pages, listed down the left side. The one in view is light and runs into the page beside it. */
@@ -234,6 +241,11 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         // while the quest list is open, nothing under it reacts to the mouse
         boolean covered = quests.open || groups.list.open || items.mods.open;
         super.render(graphics, covered ? -1 : mouseX, covered ? -1 : mouseY, partial);
+        flat(graphics, font, leftPos + imageWidth - CLEAR, topPos + 1, CLEAR, "X", covered ? -1 : mouseX,
+            covered ? -1 : mouseY);
+        if (!covered && overClear(mouseX, mouseY)) {
+            graphics.renderTooltip(font, Component.literal("Clear the search"), mouseX, mouseY);
+        }
         if (groups.list.open) {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 400);
@@ -378,6 +390,14 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             return true;
         }
         if (Changes.clicked(shown, leftPos, topPos, mouseX, mouseY)) return true;
+        if (overClear(mouseX, mouseY)) {
+            EditBox box = searchOf(shown);
+            box.setValue("");
+            // ready for the next search
+            setFocused(box);
+            box.setFocused(true);
+            return true;
+        }
         int clickedPage = page(mouseX, mouseY);
         if (clickedPage == VANILLA) {
             InventoryKey.openVanilla();
