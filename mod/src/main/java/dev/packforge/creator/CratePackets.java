@@ -31,6 +31,24 @@ public final class CratePackets {
         @Override public Type<LayOut> type() { return TYPE; }
     }
 
+    public record Search(int menu, String text) implements CustomPacketPayload {
+        public static final Type<Search> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(PackForge.ID, "crate_search"));
+        static final StreamCodec<ByteBuf, Search> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, Search::menu, ByteBufCodecs.STRING_UTF8, Search::text, Search::new);
+
+        @Override public Type<Search> type() { return TYPE; }
+    }
+
+    public record States(int menu, byte[] states) implements CustomPacketPayload {
+        public static final Type<States> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(PackForge.ID, "crate_states"));
+        static final StreamCodec<ByteBuf, States> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, States::menu, ByteBufCodecs.BYTE_ARRAY, States::states, States::new);
+
+        @Override public Type<States> type() { return TYPE; }
+    }
+
     private CratePackets() {}
 
     static void register(RegisterPayloadHandlersEvent event) {
@@ -39,6 +57,16 @@ public final class CratePackets {
             if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu
                     && menu.containerId == p.menu() && p.mode() >= 0 && p.mode() < Kits.Mode.values().length) {
                 menu.fill(player, p.quest(), Kits.Mode.values()[p.mode()]);
+            }
+        });
+        registrar.playToServer(Search.TYPE, Search.CODEC, (p, context) -> {
+            if (context.player().containerMenu instanceof CrateMenu menu && menu.containerId == p.menu()) {
+                menu.search(p.text());
+            }
+        });
+        registrar.playToClient(States.TYPE, States.CODEC, (p, context) -> {
+            if (context.player().containerMenu instanceof CrateMenu menu && menu.containerId == p.menu()) {
+                menu.states(p.states());
             }
         });
         registrar.playToServer(LayOut.TYPE, LayOut.CODEC, (p, context) -> {

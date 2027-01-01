@@ -8,6 +8,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
@@ -56,6 +57,21 @@ public final class Kits {
         quests.values().stream().filter(q -> q.file().equals(file))
             .forEach(q -> q.asked().forEach(s -> add(out, s, s.getCount())));
         return out;
+    }
+
+    /** The same for all of a chapter's quests at once. */
+    public static List<ItemStack> chapter(Map<String, Quests.Quest> quests, String name, Mode mode,
+                                          RecipeManager recipes, HolderLookup.Provider registries) {
+        List<ItemStack> asked = new ArrayList<>();
+        List<String> after = new ArrayList<>();
+        quests.values().stream().filter(q -> q.chapter().equals(name)).forEach(q -> {
+            q.asked().forEach(s -> add(asked, s, s.getCount()));
+            q.after().stream().filter(id -> quests.containsKey(id) && !quests.get(id).chapter().equals(name))
+                .forEach(after::add);
+        });
+        // a stand-in quest that asks for all of it and comes after everything outside the chapter that it needs
+        var whole = new Quests.Quest("chapter", name, "", Component.literal(name), asked, after);
+        return quest(quests, whole, mode, recipes, registries);
     }
 
     /**

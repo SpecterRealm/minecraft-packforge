@@ -19,6 +19,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 @GameTestHolder(PackForge.ID)
@@ -176,6 +177,57 @@ public final class CreatorTests {
             }
         } catch (Exception e) {
             PackForge.LOG.error("quest test", e);
+            helper.fail(e.toString());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void crateSearchShowsOnlyMatches(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = new BlockPos(1300, 10, 1300);
+        level.removeBlock(at, false);
+        level.setBlockAndUpdate(at, Crate.BLOCK.get().defaultBlockState());
+        Crate.Contents crate = (Crate.Contents) level.getBlockEntity(at);
+        var player = FakePlayerFactory.getMinecraft(level);
+        CrateMenu menu = new CrateMenu(1, player.getInventory(), crate, new ArrayList<>());
+        crate.setItem(0, new ItemStack(Items.STONE, 5));
+        crate.setItem(200, new ItemStack(Items.OAK_STAIRS, 2));
+        crate.setItem(300, new ItemStack(Items.STONE_STAIRS));
+
+        menu.search("stairs");
+        helper.assertTrue(menu.listed() == 2 && menu.getSlot(0).getItem().is(Items.OAK_STAIRS)
+            && menu.getSlot(2).getItem().isEmpty(), "search shows the wrong stacks");
+        helper.assertTrue(!menu.getSlot(2).mayPlace(new ItemStack(Items.DIRT)), "placing into a search result");
+        menu.getSlot(0).remove(2);
+        helper.assertTrue(crate.getItem(200).isEmpty(), "took from the wrong place");
+        menu.search("");
+        helper.assertTrue(menu.getSlot(0).getItem().is(Items.STONE), "search did not end");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void groupsAndSessionsAreWritten(GameTestHelper helper) {
+        try {
+            Path config = Files.createTempDirectory("config");
+            Groups groups = new Groups(config);
+            String slug = Groups.slug("My Stairs!");
+            groups.save(new Groups.Group(slug, "My Stairs!",
+                new java.util.LinkedHashSet<>(List.of("minecraft:oak_stairs", "minecraft:stone_stairs"))));
+            helper.assertTrue(slug.equals("my_stairs") && groups.mine().get(0).items().size() == 2, "not saved");
+            var copy = com.google.gson.JsonParser.parseString(
+                Files.readString(config.resolve("collapsiblegroups/groups/custom_my_stairs.json"))).getAsJsonObject();
+            helper.assertTrue(Groups.takes(copy.get("filter"), new ItemStack(Items.STONE_STAIRS))
+                && !Groups.takes(copy.get("filter"), new ItemStack(Items.STONE)), "filter: " + copy);
+            helper.assertTrue(groups.others().isEmpty(), "own copy counted as another group");
+            groups.delete(slug);
+            helper.assertTrue(groups.mine().isEmpty()
+                && !Files.exists(config.resolve("collapsiblegroups/groups/custom_my_stairs.json")), "not deleted");
+
+            Session.filled("ABC", Kits.Mode.CRAFT, 3);
+            String log = Files.readString(Session.file());
+            helper.assertTrue(log.contains("\"event\":\"fill\"") && log.contains("\"mode\":\"craft\""), log);
+        } catch (Exception e) {
             helper.fail(e.toString());
         }
         helper.succeed();

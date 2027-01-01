@@ -42,6 +42,7 @@ public final class Creator {
     private Creator() {}
 
     public static void init() {
+        Session.init();
         NeoForge.EVENT_BUS.addListener(RegisterCommandsEvent.class, Creator::commands);
         NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedInEvent.class, e -> {
             if (e.getEntity() instanceof ServerPlayer player) firstJoin(player);

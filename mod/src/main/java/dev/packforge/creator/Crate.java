@@ -122,9 +122,13 @@ public final class Crate {
             moveUp();
             List<CrateMenu.Entry> entries = new ArrayList<>();
             Kits.names().stream().filter(n -> Files.isRegularFile(Kits.custom().resolve(n + ".json")))
-                .forEach(n -> entries.add(new CrateMenu.Entry("kit:" + n, "Kits", Component.literal(n))));
-            Quests.load(Quests.folder(), viewer.registryAccess()).values().stream().filter(q -> !q.asked().isEmpty())
-                .forEach(q -> entries.add(new CrateMenu.Entry(q.id(), q.chapter(), q.title())));
+                .forEach(n -> entries.add(new CrateMenu.Entry("kit:" + n, "Kits", Component.literal(n),
+                    Progress.State.NONE)));
+            var book = Quests.load(Quests.folder(), viewer.registryAccess());
+            Session.know(book);
+            Progress progress = Progress.of(viewer).orElse(null);
+            book.values().forEach(q -> entries.add(new CrateMenu.Entry(q.id(), q.chapter(), q.title(),
+                progress == null ? Progress.State.NONE : progress.state(q.id()))));
             viewer.openMenu(new SimpleMenuProvider((id, inventory, p) -> new CrateMenu(id, inventory, this, entries),
                 Component.literal("Creator Kit Crate")), buf -> CrateMenu.write(buf, entries));
         }

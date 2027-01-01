@@ -14,6 +14,15 @@ import net.minecraft.resources.ResourceLocation;
 public class PackForgeJeiPlugin implements IModPlugin {
     static volatile IJeiRuntime runtime;
 
+    /** Types into JEI's search box and gives back what was there; null before JEI is ready. Client only. */
+    public static String search(String text) {
+        IJeiRuntime now = runtime;
+        if (now == null) return null;
+        String before = now.getIngredientFilter().getFilterText();
+        now.getIngredientFilter().setFilterText(text);
+        return before;
+    }
+
     @Override
     public ResourceLocation getPluginUid() {
         return ResourceLocation.fromNamespaceAndPath(PackForge.ID, "jei");

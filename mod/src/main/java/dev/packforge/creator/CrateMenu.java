@@ -38,14 +38,21 @@ public class CrateMenu extends AbstractContainerMenu {
     public static final int ROWS = Crate.SLOTS / 9 - 6;
 
     /** One line of the quest list. A hand-written kit has an id that starts with {@code kit:}. */
-    public record Entry(String id, String chapter, Component title) {}
+    public record Entry(String id, String chapter, Component title, Progress.State state) {
+        Entry at(Progress.State now) { return new Entry(id, chapter, title, now); }
+    }
 
     public final List<Entry> entries;
+    /** Set by the screen while another tab covers the slots. */
+    public boolean hidden;
+    private String search = "";
+    private List<Integer> matches = List.of();
+    private int ticks;
     private final Crate.Contents crate; // null on the client
     private final Player player;
     private final CraftingContainer grid = new TransientCraftingContainer(this, 3, 3);
     private final ResultContainer result = new ResultContainer();
-    private final ContainerData data = new SimpleContainerData(2); // first row shown, stacks in the crate
+    private final ContainerData data = new SimpleContainerData(3); // first row shown, stacks in the crate, stacks shown
     private final Window window;
 
     /** Client side. */
@@ -60,11 +67,27 @@ public class CrateMenu extends AbstractContainerMenu {
         this.entries = entries;
         this.window = crate == null ? null : new Window(crate);
         Container shown = crate == null ? new SimpleContainer(Crate.SHOWN) : window;
-        for (int i = 0; i < Crate.SHOWN; i++) addSlot(new Slot(shown, i, 8 + i % 9 * 18, 18 + i / 9 * 18));
-        for (int i = 0; i < 9; i++) addSlot(new Slot(grid, i, 205 + i % 3 * 18, 88 + i / 3 * 18));
-        addSlot(new ResultSlot(player, grid, result, 0, 223, 158));
-        for (int i = 0; i < 27; i++) addSlot(new Slot(inventory, i + 9, 8 + i % 9 * 18, 140 + i / 9 * 18));
-        for (int i = 0; i < 9; i++) addSlot(new Slot(inventory, i, 8 + i * 18, 198));
+        for (int i = 0; i < Crate.SHOWN; i++) {
+            addSlot(new Slot(shown, i, 8 + i % 9 * 18, 36 + i / 9 * 18) {
+                @Override public boolean isActive() { return !hidden; }
+                // while searching, the slots stand for scattered places in the crate
+                @Override public boolean mayPlace(ItemStack stack) { return search.isEmpty(); }
+            });
+        }
+        for (int i = 0; i < 9; i++) {
+            addSlot(new Slot(grid, i, 220 + i % 3 * 18, 130 + i / 3 * 18) {
+                @Override public boolean isActive() { return !hidden; }
+            });
+        }
+        addSlot(new ResultSlot(player, grid, result, 0, 238, 198) {
+            @Override public boolean isActive() { return !hidden; }
+        });
+        for (int i = 0; i < 36; i++) {
+            int x = 8 + i % 9 * 18, y = i < 27 ? 157 + i / 9 * 18 : 215;
+            addSlot(new Slot(inventory, i < 27 ? i + 9 : i - 27, x, y) {
+                @Override public boolean isActive() { return !hidden; }
+            });
+        }
         addDataSlots(data);
     }
 
@@ -74,13 +97,15 @@ public class CrateMenu extends AbstractContainerMenu {
             buf.writeUtf(e.id());
             buf.writeUtf(e.chapter());
             ComponentSerialization.STREAM_CODEC.encode(buf, e.title());
+            buf.writeEnum(e.state());
         }
     }
 
     private static List<Entry> read(RegistryFriendlyByteBuf buf) {
         List<Entry> out = new ArrayList<>();
         for (int i = buf.readVarInt(); i > 0; i--) {
-            out.add(new Entry(buf.readUtf(), buf.readUtf(), ComponentSerialization.STREAM_CODEC.decode(buf)));
+            out.add(new Entry(buf.readUtf(), buf.readUtf(), ComponentSerialization.STREAM_CODEC.decode(buf),
+                buf.readEnum(Progress.State.class)));
         }
         return out;
     }
@@ -88,6 +113,43 @@ public class CrateMenu extends AbstractContainerMenu {
     public int firstRow() { return data.get(0); }
 
     public int stored() { return data.get(1); }
+
+    /** Stacks the slots can scroll through: all of them, or the ones the search finds. */
+    public int listed() { return data.get(2); }
+
+    public String search() { return search; }
+
+    /** Shows only the stacks whose name or id holds the text; {@code @name} looks for a mod. */
+    public void search(String text) {
+        search = text.strip().toLowerCase(java.util.Locale.ROOT);
+        if (crate == null) return;
+        data.set(0, 0);
+        match();
+        broadcastChanges();
+    }
+
+    private void match() {
+        List<Integer> found = new ArrayList<>();
+        for (int i = 0; i < Crate.SLOTS && !search.isEmpty(); i++) {
+            ItemStack stack = crate.getItem(i);
+            if (!stack.isEmpty() && matches(stack, search)) found.add(i);
+        }
+        matches = found;
+    }
+
+    public static boolean matches(ItemStack stack, String wanted) {
+        var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (wanted.startsWith("@")) return id.getNamespace().contains(wanted.substring(1));
+        return id.toString().contains(wanted)
+            || stack.getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains(wanted);
+    }
+
+    /** Client side: the server's word on where the quests stand. */
+    void states(byte[] states) {
+        for (int i = 0; i < entries.size() && i < states.length; i++) {
+            entries.set(i, entries.get(i).at(Progress.State.values()[states[i]]));
+        }
+    }
 
     @Override
     public void broadcastChanges() {
@@ -98,10 +160,28 @@ public class CrateMenu extends AbstractContainerMenu {
                 used = i + 1;
                 count++;
             }
-            data.set(0, Math.min(data.get(0), Math.max(0, Math.min(ROWS, (used + 8) / 9))));
+            int listed = search.isEmpty() ? used : matches.size();
+            data.set(0, Math.min(data.get(0), Math.max(0, Math.min(ROWS, (listed + 8) / 9))));
             data.set(1, count);
+            data.set(2, search.isEmpty() ? count : matches.size());
+            if (++ticks % 40 == 0) tellStates();
         }
         super.broadcastChanges();
+    }
+
+    private void tellStates() {
+        if (!(player instanceof ServerPlayer viewer) || viewer.connection == null) return;
+        Progress progress = Progress.of(viewer).orElse(null);
+        if (progress == null) return;
+        byte[] states = new byte[entries.size()];
+        for (int i = 0; i < states.length; i++) {
+            Entry e = entries.get(i);
+            Progress.State state = e.state() == Progress.State.NONE ? e.state() : progress.state(e.id());
+            entries.set(i, e.at(state));
+            states[i] = (byte) state.ordinal();
+        }
+        net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(viewer,
+            new CratePackets.States(containerId, states));
     }
 
     @Override
@@ -111,6 +191,7 @@ public class CrateMenu extends AbstractContainerMenu {
             crate.clearContent();
             crate.setChanged();
             data.set(0, 0);
+            match();
         } else if (button >= SCROLL && button - SCROLL <= ROWS) {
             data.set(0, button - SCROLL);
         } else {
@@ -135,9 +216,14 @@ public class CrateMenu extends AbstractContainerMenu {
                 items = Kits.custom(Kits.custom().resolve(name + ".json"));
             } else {
                 Map<String, Quests.Quest> quests = Quests.load(Quests.folder(), registries);
-                Quests.Quest quest = quests.get(id);
-                if (quest == null) return;
-                items = Kits.quest(quests, quest, mode, by.server.getRecipeManager(), registries);
+                Session.know(quests);
+                if (id.startsWith("chapter:")) {
+                    items = Kits.chapter(quests, id.substring(8), mode, by.server.getRecipeManager(), registries);
+                } else {
+                    Quests.Quest quest = quests.get(id);
+                    if (quest == null) return;
+                    items = Kits.quest(quests, quest, mode, by.server.getRecipeManager(), registries);
+                }
             }
         } catch (Exception e) {
             PackForge.LOG.warn("[PACKFORGE] filling for {} failed", id, e);
@@ -149,6 +235,8 @@ public class CrateMenu extends AbstractContainerMenu {
         for (int i = 0; i < stacks.size() && i < Crate.SLOTS; i++) crate.setItem(i, stacks.get(i));
         crate.setChanged();
         data.set(0, 0);
+        match();
+        Session.filled(id, mode, stacks.size());
         if (stacks.isEmpty()) by.displayClientMessage(Component.literal("[Pack Forge] this quest asks for no items"), false);
         broadcastChanges();
     }
@@ -279,14 +367,32 @@ public class CrateMenu extends AbstractContainerMenu {
 
         Window(Crate.Contents of) { this.of = of; }
 
-        private int at(int slot) { return data.get(0) * 9 + slot; }
+        /** The crate slot behind a screen slot, or -1 for none. */
+        private int at(int slot) {
+            int place = data.get(0) * 9 + slot;
+            if (search.isEmpty()) return place;
+            return place < matches.size() ? matches.get(place) : -1;
+        }
 
         @Override public int getContainerSize() { return Crate.SHOWN; }
         @Override public boolean isEmpty() { return of.isEmpty(); }
-        @Override public ItemStack getItem(int slot) { return of.getItem(at(slot)); }
-        @Override public ItemStack removeItem(int slot, int amount) { return of.removeItem(at(slot), amount); }
-        @Override public ItemStack removeItemNoUpdate(int slot) { return of.removeItemNoUpdate(at(slot)); }
-        @Override public void setItem(int slot, ItemStack stack) { of.setItem(at(slot), stack); }
+        @Override public ItemStack getItem(int slot) { return at(slot) < 0 ? ItemStack.EMPTY : of.getItem(at(slot)); }
+
+        @Override
+        public ItemStack removeItem(int slot, int amount) {
+            return at(slot) < 0 ? ItemStack.EMPTY : of.removeItem(at(slot), amount);
+        }
+
+        @Override
+        public ItemStack removeItemNoUpdate(int slot) {
+            return at(slot) < 0 ? ItemStack.EMPTY : of.removeItemNoUpdate(at(slot));
+        }
+
+        @Override
+        public void setItem(int slot, ItemStack stack) {
+            if (at(slot) >= 0) of.setItem(at(slot), stack);
+            else if (!stack.isEmpty()) store(stack.copy());
+        }
         @Override public void setChanged() { of.setChanged(); }
         @Override public boolean stillValid(Player by) { return of.stillValid(by); }
         @Override public void clearContent() { of.clearContent(); }
