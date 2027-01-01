@@ -6,8 +6,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Pack Forge companion. Reads what the running game knows and writes it to files for the Pack Forge tool.
- * It changes nothing in the game unless a command or a system property asks it to.
+ * Pack Forge companion. Reads what the running game knows and writes it to files for the Pack Forge tool, and gives a
+ * pack builder a creator world and test kits. It changes nothing in the game unless a command, a system property or
+ * that world type asks it to.
  *
  * Use in game:  /packforge list | /packforge dump <exporter>
  * Unattended:   -Dpackforge.auto=jei,registries   (runs each exporter as soon as its data exists)
@@ -23,5 +24,6 @@ public class PackForge {
         // Client and server code live in separate classes, so a dedicated server never loads a client class.
         if (FMLEnvironment.dist.isClient()) ClientSide.init();
         else ServerAuto.init();
+        dev.packforge.creator.Creator.init();
     }
 }

@@ -37,6 +37,17 @@ make mod-collect PACK=liminal                     # copy the capture into worksp
 
 Restart `make serve` after a collect.
 
+### Creator tools
+
+With the jar in a dev instance (`make mod-install PACK=verdant AUTO=` installs it without captures):
+
+- A new world of type **Pack Forge Creator** starts in a walled, lit room, in a biome where nothing spawns.
+- `/testroom` builds that room around you in any world.
+- `/testkit <chapter>` places chests with one recipe step of materials, and the machines, for what the chapter's item tasks ask for. `/testkit <chapter> items` gives the asked items instead. Chapters are named by their quest file, and reading them needs FTB Library.
+- `/testkit <name>` also places a hand-written kit from `config/packforge/kits/<name>.json`: `{"items": [["minecraft:piston", 16]]}`.
+
+The commands need cheats and creative mode. `cd mod && ./gradlew runGameTestServer` runs the mod's tests.
+
 ## Where things live
 
 Pack Forge never writes into a pack's repo on its own. Everything it produces or you edit goes in `workspace/<pack>/` inside this repo (git-ignored; set `[workspace] root` in `packforge.toml` to move it):

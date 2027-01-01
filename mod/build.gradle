@@ -20,6 +20,10 @@ neoForge {
             client()
             systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
         }
+        // ./gradlew runGameTestServer; put ftb-library and architectury in run/mods to test reading quest files
+        gameTestServer {
+            type = "gameTestServer"
+        }
         server {
             server()
             programArgument '--nogui'
