@@ -317,11 +317,13 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        groups.released();
         return quests.open || groups.list.open || super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+        if (grouping && groups.dragged(mouseX, mouseY)) return true;
         return quests.open || groups.list.open || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 

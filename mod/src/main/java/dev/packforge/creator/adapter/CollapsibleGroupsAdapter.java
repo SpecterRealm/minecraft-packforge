@@ -19,8 +19,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Collapsible Groups, which folds items in JEI. */
@@ -94,14 +96,15 @@ public final class CollapsibleGroupsAdapter implements GroupAdapter {
 
     @Override
     public List<Found> read(List<ItemStack> all) {
-        Set<String> files = new LinkedHashSet<>();
+        Map<String, String> files = new LinkedHashMap<>(); // id to the name written in the file, or empty
         List<JsonObject> written = new ArrayList<>();
         for (Path path : Groups.json(copies)) {
             try {
                 JsonObject g = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
                 String id = g.get("id").getAsString();
                 if (id.startsWith(Groups.id(""))) continue;
-                files.add(id);
+                var name = g.getAsJsonObject("name");
+                files.put(id, name != null && name.has("fallback") ? name.get("fallback").getAsString() : "");
                 written.add(g);
             } catch (IOException | RuntimeException e) {
                 PackForge.LOG.warn("[PACKFORGE] could not read {}", path, e);
@@ -119,15 +122,13 @@ public final class CollapsibleGroupsAdapter implements GroupAdapter {
         for (JsonObject g : written) {
             Set<String> items = new LinkedHashSet<>();
             all.stream().filter(s -> takes(g.get("filter"), s)).forEach(s -> items.add(id(s)));
-            var name = g.getAsJsonObject("name");
             String id = g.get("id").getAsString();
-            out.add(new Found(id, name != null && name.has("fallback") ? name.get("fallback").getAsString() : id,
-                true, items));
+            out.add(new Found(id, files.get(id).isEmpty() ? id : files.get(id), true, items));
         }
         return out;
     }
 
-    private static List<Found> loaded(Set<String> files) throws ReflectiveOperationException {
+    private static List<Found> loaded(Map<String, String> files) throws ReflectiveOperationException {
         Class<?> registry = Class.forName("com.starskyxiii.collapsible_groups.compat.jei.runtime.GroupRegistry");
         Class<?> definition = Class.forName("com.starskyxiii.collapsible_groups.group.GroupDefinition");
         Class<?> shown = Class.forName("com.starskyxiii.collapsible_groups.group.GroupDisplayName");
@@ -140,10 +141,11 @@ public final class CollapsibleGroupsAdapter implements GroupAdapter {
             String name = (String) shown.getMethod("resolveClientDisplayText").invoke(display);
             // a name with no translation key comes out empty; its written fallback is what JEI shows
             if (name == null || name.isBlank()) name = (String) shown.getMethod("fallback").invoke(display);
-            if (name == null || name.isBlank()) name = id;
+            if (name == null || name.isBlank() || name.equals(id)) name = files.getOrDefault(id, "");
+            if (name.isEmpty()) name = id;
             Set<String> ids = new LinkedHashSet<>();
             for (Object stack : (List<?>) items.invoke(null, group)) ids.add(id((ItemStack) stack));
-            out.add(new Found(id, name, files.contains(id), ids));
+            out.add(new Found(id, name, files.containsKey(id), ids));
         }
         return out;
     }

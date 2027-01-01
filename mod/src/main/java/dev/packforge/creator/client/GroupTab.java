@@ -27,7 +27,7 @@ import java.util.Set;
 
 /** Putting items into groups for the item list, and going through the groups there are. */
 final class GroupTab {
-    private static final int COLUMNS = 9, ROWS = 8, IN_COLUMNS = 7, IN_ROWS = 6, GRID_Y = 72, IN_Y = 95;
+    private static final int COLUMNS = 9, ROWS = 8, IN_COLUMNS = 7, IN_ROWS = 5, GRID_Y = 72, IN_Y = 95;
 
     private final Groups groups = new Groups(FMLPaths.CONFIGDIR.get());
     private final Font font;
@@ -40,12 +40,27 @@ final class GroupTab {
 
     private AllGroups.Info viewing; // the saved group on the right, or null for a new one
     private final Set<String> items = new LinkedHashSet<>();
-    private boolean unsaved, ungroupedOnly;
+    private enum View {
+        ALL("all items"), UNGROUPED("not in a group"), THIS("in this group");
+
+        final String label;
+
+        View(String label) { this.label = label; }
+    }
+
+    /** What a held mouse button does to each item it passes over. */
+    private enum Paint { NONE, ADD, PICK, UNPICK }
+
+    private final Set<String> picked = new LinkedHashSet<>(); // items of the group, marked to remove or split off
+    private View view = View.ALL;
+    private Paint paint = Paint.NONE;
+    private int hidden; // matches left out for being in a group
+    private boolean unsaved;
     private String warned = "", message = "";
     private int x, y, top, inTop;
 
     private final List<AbstractWidget> widgets = new ArrayList<>();
-    private final Button choose, show, completed, save, delete, addAll;
+    private final Button choose, show, completed, save, delete, addAll, pickAll, remove, split;
     final EditBox name, search;
     final GroupList list;
 
@@ -63,17 +78,21 @@ final class GroupTab {
         });
         choose = Button.builder(Component.empty(), b -> list.show(known, done)).size(130, 18).build();
         show = Button.builder(Component.empty(), b -> {
-            ungroupedOnly = !ungroupedOnly;
+            view = View.values()[(view.ordinal() + 1) % View.values().length];
             filter();
         }).size(162, 18).build();
         completed = Button.builder(Component.empty(), b -> toggleCompleted()).size(130, 16).build();
         save = Button.builder(Component.literal("Save"), b -> save()).size(64, 18).build();
         delete = Button.builder(Component.literal("Delete"), b -> delete()).size(64, 18).build();
         addAll = Button.builder(Component.literal("Add all shown"), b -> {
+            int before = items.size();
             found.forEach(s -> items.add(AllGroups.id(s)));
-            changed("Added " + found.size() + ". Not saved yet.");
-        }).size(162, 18).build();
-        widgets.addAll(List.of(search, show, addAll, choose, name, completed, save, delete));
+            changed("Added " + (items.size() - before) + ", not saved");
+        }).size(80, 18).build();
+        pickAll = Button.builder(Component.literal("Pick shown"), b -> pickShown()).size(80, 18).build();
+        remove = Button.builder(Component.empty(), b -> removePicked()).size(64, 18).build();
+        split = Button.builder(Component.literal("Split off"), b -> split()).size(64, 18).build();
+        widgets.addAll(List.of(search, show, addAll, choose, name, completed, save, delete, pickAll, remove, split));
         reload();
         open(null);
     }
@@ -81,7 +100,8 @@ final class GroupTab {
     List<AbstractWidget> place(int x, int y) {
         this.x = x;
         this.y = y;
-        int[][] at = {{8, 22}, {8, 40}, {8, 218}, {178, 22}, {178, 43}, {178, 62}, {178, 207}, {244, 207}};
+        int[][] at = {{8, 22}, {8, 40}, {7, 218}, {178, 22}, {178, 43}, {178, 62}, {178, 207}, {244, 207}, {90, 218},
+            {178, 187}, {244, 187}};
         for (int i = 0; i < widgets.size(); i++) {
             widgets.get(i).setX(x + at[i][0]);
             widgets.get(i).setY(y + at[i][1]);
@@ -110,16 +130,23 @@ final class GroupTab {
         String wanted = search.getValue().strip().toLowerCase(Locale.ROOT);
         found = all.stream()
             .filter(s -> wanted.isEmpty() || CrateMenu.matches(s, wanted))
-            .filter(s -> !ungroupedOnly || !grouped.containsKey(AllGroups.id(s)))
+            .filter(s -> view != View.THIS || items.contains(AllGroups.id(s)))
             .toList();
+        hidden = 0;
+        if (view == View.UNGROUPED) {
+            int matches = found.size();
+            found = found.stream().filter(s -> !grouped.containsKey(AllGroups.id(s))).toList();
+            hidden = matches - found.size();
+        }
         top = 0;
-        show.setMessage(Component.literal(ungroupedOnly ? "Showing: not in a group" : "Showing: all items"));
+        show.setMessage(Component.literal("Showing: " + view.label));
     }
 
     /** Puts a saved group on the right, or an empty new one for null. */
     private void open(AllGroups.Info group) {
         viewing = group;
         items.clear();
+        picked.clear();
         inTop = 0;
         if (group != null) items.addAll(group.items());
         name.setValue(group == null ? "" : group.name());
@@ -128,6 +155,7 @@ final class GroupTab {
         message = group == null || ours() ? "" : group.source() == AllGroups.Source.PACK ? "Pack: save to change"
             : "Built-in: save to change";
         refresh();
+        if (view == View.THIS) filter();
     }
 
     private void refresh() {
@@ -137,10 +165,13 @@ final class GroupTab {
         completed.setMessage(Component.literal((marked ? "[✔] " : "[  ] ") + "Completed"));
         completed.active = viewing != null;
         delete.active = ours();
+        remove.active = !picked.isEmpty();
+        remove.setMessage(Component.literal(picked.isEmpty() ? "Remove" : "Remove " + picked.size()));
+        split.active = !picked.isEmpty() && viewing != null;
         delete.setMessage(Component.literal(ours() && !viewing.replaces().isEmpty() ? "Revert" : "Delete"));
     }
 
-    private void picked(Object choice) {
+    private void chosen(Object choice) {
         AllGroups.Info group = choice instanceof AllGroups.Info info ? info : null;
         String key = group == null ? "new" : group.id();
         if (unsaved && !warned.equals(key)) {
@@ -154,6 +185,58 @@ final class GroupTab {
     private void changed(String say) {
         unsaved = true;
         message = say;
+        refresh();
+    }
+
+    private void pick(String id, boolean on) {
+        if (on ? picked.add(id) : picked.remove(id)) refresh();
+    }
+
+    /** Picks the shown items that are in the group, or lets them go if all of them are picked already. */
+    private void pickShown() {
+        List<String> shown = found.stream().map(AllGroups::id).filter(items::contains).toList();
+        if (picked.containsAll(shown)) shown.forEach(picked::remove);
+        else picked.addAll(shown);
+        refresh();
+    }
+
+    private void removePicked() {
+        int count = picked.size();
+        items.removeAll(picked);
+        picked.clear();
+        changed("Removed " + count + ", not saved");
+        if (view == View.THIS) filter();
+    }
+
+    /** Moves the picked items out into a new group and saves both. */
+    private void split() {
+        if (picked.size() >= items.size()) {
+            message = "Leave some behind";
+            return;
+        }
+        List<String> moved = new ArrayList<>(picked);
+        String base = name.getValue().strip(), fresh = base + " 2";
+        for (int n = 3; taken(Groups.slug(fresh)); n++) fresh = base + " " + n;
+        items.removeAll(moved);
+        picked.clear();
+        if (!save()) {
+            items.addAll(moved);
+            return;
+        }
+        try {
+            groups.save(new Groups.Group(Groups.slug(fresh), fresh, new LinkedHashSet<>(moved), ""));
+            apply();
+            reload();
+            open(find(Groups.id(Groups.slug(fresh))));
+            message = "Split off " + moved.size() + ", rename it";
+        } catch (IOException e) {
+            PackForge.LOG.warn("[PACKFORGE] could not save group {}", fresh, e);
+            message = "Could not split: see the log";
+        }
+    }
+
+    private boolean taken(String slug) {
+        return known.stream().anyMatch(g -> g.id().equals(Groups.id(slug)));
     }
 
     private void toggleCompleted() {
@@ -167,17 +250,17 @@ final class GroupTab {
         refresh();
     }
 
-    private void save() {
+    private boolean save() {
         // an edit of another's group is kept as one of ours that replaces it
         String replaces = ours() ? viewing.replaces() : viewing != null ? viewing.id() : "";
         String slug = ours() ? viewing.slug() : Groups.slug(viewing != null ? viewing.id() : name.getValue());
         if (slug.isEmpty() || items.isEmpty() || name.getValue().isBlank()) {
             message = items.isEmpty() && !slug.isEmpty() ? "Add some items first" : "Give it a name first";
-            return;
+            return false;
         }
-        if (!ours() && known.stream().anyMatch(g -> g.id().equals(Groups.id(slug)))) {
+        if (!ours() && taken(slug)) {
             message = "That name is taken";
-            return;
+            return false;
         }
         try {
             groups.save(new Groups.Group(slug, name.getValue().strip(), items, replaces));
@@ -189,9 +272,11 @@ final class GroupTab {
             reload();
             open(find(Groups.id(slug)));
             message = updated ? "Saved, JEI updated" : "Saved";
+            return true;
         } catch (IOException e) {
             PackForge.LOG.warn("[PACKFORGE] could not save group {}", slug, e);
             message = "Could not save: see the log";
+            return false;
         }
     }
 
@@ -230,8 +315,9 @@ final class GroupTab {
     void render(GuiGraphics graphics, int mouseX, int mouseY) {
         CrateScreen.panel(graphics, x, y + 18, 174, 222);
         CrateScreen.panel(graphics, x + 174, y + 18, 142, 222);
-        graphics.drawString(font, found.size() + " items, click to add", x + 8, y + 61, 0x404040, false);
-        graphics.drawString(font, "In group: " + items.size(), x + 180, y + 83, 0x404040, false);
+        graphics.drawString(font, found.size() + " items" + (hidden > 0 ? ", " + hidden + " more in groups" : ""),
+            x + 8, y + 61, 0x404040, false);
+        graphics.drawString(font, "In group: " + items.size() + (picked.isEmpty() ? "" : ", " + picked.size() + " picked"), x + 180, y + 83, 0x404040, false);
         graphics.drawString(font, font.plainSubstrByWidth(message, 132), x + 180, y + 228, 0x404040, false);
         ItemStack hovered = ItemStack.EMPTY;
         for (int i = 0; i < COLUMNS * ROWS; i++) {
@@ -239,7 +325,8 @@ final class GroupTab {
             CrateScreen.slot(graphics, sx, sy);
             if (at >= found.size()) continue;
             ItemStack stack = found.get(at);
-            if (items.contains(AllGroups.id(stack))) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFB676F0);
+            if (picked.contains(AllGroups.id(stack))) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFE0453A);
+            else if (items.contains(AllGroups.id(stack))) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFB676F0);
             else if (grouped.containsKey(AllGroups.id(stack))) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFD9A441);
             graphics.renderItem(stack, sx + 1, sy + 1);
             if (over(mouseX, mouseY, sx, sy)) hovered = stack;
@@ -249,6 +336,9 @@ final class GroupTab {
             int sx = x + 181 + i % IN_COLUMNS * 18, sy = y + IN_Y - 1 + i / IN_COLUMNS * 18, at = inTop * IN_COLUMNS + i;
             CrateScreen.slot(graphics, sx, sy);
             if (at >= in.size()) continue;
+            if (picked.contains(AllGroups.id(in.get(at)))) {
+                graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFE0453A);
+            }
             graphics.renderItem(in.get(at), sx + 1, sy + 1);
             if (over(mouseX, mouseY, sx, sy)) hovered = in.get(at);
         }
@@ -269,31 +359,50 @@ final class GroupTab {
     /** A click while the drop-down is open. */
     void listClicked(double mouseX, double mouseY) {
         Object choice = list.clicked(mouseX, mouseY);
-        if (choice != null) picked(choice);
+        if (choice != null) chosen(choice);
     }
 
-    boolean clicked(double mouseX, double mouseY) {
+    /** The item under the mouse on either grid, or null. */
+    private String under(double mouseX, double mouseY) {
         int column = (int) Math.floor((mouseX - x - 7) / 18), row = (int) Math.floor((mouseY - y - GRID_Y + 1) / 18);
         if (column >= 0 && column < COLUMNS && row >= 0 && row < ROWS) {
             int at = (top + row) * COLUMNS + column;
-            if (at < found.size()) {
-                String id = AllGroups.id(found.get(at));
-                if (!items.remove(id)) items.add(id);
-                changed("Not saved yet");
-            }
-            return true;
+            return at < found.size() ? AllGroups.id(found.get(at)) : null;
         }
         column = (int) Math.floor((mouseX - x - 181) / 18);
         row = (int) Math.floor((mouseY - y - IN_Y + 1) / 18);
         if (column >= 0 && column < IN_COLUMNS && row >= 0 && row < IN_ROWS) {
             int at = (inTop + row) * IN_COLUMNS + column;
-            if (at < items.size()) {
-                items.remove(new ArrayList<>(items).get(at));
-                changed("Not saved yet");
-            }
-            return true;
+            return at < items.size() ? new ArrayList<>(items).get(at) : null;
         }
-        return false;
+        return null;
+    }
+
+    /** A click adds an item that is not in the group, and picks or lets go of one that is. */
+    boolean clicked(double mouseX, double mouseY) {
+        String id = under(mouseX, mouseY);
+        if (id == null) return false;
+        paint = !items.contains(id) ? Paint.ADD : picked.contains(id) ? Paint.UNPICK : Paint.PICK;
+        paint(id);
+        return true;
+    }
+
+    /** Holding the button does the same to every item passed over. */
+    boolean dragged(double mouseX, double mouseY) {
+        if (paint == Paint.NONE) return false;
+        String id = under(mouseX, mouseY);
+        if (id != null) paint(id);
+        return true;
+    }
+
+    void released() { paint = Paint.NONE; }
+
+    private void paint(String id) {
+        if (paint == Paint.ADD) {
+            if (items.add(id)) changed("Not saved yet");
+        } else if (items.contains(id)) {
+            pick(id, paint == Paint.PICK);
+        }
     }
 
     void scroll(double mouseX, double amount) {

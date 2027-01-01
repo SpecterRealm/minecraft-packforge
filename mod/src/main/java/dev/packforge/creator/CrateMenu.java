@@ -140,8 +140,10 @@ public class CrateMenu extends AbstractContainerMenu {
     public static boolean matches(ItemStack stack, String wanted) {
         var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (wanted.startsWith("@")) return id.getNamespace().contains(wanted.substring(1));
-        return id.toString().contains(wanted)
-            || stack.getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains(wanted);
+        // "stairs" also finds an item named "... Stair"
+        String one = wanted.length() > 3 && wanted.endsWith("s") ? wanted.substring(0, wanted.length() - 1) : wanted;
+        return id.toString().contains(one)
+            || stack.getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains(one);
     }
 
     /** Client side: the server's word on where the quests stand. */
