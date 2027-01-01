@@ -455,6 +455,37 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void recipesSayWhatWouldBreak(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var all = level.getRecipeManager().getRecipes();
+        var registries = level.registryAccess();
+        Recipes wooden = Recipes.of(Items.WOODEN_PICKAXE, all, registries, java.util.Set.of());
+        Recipes diamond = Recipes.of(Items.DIAMOND_PICKAXE, all, registries, java.util.Set.of());
+        Recipes planks = Recipes.of(Items.OAK_PLANKS, all, registries, java.util.Set.of());
+        helper.assertTrue(wooden.makes().size() == 1 && !wooden.makes().get(0).from().isEmpty(), "wooden: " + wooden);
+        helper.assertTrue(diamond.uses().stream().anyMatch(u -> u.result().is(Items.NETHERITE_PICKAXE) && u.breaks()),
+            "the netherite upgrade should break without the diamond pickaxe: " + diamond.uses());
+        helper.assertTrue(planks.uses().stream().anyMatch(u -> u.result().is(Items.STICK) && !u.breaks()),
+            "sticks take any planks");
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void removalsAreKeptWithTheirSubstitute(GameTestHelper helper) {
+        try {
+            Path config = Files.createTempDirectory("removals");
+            new Removals(config).flag("minecraft:wooden_pickaxe", "minecraft:stone_pickaxe");
+            Removals read = new Removals(config);
+            helper.assertTrue(read.substitute("minecraft:wooden_pickaxe").equals("minecraft:stone_pickaxe"), "lost");
+            read.keep("minecraft:wooden_pickaxe");
+            helper.assertTrue(!new Removals(config).flagged("minecraft:wooden_pickaxe"), "still flagged");
+        } catch (Exception e) {
+            helper.fail(e.toString());
+        }
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }

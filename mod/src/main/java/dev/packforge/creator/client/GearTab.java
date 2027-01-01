@@ -40,7 +40,7 @@ final class GearTab {
     private static final int[] SLOT_Y = {26, 44, 62, 80, 104, 122};
     private static Gear.Place place = Gear.Place.HEAD;
 
-    private static final Map<String, String> SHORT = Map.of("Knockback held %", "Knockback %",
+    static final Map<String, String> SHORT = Map.of("Knockback held %", "Knockback %",
         "A hit of 10 does", "Hit of 10", "Attack damage", "Attack dmg", "Submerged Mining Speed", "Underwater dig",
         "Attack speed", "Swings a sec");
     private static final Set<String> ARMOR_LINES = Set.of("Armor", "Toughness", "A hit of 10 does"),
@@ -409,7 +409,7 @@ final class GearTab {
         return name.replace("Curse of ", "").replace(" Protection", " Prot.");
     }
 
-    private static String number(double value) {
+    static String number(double value) {
         String out = String.format(Locale.ROOT, "%.2f", value);
         return out.contains(".") ? out.replaceAll("0+$", "").replaceAll("\\.$", "") : out;
     }

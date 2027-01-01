@@ -25,7 +25,9 @@ final class Changes {
         new Change("gear-pages-1", CrateScreen.GEAR, 92, 20, 114, 112,
             "Items come a page at a time; clicking what you are wearing or holding takes it off"),
         new Change("gear-explain-1", CrateScreen.GEAR, 92, 132, 114, 106,
-            "Point at a modifier to read what it does; what cannot go together is greyed out"));
+            "Point at a modifier to read what it does; what cannot go together is greyed out"),
+        new Change("items-page-1", CrateScreen.ITEMS, 210, 20, 144, 218,
+            "New page: look an item up, see its recipes, flag it for removal and pick a substitute"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

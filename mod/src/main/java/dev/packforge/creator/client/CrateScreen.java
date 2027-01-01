@@ -36,8 +36,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final int PANEL_X = CHEST_WIDTH + WORN;
     // the screen and its menu, which is drawn outside it, in GUI pixels
     private static final int ROOM_WIDTH = 424, ROOM_HEIGHT = 240;
-    private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Vanilla"};
-    static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, VANILLA = 3;
+    private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Items", "Vanilla"};
+    static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, ITEMS = 3, VANILLA = 4;
     private static String pickedId = "";
     private static Kits.Mode mode = Kits.Mode.FINISH;
     private static int shown = INVENTORY;
@@ -47,6 +47,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private QuestList quests;
     private GroupTab groups;
     private GearTab gear;
+    private ItemsTab items;
     private EditBox search;
     private Button pick, fill, book, next;
 
@@ -81,6 +82,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             quests = new QuestList(menu, font);
             groups = new GroupTab(font);
             gear = new GearTab(menu, font);
+            items = new ItemsTab(font);
         }
         quests.place(leftPos + imageWidth - QuestList.WIDTH - 4, topPos + 41);
         crateWidgets.clear();
@@ -130,6 +132,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             jei.set(text);
         });
         gear.place(leftPos, topPos).forEach(this::addRenderableWidget);
+        addRenderableWidget(items.place(leftPos, topPos));
         menu.search(typed);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
         tab(shown);
@@ -147,8 +150,9 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         crateWidgets.forEach(w -> w.visible = next == INVENTORY);
         groups.show(next == GROUPS);
         gear.show(next == GEAR);
-        // JEI follows the search box that is in view; the gear page searches its own list
-        if (next != GEAR) jei.set(next == GROUPS ? groups.search.getValue() : search.getValue());
+        items.show(next == ITEMS);
+        // JEI follows the search box that is in view; the gear and items pages search their own lists
+        if (next != GEAR && next != ITEMS) jei.set(next == GROUPS ? groups.search.getValue() : search.getValue());
     }
 
     private void searched(String text) {
@@ -242,7 +246,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     protected void renderBg(GuiGraphics graphics, float partial, int mouseX, int mouseY) {
         if (shown != INVENTORY) {
             if (shown == GROUPS) groups.render(graphics, mouseX, mouseY);
-            else gear.render(graphics, mouseX, mouseY);
+            else if (shown == GEAR) gear.render(graphics, mouseX, mouseY);
+            else items.render(graphics, mouseX, mouseY);
             menu(graphics, mouseX, mouseY);
             return;
         }
@@ -317,7 +322,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         boolean over = mouseX >= leftPos && mouseY >= topPos + HEADER && mouseY < topPos + imageHeight;
         if (shown != INVENTORY && over && mouseX < leftPos + imageWidth) {
             if (shown == GROUPS) groups.scroll(mouseX, scrollY);
-            else gear.scroll(mouseX, mouseY, scrollY);
+            else if (shown == GEAR) gear.scroll(mouseX, mouseY, scrollY);
+            else items.scroll(mouseX, scrollY);
             return true;
         }
         if (shown == INVENTORY && over && mouseX < leftPos + CHEST_WIDTH && mouseY < topPos + HEADER + 6 * 18 + 17) {
@@ -363,6 +369,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         if (shown == GROUPS && groups.clicked(mouseX, mouseY)) return true;
         if (shown == GEAR && gear.clicked(mouseX, mouseY, button)) return true;
+        if (shown == ITEMS && items.clicked(mouseX, mouseY)) return true;
         // an empty hand on an empty armor or off hand slot asks what could go there
         if (shown == INVENTORY && menu.getCarried().isEmpty() && hoveredSlot != null
                 && hoveredSlot.index >= CrateMenu.WORN && !hoveredSlot.hasItem()) {
