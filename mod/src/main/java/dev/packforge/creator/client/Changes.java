@@ -1,0 +1,85 @@
+package dev.packforge.creator.client;
+
+import dev.packforge.creator.SignOffs;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.neoforged.fml.loading.FMLPaths;
+
+import java.util.List;
+
+/**
+ * Marks what changed on the screen until the developer accepts it: a dot on the page in the menu, a dashed box around
+ * the area, and a tick on the box that accepts it. A change to the screen adds a line to {@link #ALL}; an area that
+ * changes again gets a new id.
+ */
+final class Changes {
+    /** {@code page} is the menu entry; the box is measured from the page's top left corner. */
+    private record Change(String id, int page, int x, int y, int width, int height, String note) {}
+
+    private static final List<Change> ALL = List.of(
+        new Change("gear-modifiers-1", CrateScreen.GEAR, 98, 20, 116, 218,
+            "Modifiers: add and remove enchantments on what is in the chosen place"),
+        new Change("gear-player-1", CrateScreen.GEAR, 218, 20, 136, 218,
+            "Player: what everything worn adds up to"));
+
+    private static final int ORANGE = 0xFFFF8A00;
+    private static SignOffs signOffs;
+
+    private Changes() {}
+
+    private static SignOffs signOffs() {
+        if (signOffs == null) signOffs = new SignOffs(FMLPaths.CONFIGDIR.get());
+        return signOffs;
+    }
+
+    static boolean open(int page) {
+        return ALL.stream().anyMatch(c -> c.page() == page && !signOffs().accepted(c.id()));
+    }
+
+    static void dot(GuiGraphics graphics, int x, int y) {
+        graphics.fill(x + 1, y, x + 4, y + 5, ORANGE);
+        graphics.fill(x, y + 1, x + 5, y + 4, ORANGE);
+    }
+
+    static void render(GuiGraphics graphics, Font font, int page, int left, int top, int mouseX, int mouseY) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 300);
+        for (Change c : ALL) {
+            if (c.page() != page || signOffs().accepted(c.id())) continue;
+            int x = left + c.x(), y = top + c.y(), right = x + c.width() - 1, bottom = y + c.height() - 1;
+            for (int i = x; i <= right; i += 6) {
+                graphics.fill(i, y, Math.min(i + 3, right + 1), y + 1, ORANGE);
+                graphics.fill(i, bottom, Math.min(i + 3, right + 1), bottom + 1, ORANGE);
+            }
+            for (int i = y; i <= bottom; i += 6) {
+                graphics.fill(x, i, x + 1, Math.min(i + 3, bottom + 1), ORANGE);
+                graphics.fill(right, i, right + 1, Math.min(i + 3, bottom + 1), ORANGE);
+            }
+            boolean over = tick(c, left, top, mouseX, mouseY);
+            graphics.fill(right - 5, y - 5, right + 6, y + 6, over ? 0xFFFFFFFF : ORANGE);
+            graphics.drawString(font, "✔", right - 3, y - 3, over ? 0xB05800 : 0xFFFFFF, false);
+            if (over) {
+                graphics.renderComponentTooltip(font, List.of(Component.literal("Changed. Click to sign off"),
+                    Component.literal(c.note()).withColor(0x999999)), mouseX, mouseY);
+            }
+        }
+        graphics.pose().popPose();
+    }
+
+    private static boolean tick(Change c, int left, int top, double mouseX, double mouseY) {
+        int x = left + c.x() + c.width() - 1, y = top + c.y();
+        return mouseX >= x - 5 && mouseX < x + 6 && mouseY >= y - 5 && mouseY < y + 6;
+    }
+
+    /** Signs off the change whose tick was clicked. */
+    static boolean clicked(int page, int left, int top, double mouseX, double mouseY) {
+        for (Change c : ALL) {
+            if (c.page() == page && !signOffs().accepted(c.id()) && tick(c, left, top, mouseX, mouseY)) {
+                signOffs().accept(c.id());
+                return true;
+            }
+        }
+        return false;
+    }
+}

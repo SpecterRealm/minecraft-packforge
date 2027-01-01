@@ -1,12 +1,17 @@
 package dev.packforge.creator;
 
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,6 +51,65 @@ public final class Gear {
     public static List<ItemStack> offered(Place place, LivingEntity wearer) {
         return BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR).map(ItemStack::new)
             .filter(s -> offered(place, s, wearer)).toList();
+    }
+
+    /**
+     * What the player has with these worn and held, in the order of {@link Place}: the totals of their attribute
+     * modifiers, the mining speed of the tool in hand, and what a hit of 10 does through the armor and Protection.
+     */
+    public static Map<String, Double> totals(List<ItemStack> worn) {
+        record Sum(double[] parts) {}
+        Map<Holder<Attribute>, Sum> sums = new LinkedHashMap<>();
+        for (Place place : Place.values()) {
+            worn.get(place.ordinal()).forEachModifier(place.slot, (attribute, modifier) -> {
+                double[] p = sums.computeIfAbsent(attribute, a -> new Sum(new double[] {0, 0, 1})).parts();
+                switch (modifier.operation()) {
+                    case ADD_VALUE -> p[0] += modifier.amount();
+                    case ADD_MULTIPLIED_BASE -> p[1] += modifier.amount();
+                    case ADD_MULTIPLIED_TOTAL -> p[2] *= 1 + modifier.amount();
+                }
+            });
+        }
+        java.util.function.BiFunction<Holder<Attribute>, Double, Double> total = (attribute, base) -> {
+            Sum sum = sums.remove(attribute);
+            return sum == null ? base : (base + sum.parts()[0]) * (1 + sum.parts()[1]) * sum.parts()[2];
+        };
+        Map<String, Double> out = new LinkedHashMap<>();
+        double armor = total.apply(Attributes.ARMOR, 0.0), toughness = total.apply(Attributes.ARMOR_TOUGHNESS, 0.0);
+        out.put("Armor", armor);
+        out.put("Toughness", toughness);
+        out.put("Knockback held %", 100 * total.apply(Attributes.KNOCKBACK_RESISTANCE, 0.0));
+        out.put("Health", total.apply(Attributes.MAX_HEALTH, 20.0));
+        out.put("Attack damage", total.apply(Attributes.ATTACK_DAMAGE, 1.0));
+        out.put("Attack speed", total.apply(Attributes.ATTACK_SPEED, 4.0));
+        out.put("Movement %", 1000 * total.apply(Attributes.MOVEMENT_SPEED, 0.1));
+        double efficiency = total.apply(Attributes.MINING_EFFICIENCY, 0.0);
+        var tool = worn.get(Place.HAND.ordinal()).get(DataComponents.TOOL);
+        double mining = tool == null ? 1 : tool.rules().stream().flatMap(r -> r.speed().stream())
+            .max(Float::compare).orElse(1f);
+        out.put("Mining speed", mining > 1 ? mining + efficiency : mining);
+
+        int protection = 0;
+        for (Place place : Place.values()) {
+            if (!place.slot.isArmor()) continue;
+            for (var entry : enchantments(worn.get(place.ordinal())).entrySet()) {
+                if (entry.getKey().is(Enchantments.PROTECTION)) protection += entry.getIntValue();
+            }
+        }
+        double blocked = Math.min(20, Math.max(armor / 5, armor - 10 / (2 + toughness / 4))) / 25;
+        out.put("A hit of 10 does", 10 * (1 - blocked) * (1 - Math.min(20, protection) / 25.0));
+
+        // whatever else the gear or its enchantments change
+        sums.forEach((attribute, sum) -> out.put(
+            net.minecraft.network.chat.Component.translatable(attribute.value().getDescriptionId()).getString(),
+            total(attribute.value().getDefaultValue(), sum.parts())));
+        return out;
+    }
+
+    private static double total(double base, double[] parts) { return (base + parts[0]) * (1 + parts[1]) * parts[2]; }
+
+    public static ItemEnchantments enchantments(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
     }
 
     /** What the item does in the slot, by name. Damage and attack speed are the player's totals with it. */

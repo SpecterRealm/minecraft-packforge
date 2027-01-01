@@ -8,6 +8,7 @@ import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.SimpleContainer;
@@ -285,6 +286,16 @@ public class CrateMenu extends AbstractContainerMenu {
         by.setItemSlot(at.slot, next);
         boolean remade = !next.isEmpty() && old.getCount() == 1 && old.getComponentsPatch().isEmpty();
         if (!old.isEmpty() && !remade && !by.getInventory().add(old)) store(old);
+        broadcastChanges();
+    }
+
+    /** Sets the level of an enchantment on what is in the place, 0 to take it off. */
+    void enchant(ServerPlayer by, Gear.Place at, ResourceLocation id, int level) {
+        ItemStack stack = by.getItemBySlot(at.slot);
+        var found = by.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolder(id).orElse(null);
+        if (stack.isEmpty() || found == null || level < 0 || level > found.value().getMaxLevel()
+                || level > 0 && !stack.supportsEnchantment(found)) return;
+        EnchantmentHelper.updateEnchantments(stack, all -> all.set(found, level));
         broadcastChanges();
     }
 

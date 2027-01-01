@@ -69,6 +69,16 @@ public final class CratePackets {
         @Override public Type<Equip> type() { return TYPE; }
     }
 
+    public record Enchant(int menu, int place, ResourceLocation enchantment, int level) implements CustomPacketPayload {
+        public static final Type<Enchant> TYPE =
+            new Type<>(ResourceLocation.fromNamespaceAndPath(PackForge.ID, "crate_enchant"));
+        static final StreamCodec<ByteBuf, Enchant> CODEC = StreamCodec.composite(
+            ByteBufCodecs.VAR_INT, Enchant::menu, ByteBufCodecs.VAR_INT, Enchant::place,
+            ResourceLocation.STREAM_CODEC, Enchant::enchantment, ByteBufCodecs.VAR_INT, Enchant::level, Enchant::new);
+
+        @Override public Type<Enchant> type() { return TYPE; }
+    }
+
     private CratePackets() {}
 
     static void register(RegisterPayloadHandlersEvent event) {
@@ -82,6 +92,13 @@ public final class CratePackets {
             if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu
                     && player.hasPermissions(2) && menu.containerId == p.menu() && p.place() >= 0 && p.place() < Gear.Place.values().length) {
                 menu.equip(player, Gear.Place.values()[p.place()], p.item());
+            }
+        });
+        registrar.playToServer(Enchant.TYPE, Enchant.CODEC, (p, context) -> {
+            if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu
+                    && player.hasPermissions(2) && menu.containerId == p.menu() && p.place() >= 0
+                    && p.place() < Gear.Place.values().length) {
+                menu.enchant(player, Gear.Place.values()[p.place()], p.enchantment(), p.level());
             }
         });
         registrar.playToServer(Fill.TYPE, Fill.CODEC, (p, context) -> {

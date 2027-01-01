@@ -35,7 +35,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 64, ENTRY = 20;
     private static final int PANEL_X = CHEST_WIDTH + WORN;
     private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Vanilla"};
-    private static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, VANILLA = 3;
+    static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, VANILLA = 3;
     private static String pickedId = "";
     private static Kits.Mode mode = Kits.Mode.FINISH;
     private static int shown = INVENTORY;
@@ -152,6 +152,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
                 here ? 0xFFC6C6C6 : over ? 0xFF6A6A6A : 0xFF4A4A4A);
             if (here) graphics.fill(x + 1, y + 1, x + 4, y + ENTRY - 1, 0xFF8034C4);
             graphics.drawString(font, PAGES[i], leftPos - NAV + 9, y + (ENTRY - 8) / 2, here ? 0x202020 : 0xC0C0C0, false);
+            if (Changes.open(i)) Changes.dot(graphics, leftPos - 8, y + 2);
         }
     }
 
@@ -213,8 +214,9 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             graphics.pose().translate(0, 0, 400);
             quests.render(graphics, font, mouseX, mouseY, partial);
             graphics.pose().popPose();
-        } else if (shown == INVENTORY) {
-            renderTooltip(graphics, mouseX, mouseY);
+        } else {
+            Changes.render(graphics, font, shown, leftPos, topPos, mouseX, mouseY);
+            if (shown == INVENTORY) renderTooltip(graphics, mouseX, mouseY);
         }
     }
 
@@ -326,6 +328,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             setFocused(null);
             return true;
         }
+        if (Changes.clicked(shown, leftPos, topPos, mouseX, mouseY)) return true;
         int clickedPage = page(mouseX, mouseY);
         if (clickedPage == VANILLA) {
             InventoryKey.openVanilla();
@@ -341,7 +344,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             setFocused(null);
         }
         if (shown == GROUPS && groups.clicked(mouseX, mouseY)) return true;
-        if (shown == GEAR && gear.clicked(mouseX, mouseY)) return true;
+        if (shown == GEAR && gear.clicked(mouseX, mouseY, button)) return true;
         // an empty hand on an empty armor or off hand slot asks what could go there
         if (shown == INVENTORY && menu.getCarried().isEmpty() && hoveredSlot != null
                 && hoveredSlot.index >= CrateMenu.WORN && !hoveredSlot.hasItem()) {

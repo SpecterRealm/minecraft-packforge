@@ -339,6 +339,43 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void enchantmentsShowInThePlayersTotals(GameTestHelper helper) {
+        var player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        Crate.Contents stash = Crate.stash(player);
+        player.getInventory().clearContent();
+        CrateMenu menu = new CrateMenu(1, player.getInventory(), stash, new ArrayList<>());
+        menu.equip(player, Gear.Place.CHEST, "minecraft:diamond_chestplate");
+        var protection = ResourceLocation.parse("minecraft:protection");
+        var worn = (java.util.function.Supplier<List<ItemStack>>) () -> java.util.Arrays.stream(Gear.Place.values())
+            .map(p -> player.getItemBySlot(p.slot)).toList();
+        var bare = Gear.totals(worn.get());
+        menu.enchant(player, Gear.Place.CHEST, protection, 4);
+        menu.enchant(player, Gear.Place.CHEST, ResourceLocation.parse("minecraft:sharpness"), 1);
+        var enchanted = Gear.totals(worn.get());
+        helper.assertTrue(bare.get("Armor") == 8 && bare.get("Toughness") == 2 && bare.get("Attack damage") == 1
+            && Gear.enchantments(player.getItemBySlot(Gear.Place.CHEST.slot)).size() == 1, "bare: " + bare);
+        helper.assertTrue(Math.abs(enchanted.get("A hit of 10 does") - bare.get("A hit of 10 does") * 0.84) < 0.001,
+            "Protection IV should block 16%: " + bare + " " + enchanted);
+        menu.enchant(player, Gear.Place.CHEST, protection, 0);
+        helper.assertTrue(Gear.enchantments(player.getItemBySlot(Gear.Place.CHEST.slot)).isEmpty(), "not taken off");
+        player.getInventory().clearContent();
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void signOffsAreKept(GameTestHelper helper) {
+        try {
+            Path config = Files.createTempDirectory("signoffs");
+            new SignOffs(config).accept("gear-1");
+            helper.assertTrue(new SignOffs(config).accepted("gear-1") && !new SignOffs(config).accepted("gear-2"),
+                "not kept");
+        } catch (Exception e) {
+            helper.fail(e.toString());
+        }
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }
