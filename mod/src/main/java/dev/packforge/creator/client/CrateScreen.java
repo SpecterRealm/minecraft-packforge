@@ -34,8 +34,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
     private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 64, ENTRY = 20;
     private static final int PANEL_X = CHEST_WIDTH + WORN;
-    // the screen, its menu and a column of the item list on each side, in GUI pixels
-    private static final int ROOM_WIDTH = 540, ROOM_HEIGHT = 270;
+    // the screen and its menu, which is drawn outside it, in GUI pixels
+    private static final int ROOM_WIDTH = 424, ROOM_HEIGHT = 240;
     private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Vanilla"};
     static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, VANILLA = 3;
     private static String pickedId = "";
@@ -59,21 +59,21 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     }
 
     /**
-     * Uses a larger GUI scale while this screen is up, where the window has room for it, and leaves a margin at the
-     * sides for the item list. The player's own scale comes back when the screen closes.
+     * Keeps the player's GUI scale, as every other screen does, and lowers it only where the screen would not fit the
+     * window. Their own scale comes back when the screen closes.
      */
-    private void grow() {
+    private void fit() {
         var window = minecraft.getWindow();
         int own = window.calculateScale(minecraft.options.guiScale().get(), minecraft.isEnforceUnicode());
-        int fits = Math.min(window.getWidth() / ROOM_WIDTH, window.getHeight() / ROOM_HEIGHT);
-        window.setGuiScale(Math.max(own, fits));
+        int most = Math.max(1, Math.min(window.getWidth() / ROOM_WIDTH, window.getHeight() / ROOM_HEIGHT));
+        window.setGuiScale(Math.min(own, most));
         width = window.getGuiScaledWidth();
         height = window.getGuiScaledHeight();
     }
 
     @Override
     protected void init() {
-        grow();
+        fit();
         super.init();
         // leftPos stays the page's own edge; the page and the menu beside it are centered together
         leftPos += NAV / 2;
