@@ -520,6 +520,17 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void searchTakesAModName(GameTestHelper helper) {
+        ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
+        helper.assertTrue(CrateMenu.matches(pickaxe, "@minec"), "part of a mod id");
+        helper.assertTrue(CrateMenu.matches(pickaxe, "@Minecraft pickaxe"), "a mod and a word");
+        helper.assertTrue(CrateMenu.matches(pickaxe, "iron @mine"), "a word and a mod");
+        helper.assertFalse(CrateMenu.matches(pickaxe, "@create"), "another mod");
+        helper.assertFalse(CrateMenu.matches(pickaxe, "@minecraft shovel"), "another item");
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }

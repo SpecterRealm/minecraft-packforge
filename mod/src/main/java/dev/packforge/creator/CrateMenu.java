@@ -199,13 +199,29 @@ public class CrateMenu extends AbstractContainerMenu {
         matches = found;
     }
 
+    /** As in JEI, a word starting with {@code @} names the mod: its id or its name, whole or in part. */
     public static boolean matches(ItemStack stack, String wanted) {
         var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
-        if (wanted.startsWith("@")) return id.getNamespace().contains(wanted.substring(1));
+        java.util.List<String> words = new java.util.ArrayList<>();
+        for (String word : wanted.toLowerCase(java.util.Locale.ROOT).strip().split("\\s+")) {
+            if (!word.startsWith("@")) {
+                words.add(word);
+                continue;
+            }
+            String mod = word.substring(1);
+            String name = modName(id.getNamespace()).toLowerCase(java.util.Locale.ROOT).replace(" ", "");
+            if (!id.getNamespace().contains(mod) && !name.contains(mod)) return false;
+        }
+        String text = String.join(" ", words);
         // "stairs" also finds an item named "... Stair"
-        String one = wanted.length() > 3 && wanted.endsWith("s") ? wanted.substring(0, wanted.length() - 1) : wanted;
+        String one = text.length() > 3 && text.endsWith("s") ? text.substring(0, text.length() - 1) : text;
         return id.toString().contains(one)
             || stack.getHoverName().getString().toLowerCase(java.util.Locale.ROOT).contains(one);
+    }
+
+    public static String modName(String namespace) {
+        return net.neoforged.fml.ModList.get().getModContainerById(namespace)
+            .map(mod -> mod.getModInfo().getDisplayName()).orElse(namespace);
     }
 
     /** Client side: the server's word on where the quests stand. */

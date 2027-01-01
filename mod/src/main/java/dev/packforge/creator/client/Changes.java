@@ -29,7 +29,9 @@ final class Changes {
         new Change("items-recipes-2", CrateScreen.ITEMS, 210, 20, 144, 218,
             "Recipes laid out one at a time; left-click shows how an item is made, right-click what uses it"),
         new Change("items-apply-1", CrateScreen.ITEMS, 2, 194, 86, 44,
-            "Apply to game takes the flagged items out of the recipes; Undo puts them back"));
+            "Apply to game takes the flagged items out of the recipes; Undo puts them back"),
+        new Change("items-mods-1", CrateScreen.ITEMS, 3, 65, 84, 22,
+            "A drop-down of mods: tick one or several. Search also takes @mod"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

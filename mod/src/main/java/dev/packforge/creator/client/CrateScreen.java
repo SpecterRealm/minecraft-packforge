@@ -224,7 +224,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partial) {
         // while the quest list is open, nothing under it reacts to the mouse
-        boolean covered = quests.open || groups.list.open;
+        boolean covered = quests.open || groups.list.open || items.mods.open;
         super.render(graphics, covered ? -1 : mouseX, covered ? -1 : mouseY, partial);
         if (groups.list.open) {
             graphics.pose().pushPose();
@@ -235,6 +235,11 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 400);
             quests.render(graphics, font, mouseX, mouseY, partial);
+            graphics.pose().popPose();
+        } else if (items.mods.open) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0, 0, 400);
+            items.mods.render(graphics, font, mouseX, mouseY, partial);
             graphics.pose().popPose();
         } else {
             Changes.render(graphics, font, shown, leftPos, topPos, mouseX, mouseY);
@@ -319,6 +324,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             quests.scroll(scrollY);
             return true;
         }
+        if (items.mods.open) {
+            items.mods.scroll(scrollY);
+            return true;
+        }
         boolean over = mouseX >= leftPos && mouseY >= topPos + HEADER && mouseY < topPos + imageHeight;
         if (shown != INVENTORY && over && mouseX < leftPos + imageWidth) {
             if (shown == GROUPS) groups.scroll(mouseX, scrollY);
@@ -352,6 +361,14 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             setFocused(null);
             return true;
         }
+        if (items.mods.open) {
+            if (items.mods.search.isMouseOver(mouseX, mouseY)) {
+                return items.mods.search.mouseClicked(mouseX, mouseY, button);
+            }
+            items.mods.clicked(mouseX, mouseY);
+            if (!items.mods.open) setFocused(null);
+            return true;
+        }
         if (Changes.clicked(shown, leftPos, topPos, mouseX, mouseY)) return true;
         int clickedPage = page(mouseX, mouseY);
         if (clickedPage == VANILLA) {
@@ -369,7 +386,13 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         if (shown == GROUPS && groups.clicked(mouseX, mouseY)) return true;
         if (shown == GEAR && gear.clicked(mouseX, mouseY, button)) return true;
-        if (shown == ITEMS && items.clicked(mouseX, mouseY, button)) return true;
+        if (shown == ITEMS && items.clicked(mouseX, mouseY, button)) {
+            if (items.mods.open) {
+                setFocused(items.mods.search);
+                items.mods.search.setFocused(true);
+            }
+            return true;
+        }
         // an empty hand on an empty armor or off hand slot asks what could go there
         if (shown == INVENTORY && menu.getCarried().isEmpty() && hoveredSlot != null
                 && hoveredSlot.index >= CrateMenu.WORN && !hoveredSlot.hasItem()) {
@@ -391,13 +414,13 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         groups.released();
-        return quests.open || groups.list.open || super.mouseReleased(mouseX, mouseY, button);
+        return quests.open || groups.list.open || items.mods.open || super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (shown == GROUPS && groups.dragged(mouseX, mouseY)) return true;
-        return quests.open || groups.list.open || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return quests.open || groups.list.open || items.mods.open || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
@@ -425,6 +448,15 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             }
             return true;
         }
+        if (items.mods.open) {
+            if (key == 256) {
+                items.mods.open = false;
+                setFocused(null);
+            } else {
+                items.mods.search.keyPressed(key, scan, modifiers);
+            }
+            return true;
+        }
         if (key != 256 && getFocused() instanceof EditBox box && box.isFocused()) {
             box.keyPressed(key, scan, modifiers);
             return true;
@@ -435,6 +467,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     public boolean charTyped(char typed, int modifiers) {
         if (groups.list.open) return groups.list.search.charTyped(typed, modifiers);
+        if (items.mods.open) return items.mods.search.charTyped(typed, modifiers);
         return quests.open ? quests.search.charTyped(typed, modifiers) : super.charTyped(typed, modifiers);
     }
 }

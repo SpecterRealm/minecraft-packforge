@@ -23,6 +23,7 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -46,25 +47,28 @@ final class ItemsTab {
     private static ItemStack chosen = ItemStack.EMPTY;
     private static boolean used;
     private static boolean flaggedOnly;
-    private static String mod = "";
+    private static final Set<String> modsChosen = new HashSet<>();
 
     private final Font font;
     private final Removals removals = new Removals(FMLPaths.CONFIGDIR.get());
     private final List<ItemStack> all = BuiltInRegistries.ITEM.stream().filter(i -> i != Items.AIR)
         .map(ItemStack::new).toList();
-    private final List<String> mods = all.stream().map(s -> id(s).getNamespace()).distinct().sorted().toList();
     private List<ItemStack> found = all;
     private Recipes recipes = new Recipes(List.of(), List.of());
     private Uses uses = new Uses(List.of(), List.of(), List.of());
     private int x, y, page, tab, way;
     private boolean picking;
     final EditBox search;
+    final ModPicker mods;
 
     ItemsTab(Font font) {
         this.font = font;
         search = new EditBox(font, 0, 0, WIDTH, 16, Component.literal("Search items"));
         search.setHint(Component.literal("Search items"));
         search.setResponder(text -> filter());
+        mods = new ModPicker(font,
+            all.stream().collect(Collectors.groupingBy(s -> id(s).getNamespace(), Collectors.counting())),
+            modsChosen, this::filter);
     }
 
     EditBox place(int x, int y) {
@@ -72,6 +76,7 @@ final class ItemsTab {
         this.y = y;
         search.setX(x);
         search.setY(y + 1);
+        mods.place(x + LEFT, y + 18);
         filter();
         read();
         return search;
@@ -80,6 +85,7 @@ final class ItemsTab {
     void show(boolean visible) {
         search.visible = visible;
         picking = false;
+        mods.open = false;
     }
 
     private static ResourceLocation id(ItemStack stack) { return BuiltInRegistries.ITEM.getKey(stack.getItem()); }
@@ -88,7 +94,7 @@ final class ItemsTab {
         String wanted = search.getValue().strip().toLowerCase(Locale.ROOT);
         found = all.stream()
             .filter(s -> !flaggedOnly || removals.flagged(id(s).toString()))
-            .filter(s -> mod.isEmpty() || id(s).getNamespace().equals(mod))
+            .filter(s -> modsChosen.isEmpty() || modsChosen.contains(id(s).getNamespace()))
             .filter(s -> wanted.isEmpty() || CrateMenu.matches(s, wanted))
             .toList();
         page = 0;
@@ -168,7 +174,7 @@ final class ItemsTab {
         CrateScreen.flat(graphics, font, x + 6, y + 24, LEFT - 12, (flaggedOnly ? "" : "> ") + "All items", mouseX, mouseY);
         CrateScreen.flat(graphics, font, x + 6, y + 42, LEFT - 12,
             (flaggedOnly ? "> " : "") + "Flagged " + removals.all().size(), mouseX, mouseY);
-        CrateScreen.flat(graphics, font, x + 6, y + 68, LEFT - 12, mod.isEmpty() ? "Every mod" : mod, mouseX, mouseY);
+        CrateScreen.flat(graphics, font, x + 6, y + 68, LEFT - 12, font.plainSubstrByWidth(mods.label(), LEFT - 16), mouseX, mouseY);
         graphics.drawString(font, found.size() + (found.size() == 1 ? " item" : " items"), x + 8, y + 90, 0x666666, false);
         boolean applied = RecipeChanges.applied();
         CrateScreen.flat(graphics, font, x + 6, y + 198, LEFT - 12, applied ? "Apply again" : "Apply to game",
@@ -349,9 +355,7 @@ final class ItemsTab {
             return true;
         }
         if (button(mouseX, mouseY, x + 6, y + 68, LEFT - 12)) {
-            int next = mods.indexOf(mod) + 1;
-            mod = next < mods.size() ? mods.get(next) : "";
-            filter();
+            mods.show();
             return true;
         }
         if (button(mouseX, mouseY, x + 6, y + 198, LEFT - 12)
