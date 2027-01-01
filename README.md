@@ -65,6 +65,10 @@ Groups: `GroupAdapter`, with one adapter so far, for Collapsible Groups (JEI). I
 
 The commands need cheats and work in any game mode, so you can play a test in survival. `cd mod && ./gradlew runGameTestServer` runs the mod's tests.
 
+### The workshop instance
+
+To try the tools without loading a whole pack, quit the game and run `make workshop`. It builds the mod, makes or updates the Prism instance **PackForge-Workshop** with the mod groups turned on in `workshop/mods.toml`, and starts it. The jars are copied from the `CP-Verdant-Dev` instance.
+
 ## Where things live
 
 Pack Forge never writes into a pack's repo on its own. Everything it produces or you edit goes in `workspace/<pack>/` inside this repo (git-ignored; set `[workspace] root` in `packforge.toml` to move it):
