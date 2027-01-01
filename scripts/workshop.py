@@ -111,6 +111,8 @@ def play_settings(instance: Path, gui: int) -> None:
         "guiScale": str(gui), "fullscreen": "false", "overrideWidth": width, "overrideHeight": height,
         "soundCategory_music": "0.0",
     })
+    # NeoForge's own loading window crashes Apple's OpenGL driver now and then, before any mod has loaded
+    patch(instance / "minecraft/config/fml.toml", " = ", {"earlyWindowControl": "false"})
     patch(instance / "instance.cfg", "=", {
         "OverrideWindow": "true", "LaunchMaximized": "false",
         "MinecraftWinWidth": width, "MinecraftWinHeight": height,

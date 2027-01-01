@@ -59,9 +59,13 @@ class WorkshopTest(unittest.TestCase):
         options = self.instance / "minecraft/options.txt"
         options.parent.mkdir(parents=True, exist_ok=True)
         options.write_text("guiScale:4\nfov:0.5\n")
+        fml = self.instance / "minecraft/config/fml.toml"
+        fml.parent.mkdir(parents=True, exist_ok=True)
+        fml.write_text("earlyWindowControl = true\nmaxThreads = -1\n")
         workshop.play_settings(self.instance, workshop.GUI_SCALE)
         self.assertIn("guiScale:2\nfov:0.5\n", options.read_text())
         self.assertIn("MinecraftWinWidth=1920", (self.instance / "instance.cfg").read_text())
+        self.assertEqual(fml.read_text(), "earlyWindowControl = false\nmaxThreads = -1\n")
         workshop.play_settings(self.instance, 3)
         self.assertIn("guiScale:3\n", options.read_text())
 
