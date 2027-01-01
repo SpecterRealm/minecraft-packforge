@@ -10,6 +10,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
@@ -122,6 +123,13 @@ public final class Gear {
 
     private static double total(double base, double[] parts) { return (base + parts[0]) * (1 + parts[1]) * parts[2]; }
 
+    /** An enchantment already on the item that the game does not allow beside this one, or null. */
+    public static Holder<Enchantment> clash(ItemStack stack, Holder<Enchantment> enchantment) {
+        return enchantments(stack).keySet().stream()
+            .filter(on -> !on.equals(enchantment) && !Enchantment.areCompatible(on, enchantment))
+            .findFirst().orElse(null);
+    }
+
     public static ItemEnchantments enchantments(ItemStack stack) {
         return stack.getOrDefault(DataComponents.ENCHANTMENTS, ItemEnchantments.EMPTY);
     }
@@ -155,6 +163,12 @@ public final class Gear {
                 .ifPresent(speed -> out.put("Mining speed", (double) speed));
         }
         if (stack.isDamageableItem()) out.put("Durability", (double) (stack.getMaxDamage() - stack.getDamageValue()));
+        // what Efficiency adds is part of the mining speed, not a stat of its own
+        Double efficiency = out.remove(net.minecraft.network.chat.Component
+            .translatable(Attributes.MINING_EFFICIENCY.value().getDescriptionId()).getString());
+        if (efficiency != null && out.containsKey("Mining speed")) {
+            out.merge("Mining speed", efficiency, Double::sum);
+        }
         int enchant = stack.getItem().getEnchantmentValue(stack);
         if (enchant > 0) out.put("Enchantability", (double) enchant);
         return out;

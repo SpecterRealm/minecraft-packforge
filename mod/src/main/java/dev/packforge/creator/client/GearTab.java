@@ -14,6 +14,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -28,11 +29,13 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Trying gear, in three columns: the places to wear and hold things, what fits the chosen one, and beside them what the
- * item does, what the player has in everything, and the item's enchantments to change.
+ * Trying gear, in three columns: the places to wear and hold things; what fits the chosen one, a page at a time, over
+ * the enchantments of what is there; and what the item does beside what the player has in everything. Nothing in the
+ * middle moves when a number changes, so that a second click lands where the first one did.
  */
 final class GearTab {
-    private static final int COLUMNS = 5, ROWS = 11, LEFT = 90, MIDDLE = 190, WIDTH = 356, GRID_Y = 26, LINE = 11;
+    private static final int COLUMNS = 6, ROWS = 5, LEFT = 90, MIDDLE = 208, WIDTH = 356, GRID_Y = 26, LINE = 11;
+    private static final int PAGER_Y = 117, MODIFIERS_Y = 133, ENCHANT_Y = 147, LINES = (236 - ENCHANT_Y) / LINE;
     private static final int[] SLOT_Y = {26, 44, 62, 80, 104, 122};
     private static Gear.Place place = Gear.Place.HEAD;
 
@@ -45,7 +48,7 @@ final class GearTab {
     private final CrateMenu menu;
     private final Font font;
     private List<ItemStack> offered = List.of(), found = List.of();
-    private int x, y, top, enchantTop, enchantY, lines;
+    private int x, y, page, enchantTop;
     private List<Holder.Reference<Enchantment>> fits = List.of();
     final EditBox search;
     private final Button takeOff, takeAll;
@@ -96,8 +99,10 @@ final class GearTab {
     private void filter() {
         String wanted = search.getValue().strip().toLowerCase(Locale.ROOT);
         found = offered.stream().filter(s -> wanted.isEmpty() || CrateMenu.matches(s, wanted)).toList();
-        top = 0;
+        page = 0;
     }
+
+    private int pages() { return Math.max(1, (found.size() + COLUMNS * ROWS - 1) / (COLUMNS * ROWS)); }
 
     /** The enchantments the item in the place takes, with those already on it even if it would not. */
     private List<Holder.Reference<Enchantment>> enchantments() {
@@ -146,7 +151,7 @@ final class GearTab {
 
         ItemStack hovered = ItemStack.EMPTY;
         for (int i = 0; i < COLUMNS * ROWS; i++) {
-            int sx = x + LEFT + 5 + i % COLUMNS * 18, sy = y + GRID_Y - 2 + i / COLUMNS * 18, at = top * COLUMNS + i;
+            int sx = x + LEFT + 5 + i % COLUMNS * 18, sy = y + GRID_Y - 2 + i / COLUMNS * 18, at = page * COLUMNS * ROWS + i;
             CrateScreen.slot(graphics, sx, sy);
             if (at >= found.size()) continue;
             ItemStack stack = found.get(at);
@@ -159,18 +164,19 @@ final class GearTab {
                 graphics.renderTooltip(font, worn(at), mouseX, mouseY);
             }
         }
-        int line = stats(graphics, hovered, mouseX, mouseY);
-        modifiers(graphics, line + 4, mouseX, mouseY);
+        pager(graphics, mouseX, mouseY);
+        modifiers(graphics, mouseX, mouseY);
+        stats(graphics, hovered, mouseX, mouseY);
     }
 
     /**
      * The item's stats beside the player's totals. A total is green where it is better than a bare player's and red
      * where it is worse. With the mouse on a choice, both columns show it in place of what is there, and the colors say
-     * what would change instead. Returns where the next line goes.
+     * what would change instead.
      */
-    private int stats(GuiGraphics graphics, ItemStack hovered, int mouseX, int mouseY) {
+    private void stats(GuiGraphics graphics, ItemStack hovered, int mouseX, int mouseY) {
         ItemStack now = worn(place), shown = hovered.isEmpty() ? now : hovered;
-        int left = x + MIDDLE + 7, right = x + WIDTH - 7, item = right - 46, line = y + 24;
+        int left = x + MIDDLE + 7, right = x + WIDTH - 7, item = right - 34, line = y + 24;
         String name = shown.isEmpty() ? "Nothing here" : shown.getHoverName().getString();
         graphics.drawString(font, font.plainSubstrByWidth(name, right - left), left, line, 0x202020, false);
         line += 10;
@@ -201,7 +207,7 @@ final class GearTab {
         names.forEach(n -> lineNames.add(n.endsWith(" x") ? n.substring(0, n.length() - 2) : n));
         for (String stat : lineNames) {
             if (!worth(stat, mine, old, with, without)) continue;
-            graphics.drawString(font, font.plainSubstrByWidth(SHORT.getOrDefault(stat, stat), item - left - 26), left,
+            graphics.drawString(font, font.plainSubstrByWidth(SHORT.getOrDefault(stat, stat), item - left - 22), left,
                 line, 0x404040, false);
             Double value = mine.get(stat);
             if (value != null || old.containsKey(stat)) {
@@ -241,7 +247,20 @@ final class GearTab {
             }
             graphics.renderComponentTooltip(font, all, mouseX, mouseY);
         }
-        return line;
+    }
+
+    /** The two buttons that turn the pages of the items. */
+    private void pager(GuiGraphics graphics, int mouseX, int mouseY) {
+        int left = x + LEFT + 5, right = x + MIDDLE - 5, up = y + PAGER_Y;
+        for (int side : new int[] {left, right - 20}) {
+            boolean over = pages() > 1 && mouseX >= side && mouseX < side + 20 && mouseY >= up && mouseY < up + 13;
+            graphics.fill(side, up, side + 20, up + 13, 0xFF000000);
+            graphics.fill(side + 1, up + 1, side + 19, up + 12, over ? 0xFF8034C4 : pages() > 1 ? 0xFF6A6A6A : 0xFF9A9A9A);
+            String arrow = side == left ? "<" : ">";
+            graphics.drawString(font, arrow, side + 10 - font.width(arrow) / 2, up + 3, 0xFFFFFF, false);
+        }
+        String text = (page + 1) + " of " + pages();
+        graphics.drawString(font, text, (left + right - font.width(text)) / 2, up + 3, 0x404040, false);
     }
 
     /**
@@ -290,42 +309,58 @@ final class GearTab {
         return (stat.startsWith("A hit") ? change < 0 : change > 0) ? 0x1E7A1E : 0xB02A20;
     }
 
-    private void modifiers(GuiGraphics graphics, int from, int mouseX, int mouseY) {
-        int left = x + MIDDLE + 7, right = x + WIDTH - 7;
+    private void modifiers(GuiGraphics graphics, int mouseX, int mouseY) {
+        int left = x + LEFT + 5, right = x + MIDDLE - 5, from = y + MODIFIERS_Y;
         graphics.fill(left, from, right, from + 1, 0xFF8B8B8B);
         graphics.drawString(font, "Modifiers", left, from + 4, 0x202020, false);
-        enchantY = from + 15;
-        lines = Math.max(1, (y + 236 - enchantY) / LINE);
         fits = enchantments();
-        enchantTop = Math.max(0, Math.min(enchantTop, fits.size() - lines));
-        if (fits.size() > lines) {
-            String more = (enchantTop + 1) + "-" + (enchantTop + lines) + " of " + fits.size();
+        enchantTop = Math.max(0, Math.min(enchantTop, fits.size() - LINES));
+        if (fits.size() > LINES) {
+            String more = (enchantTop + 1) + "-" + (enchantTop + LINES) + "/" + fits.size();
             graphics.drawString(font, more, right - font.width(more), from + 4, 0x666666, false);
         }
-        var on = Gear.enchantments(worn(place));
+        ItemStack stack = worn(place);
+        var on = Gear.enchantments(stack);
         if (fits.isEmpty()) {
-            graphics.drawString(font, worn(place).isEmpty() ? "Put something here first" : "None for this", left,
-                enchantY + 2, 0x666666, false);
+            graphics.drawString(font, stack.isEmpty() ? "Pick an item first" : "None for this", left,
+                y + ENCHANT_Y + 2, 0x666666, false);
             return;
         }
-        for (int i = 0; i < lines && enchantTop + i < fits.size(); i++) {
+        for (int i = 0; i < LINES && enchantTop + i < fits.size(); i++) {
             var each = fits.get(enchantTop + i);
-            int line = enchantY + i * LINE, level = on.getLevel(each);
+            int line = y + ENCHANT_Y + i * LINE, level = on.getLevel(each), most = each.value().getMaxLevel();
+            var clash = level == 0 ? Gear.clash(stack, each) : null;
             boolean over = mouseX >= left && mouseX < right && mouseY >= line && mouseY < line + LINE;
-            boolean clash = level == 0 && on.keySet().stream().anyMatch(o -> !Enchantment.areCompatible(o, each));
-            graphics.fill(left, line, right, line + LINE - 1, over ? 0xFF8034C4 : level > 0 ? 0xFFB676F0 : 0xFFAAAAAA);
-            String state = level > 0 ? level + "/" + each.value().getMaxLevel() : "";
-            graphics.drawString(font, font.plainSubstrByWidth(each.value().description().getString(),
-                right - left - 8 - font.width(state)), left + 2, line + 1,
-                over ? 0xFFFFFF : clash ? 0x666666 : 0x202020, false);
-            graphics.drawString(font, state, right - 2 - font.width(state), line + 1, over ? 0xFFFFFF : 0x202020, false);
+            graphics.fill(left, line, right, line + LINE - 1, clash != null ? 0xFFB4B4B4
+                : over ? 0xFF8034C4 : level > 0 ? 0xFFB676F0 : 0xFFAAAAAA);
+            boolean curse = each.is(EnchantmentTags.CURSE);
+            String name = each.value().description().getString();
+            String state = level + "/" + most;
+            int room = right - left - 7 - font.width(state);
+            String cut = short_(name);
+            if (font.width(cut) > room) cut = font.plainSubstrByWidth(cut, room - font.width("..")) + "..";
+            int ink = clash != null ? 0x808080 : over ? 0xFFFFFF : curse ? 0x8A1C12 : 0x202020;
+            graphics.drawString(font, cut, left + 2, line + 1, ink, false);
+            graphics.drawString(font, state, right - 2 - font.width(state), line + 1, ink, false);
             if (over) {
-                List<Component> tip = new ArrayList<>(List.of(each.value().description(),
-                    Component.literal("Click for the next level, right-click for the one below").withColor(0x999999)));
-                if (clash) tip.add(Component.literal("Does not go with what is on it").withColor(0xD9A441));
+                List<Component> tip = new ArrayList<>();
+                tip.add(Component.literal(name + ", " + level + " of " + most));
+                if (curse) tip.add(Component.literal("A curse").withColor(0xFF5555));
+                if (clash != null) {
+                    tip.add(Component.literal("Cannot go with " + clash.value().description().getString()
+                        + ": take that off first").withColor(0xD9A441));
+                } else {
+                    tip.add(Component.literal("Click for the next level, right-click for the one below")
+                        .withColor(0x999999));
+                }
                 graphics.renderComponentTooltip(font, tip, mouseX, mouseY);
             }
         }
+    }
+
+    /** A name that fits the column; the whole of it is in the tooltip. */
+    private static String short_(String name) {
+        return name.replace("Curse of ", "").replace(" Protection", " Prot.");
     }
 
     private static String number(double value) {
@@ -344,29 +379,41 @@ final class GearTab {
                 return true;
             }
         }
-        if (mouseX >= x + MIDDLE + 7 && mouseX < x + WIDTH - 7 && mouseY >= enchantY) {
-            int at = (int) Math.floor((mouseY - enchantY) / LINE);
-            if (at >= lines || enchantTop + at >= fits.size()) return false;
+        int left = x + LEFT + 5, right = x + MIDDLE - 5;
+        if (mouseX < left || mouseX >= right) return false;
+        if (mouseY >= y + PAGER_Y && mouseY < y + PAGER_Y + 13) {
+            if (mouseX < left + 20) turn(-1);
+            else if (mouseX >= right - 20) turn(1);
+            return true;
+        }
+        if (mouseY >= y + ENCHANT_Y) {
+            int at = (int) Math.floor((mouseY - y - ENCHANT_Y) / LINE);
+            if (at >= LINES || enchantTop + at >= fits.size()) return false;
             var picked = fits.get(enchantTop + at);
             int most = picked.value().getMaxLevel(), now = Gear.enchantments(worn(place)).getLevel(picked);
             PacketDistributor.sendToServer(new CratePackets.Enchant(menu.containerId, place.ordinal(),
                 picked.key().location(), Math.floorMod(now + (button == 1 ? -1 : 1), most + 1)));
             return true;
         }
-        int column = (int) Math.floor((mouseX - x - LEFT - 5) / 18), row = (int) Math.floor((mouseY - y - GRID_Y + 2) / 18);
+        int column = (int) Math.floor((mouseX - left) / 18), row = (int) Math.floor((mouseY - y - GRID_Y + 2) / 18);
         if (column < 0 || column >= COLUMNS || row < 0 || row >= ROWS) return false;
-        int at = (top + row) * COLUMNS + column;
+        int at = page * COLUMNS * ROWS + row * COLUMNS + column;
         if (at < found.size()) equip(place, BuiltInRegistries.ITEM.getKey(found.get(at).getItem()).toString());
         return true;
     }
 
-    void scroll(double mouseX, double amount) {
+    /** Past the last page is the first again. */
+    private void turn(int by) {
+        page = Math.floorMod(page + by, pages());
+    }
+
+    void scroll(double mouseX, double mouseY, double amount) {
         int step = -(int) Math.signum(amount);
-        if (mouseX >= x + MIDDLE) {
-            enchantTop = Math.max(0, Math.min(enchantTop + step, fits.size() - lines));
-        } else {
-            int last = Math.max(0, (found.size() + COLUMNS - 1) / COLUMNS - ROWS);
-            top = Math.max(0, Math.min(top + step, last));
+        if (mouseX < x + LEFT || mouseX >= x + MIDDLE) return;
+        if (mouseY >= y + MODIFIERS_Y) {
+            enchantTop = Math.max(0, Math.min(enchantTop + step, fits.size() - LINES));
+        } else if (step != 0) {
+            turn(step);
         }
     }
 }

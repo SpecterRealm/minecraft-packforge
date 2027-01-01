@@ -313,12 +313,14 @@ public class CrateMenu extends AbstractContainerMenu {
         if (!stack.isEmpty()) store(stack);
     }
 
-    /** Sets the level of an enchantment on what is in the place, 0 to take it off. */
+    /** Sets the level of an enchantment on what is in the place, 0 to take it off, as far as the game allows. */
     void enchant(ServerPlayer by, Gear.Place at, ResourceLocation id, int level) {
         ItemStack stack = by.getItemBySlot(at.slot);
         var found = by.registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolder(id).orElse(null);
         if (stack.isEmpty() || found == null || level < 0 || level > found.value().getMaxLevel()
                 || level > 0 && !stack.supportsEnchantment(found)) return;
+        // one that clashes can be lowered or taken off, never added or raised
+        if (level > Gear.enchantments(stack).getLevel(found) && Gear.clash(stack, found) != null) return;
         EnchantmentHelper.updateEnchantments(stack, all -> all.set(found, level));
         broadcastChanges();
     }

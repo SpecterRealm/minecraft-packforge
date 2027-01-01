@@ -20,10 +20,12 @@ final class Changes {
     private static final List<Change> ALL = List.of(
         new Change("gear-takeoff-1", CrateScreen.GEAR, 2, 188, 86, 48,
             "Take off is centered and works for what is in the hand; Take off all is new"),
-        new Change("gear-again-1", CrateScreen.GEAR, 92, 20, 98, 206,
-            "Clicking what you are wearing or holding takes it off"),
-        new Change("gear-uses-1", CrateScreen.GEAR, 192, 20, 162, 218,
-            "What a tool digs, drops and does; only the chosen place's stats; Attack speed is now Swings a sec"));
+        new Change("gear-uses-2", CrateScreen.GEAR, 210, 20, 144, 218,
+            "The stats have this column to themselves; Efficiency is counted in Mining speed"),
+        new Change("gear-pages-1", CrateScreen.GEAR, 92, 20, 114, 112,
+            "Items come a page at a time; clicking what you are wearing or holding takes it off"),
+        new Change("gear-modifiers-3", CrateScreen.GEAR, 92, 132, 114, 106,
+            "Modifiers always show their level; what cannot go together is greyed out"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

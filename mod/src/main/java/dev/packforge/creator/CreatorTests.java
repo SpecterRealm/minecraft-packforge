@@ -409,6 +409,26 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void enchantmentsThatCannotGoTogetherAreRefused(GameTestHelper helper) {
+        var player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        player.getInventory().clearContent();
+        CrateMenu menu = new CrateMenu(1, player.getInventory(), Crate.stash(player), new ArrayList<>());
+        menu.equip(player, Gear.Place.HAND, "minecraft:diamond_pickaxe");
+        menu.enchant(player, Gear.Place.HAND, ResourceLocation.parse("minecraft:silk_touch"), 1);
+        menu.enchant(player, Gear.Place.HAND, ResourceLocation.parse("minecraft:fortune"), 3);
+        menu.enchant(player, Gear.Place.HAND, ResourceLocation.parse("minecraft:efficiency"), 5);
+        var on = Gear.enchantments(player.getMainHandItem());
+        var stats = Gear.stats(player.getMainHandItem(), Gear.Place.HAND.slot);
+        helper.assertTrue(on.size() == 2, "Fortune went on beside Silk Touch: " + on);
+        helper.assertTrue(stats.get("Mining speed") == 34, "Efficiency is not in the mining speed: " + stats);
+        menu.enchant(player, Gear.Place.HAND, ResourceLocation.parse("minecraft:silk_touch"), 0);
+        menu.enchant(player, Gear.Place.HAND, ResourceLocation.parse("minecraft:fortune"), 3);
+        helper.assertTrue(Gear.enchantments(player.getMainHandItem()).size() == 2, "Fortune should now go on");
+        player.getInventory().clearContent();
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }
