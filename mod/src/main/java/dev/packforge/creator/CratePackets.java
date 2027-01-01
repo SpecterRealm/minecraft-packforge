@@ -63,7 +63,9 @@ public final class CratePackets {
     static void register(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar("1").optional();
         registrar.playToServer(Open.TYPE, Open.CODEC, (p, context) -> {
-            if (context.player() instanceof ServerPlayer player) Crate.stash(player).open(player);
+            if (context.player() instanceof ServerPlayer player && player.hasPermissions(2)) {
+                Crate.stash(player).open(player);
+            }
         });
         registrar.playToServer(Fill.TYPE, Fill.CODEC, (p, context) -> {
             if (context.player() instanceof ServerPlayer player && player.containerMenu instanceof CrateMenu menu

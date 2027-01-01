@@ -170,7 +170,7 @@ public final class Crate {
                 progress == null ? Progress.State.NONE : progress.state(q.id()),
                 q.asked().stream().map(s -> BuiltInRegistries.ITEM.getKey(s.getItem()).toString()).toList())));
             viewer.openMenu(new SimpleMenuProvider((id, inventory, p) -> new CrateMenu(id, inventory, this, entries),
-                Component.literal(level == null ? "Pack Forge" : "Creator Kit Crate")),
+                Component.literal(level == null ? "Storage" : "Creator Kit Crate")),
                 buf -> CrateMenu.write(buf, entries));
         }
 

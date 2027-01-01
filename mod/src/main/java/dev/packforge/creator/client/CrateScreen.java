@@ -12,6 +12,7 @@ import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -30,8 +31,9 @@ import java.util.List;
 public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final ResourceLocation CHEST =
         ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
-    private static final int CHEST_WIDTH = 176, PANEL = 140, HEADER = 18, NAV = 52, ENTRY = 20;
-    private static final String[] PAGES = {"Crate", "Groups"};
+    private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 60, ENTRY = 20;
+    private static final int PANEL_X = CHEST_WIDTH + WORN;
+    private static final String[] PAGES = {"Inventory", "Groups", "Vanilla"};
     private static String pickedId = "";
     private static Kits.Mode mode = Kits.Mode.FINISH;
     private static boolean grouping;
@@ -45,7 +47,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     public CrateScreen(CrateMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        imageWidth = CHEST_WIDTH + PANEL;
+        imageWidth = PANEL_X + PANEL;
         imageHeight = 240;
         titleLabelY = HEADER + 6;
         inventoryLabelY = imageHeight - 94;
@@ -62,12 +64,12 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         quests.place(leftPos + imageWidth - QuestList.WIDTH - 4, topPos + 41);
         crateWidgets.clear();
-        int x = leftPos + CHEST_WIDTH + 6, width = PANEL - 12;
+        int x = leftPos + PANEL_X + 6, width = PANEL - 12;
 
         String typed = search == null ? "" : search.getValue();
         search = crate(new EditBox(font, leftPos, topPos + 1, imageWidth, HEADER - 2,
-            Component.literal("Search this crate")));
-        search.setHint(Component.literal("Search this crate"));
+            Component.literal("Search storage")));
+        search.setHint(Component.literal("Search storage"));
         search.setValue(typed);
         search.setResponder(this::searched);
 
@@ -87,7 +89,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         fill = crate(Button.builder(Component.literal("Fill"), b -> PacketDistributor.sendToServer(
                 new CratePackets.Fill(menu.containerId, pickedId, mode.ordinal())))
             .bounds(x, topPos + 74, width / 2 - 1, 18)
-            .tooltip(Tooltip.create(Component.literal("Empties the crate first. Needs cheats."))).build());
+            .tooltip(Tooltip.create(Component.literal("Empties the storage first. Needs cheats."))).build());
         crate(Button.builder(Component.literal("Clear"), b -> press(CrateMenu.CLEAR))
             .bounds(x + width / 2 + 1, topPos + 74, width / 2 - 1, 18).build());
         book = crate(Button.builder(Component.literal("In book"), b -> openBook())
@@ -136,7 +138,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     /** The pages, listed down the left side. The one in view is light and runs into the page beside it. */
     private void menu(GuiGraphics graphics, int mouseX, int mouseY) {
         for (int i = 0; i < PAGES.length; i++) {
-            boolean here = grouping == (i == 1);
+            boolean here = i == (grouping ? 1 : 0);
             int x = leftPos - NAV + (here ? 0 : 3), y = topPos + HEADER + i * (ENTRY + 2);
             boolean over = page(mouseX, mouseY) == i;
             graphics.fill(x, y, leftPos, y + ENTRY, 0xFF000000);
@@ -219,14 +221,17 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         graphics.blit(CHEST, leftPos, topPos + HEADER, 0, 0, CHEST_WIDTH, 6 * 18 + 17);
         graphics.blit(CHEST, leftPos, topPos + HEADER + 6 * 18 + 17, 0, 126, CHEST_WIDTH, 96);
-        panel(graphics, leftPos + CHEST_WIDTH, topPos + HEADER, PANEL, imageHeight - HEADER);
+        panel(graphics, leftPos + CHEST_WIDTH, topPos + HEADER, WORN, imageHeight - HEADER);
+        panel(graphics, leftPos + PANEL_X, topPos + HEADER, PANEL, imageHeight - HEADER);
         for (Slot slot : menu.slots) {
-            if (slot.index >= CrateMenu.GRID && slot.index < CrateMenu.PLAYER) {
+            if (slot.index >= CrateMenu.GRID && slot.index < CrateMenu.PLAYER || slot.index >= CrateMenu.WORN) {
                 slot(graphics, leftPos + slot.x - 1, topPos + slot.y - 1);
             }
         }
+        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, leftPos + CHEST_WIDTH + 3, topPos + 140,
+            leftPos + PANEL_X - 3, topPos + 232, 30, 0.0625f, mouseX, mouseY, minecraft.player);
         menu(graphics, mouseX, mouseY);
-        graphics.drawString(font, "v", leftPos + 244, topPos + 187, 0x404040, false);
+        graphics.drawString(font, "v", leftPos + 284, topPos + 187, 0x404040, false);
         CrateMenu.Entry picked = quests.find(pickedId);
         if (picked != null && picked.state() != Progress.State.NONE) {
             String state = switch (picked.state()) {
@@ -234,7 +239,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
                 case OPEN -> "Open now";
                 default -> "Locked";
             };
-            graphics.drawString(font, state, leftPos + CHEST_WIDTH + 8, topPos + 43, QuestList.color(picked.state()),
+            graphics.drawString(font, state, leftPos + PANEL_X + 8, topPos + 43, QuestList.color(picked.state()),
                 false);
         }
     }
@@ -269,7 +274,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         String count = menu.search().isEmpty() ? menu.stored() + " stacks" : menu.listed() + " of " + menu.stored();
         if (menu.firstRow() > 0) count = "row " + (menu.firstRow() + 1) + ", " + count;
         graphics.drawString(font, count, CHEST_WIDTH - 8 - font.width(count), titleLabelY, 0x404040, false);
-        graphics.drawString(font, "Crafting", CHEST_WIDTH + 8, 118, 0x404040, false);
+        graphics.drawString(font, "Crafting", PANEL_X + 8, 118, 0x404040, false);
     }
 
     @Override
@@ -311,6 +316,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             groups.listClicked(mouseX, mouseY);
             // the drop-down's search box takes the keys only while it is open
             setFocused(null);
+            return true;
+        }
+        if (page(mouseX, mouseY) == 2) {
+            InventoryKey.openVanilla();
             return true;
         }
         if (page(mouseX, mouseY) >= 0) {
@@ -372,10 +381,6 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         if (key != 256 && getFocused() instanceof EditBox box && box.isFocused()) {
             box.keyPressed(key, scan, modifiers);
-            return true;
-        }
-        if (OpenKey.KEY.matches(key, scan)) { // the key that opened it closes it
-            onClose();
             return true;
         }
         return super.keyPressed(key, scan, modifiers);

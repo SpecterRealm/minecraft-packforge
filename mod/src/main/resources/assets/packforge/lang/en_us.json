@@ -1,7 +1,5 @@
 {
   "generator.packforge.creator": "Pack Forge Workshop",
   "block.packforge.kit_crate": "Creator Kit Crate",
-  "itemGroup.packforge": "Pack Forge Workshop",
-  "key.packforge.open": "Open Pack Forge",
-  "key.categories.packforge": "Pack Forge"
+  "itemGroup.packforge": "Pack Forge Workshop"
 }

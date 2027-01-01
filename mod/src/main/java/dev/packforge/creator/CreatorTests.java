@@ -290,6 +290,29 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void armorIsPutOnAndTakenOff(GameTestHelper helper) {
+        var player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        Crate.Contents stash = Crate.stash(player);
+        stash.clearContent();
+        player.getInventory().clearContent();
+        CrateMenu menu = new CrateMenu(1, player.getInventory(), stash, new ArrayList<>());
+        player.getInventory().setItem(9, new ItemStack(Items.IRON_CHESTPLATE));
+        player.getInventory().setItem(10, new ItemStack(Items.IRON_CHESTPLATE));
+        helper.assertTrue(!menu.getSlot(CrateMenu.WORN).mayPlace(new ItemStack(Items.IRON_CHESTPLATE)),
+            "a chestplate fits on the head");
+
+        menu.quickMoveStack(player, CrateMenu.PLAYER);
+        helper.assertTrue(menu.getSlot(CrateMenu.WORN + 1).getItem().is(Items.IRON_CHESTPLATE) && stash.isEmpty(),
+            "shift-click did not put it on");
+        menu.quickMoveStack(player, CrateMenu.PLAYER + 1);
+        helper.assertTrue(stash.getItem(0).is(Items.IRON_CHESTPLATE), "the second one did not go to storage");
+        menu.quickMoveStack(player, CrateMenu.WORN + 1);
+        helper.assertTrue(!menu.getSlot(CrateMenu.WORN + 1).hasItem()
+            && player.getInventory().countItem(Items.IRON_CHESTPLATE) == 1, "not taken off into the inventory");
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }

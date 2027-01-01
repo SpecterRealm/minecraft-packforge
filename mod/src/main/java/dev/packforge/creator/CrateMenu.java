@@ -1,5 +1,6 @@
 package dev.packforge.creator;
 
+import com.mojang.datafixers.util.Pair;
 import dev.packforge.PackForge;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -7,12 +8,14 @@ import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.CraftingContainer;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.ResultContainer;
 import net.minecraft.world.inventory.ResultSlot;
 import net.minecraft.world.inventory.SimpleContainerData;
@@ -23,6 +26,8 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +39,13 @@ import java.util.Map;
  */
 public class CrateMenu extends AbstractContainerMenu {
     public static final int GRID = Crate.SHOWN, RESULT = GRID + 9, PLAYER = RESULT + 1;
+    /** What is worn, head to feet, and then the off hand. */
+    public static final int WORN = PLAYER + 36, OFF_HAND = WORN + 4;
+    private static final EquipmentSlot[] ARMOR =
+        {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+    private static final ResourceLocation[] ARMOR_ICONS = {InventoryMenu.EMPTY_ARMOR_SLOT_HELMET,
+        InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE, InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS,
+        InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS};
     public static final int CLEAR = 0, TAKE_ALL = 1, SCROLL = 1000;
     public static final int ROWS = Crate.SLOTS / 9 - 6;
 
@@ -75,11 +87,11 @@ public class CrateMenu extends AbstractContainerMenu {
             });
         }
         for (int i = 0; i < 9; i++) {
-            addSlot(new Slot(grid, i, 220 + i % 3 * 18, 130 + i / 3 * 18) {
+            addSlot(new Slot(grid, i, 260 + i % 3 * 18, 130 + i / 3 * 18) {
                 @Override public boolean isActive() { return !hidden; }
             });
         }
-        addSlot(new ResultSlot(player, grid, result, 0, 238, 198) {
+        addSlot(new ResultSlot(player, grid, result, 0, 278, 198) {
             @Override public boolean isActive() { return !hidden; }
         });
         for (int i = 0; i < 36; i++) {
@@ -88,7 +100,49 @@ public class CrateMenu extends AbstractContainerMenu {
                 @Override public boolean isActive() { return !hidden; }
             });
         }
+        for (int i = 0; i < 4; i++) addSlot(worn(inventory, ARMOR[i], ARMOR_ICONS[i], 39 - i, 36 + i * 18));
+        addSlot(new Slot(inventory, Inventory.SLOT_OFFHAND, 188, 112) {
+            @Override public boolean isActive() { return !hidden; }
+            @Override public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {
+                return Pair.of(InventoryMenu.BLOCK_ATLAS, InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD);
+            }
+        });
         addDataSlots(data);
+    }
+
+    /** An armor slot, with the game's own rules: what fits, one at a time, and a curse of binding holds. */
+    private Slot worn(Inventory inventory, EquipmentSlot part, ResourceLocation icon, int index, int y) {
+        return new Slot(inventory, index, 188, y) {
+            @Override public boolean isActive() { return !hidden; }
+            @Override public int getMaxStackSize() { return 1; }
+            @Override public boolean mayPlace(ItemStack stack) { return stack.canEquip(part, player); }
+
+            @Override
+            public boolean mayPickup(Player by) {
+                return by.isCreative() || !EnchantmentHelper.has(getItem(), EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE);
+            }
+
+            @Override
+            public void setByPlayer(ItemStack now, ItemStack before) {
+                player.onEquipItem(part, before, now); // the sound of putting it on
+                super.setByPlayer(now, before);
+            }
+
+            @Override public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {
+                return Pair.of(InventoryMenu.BLOCK_ATLAS, icon);
+            }
+        };
+    }
+
+    /** Puts one of the stack on, if it is armor whose place is free. */
+    private boolean equip(ItemStack stack) {
+        for (int i = 0; i < 4; i++) {
+            Slot slot = slots.get(WORN + i);
+            if (slot.hasItem() || !slot.mayPlace(stack)) continue;
+            slot.setByPlayer(stack.split(1));
+            return true;
+        }
+        return false;
     }
 
     static void write(RegistryFriendlyByteBuf buf, List<Entry> entries) {
@@ -354,10 +408,14 @@ public class CrateMenu extends AbstractContainerMenu {
         if (!slot.hasItem()) return ItemStack.EMPTY;
         ItemStack stack = slot.getItem();
         ItemStack before = stack.copy();
-        if (index < PLAYER) {
+        if (index >= WORN) {
+            if (!slot.mayPickup(by) || !moveItemStackTo(stack, PLAYER, WORN, false)) return ItemStack.EMPTY;
+        } else if (index >= PLAYER && equip(stack)) {
+            // shift-clicking armor puts it on, as the game's inventory does
+        } else if (index < PLAYER) {
             // a crafted result and the crate go to the player; what is in the grid goes back to the crate
             if (index >= GRID && index < RESULT && crate != null) store(stack);
-            else if (!moveItemStackTo(stack, PLAYER, slots.size(), index == RESULT)) return ItemStack.EMPTY;
+            else if (!moveItemStackTo(stack, PLAYER, WORN, index == RESULT)) return ItemStack.EMPTY;
         } else if (crate != null) {
             store(stack);
         } else if (!moveItemStackTo(stack, 0, Crate.SHOWN, false)) {
