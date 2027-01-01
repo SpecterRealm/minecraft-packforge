@@ -16,6 +16,7 @@ final class ClientSide {
     private ClientSide() {}
 
     static void init() {
+        dev.packforge.creator.CreateWorldList.init();
         Exporters.register(new KeybindingsExporter());
         Exporters.register(new TooltipsExporter());
         if (ModList.get().isLoaded("jei")) Exporters.register(new dev.packforge.jei.JeiExporter());
