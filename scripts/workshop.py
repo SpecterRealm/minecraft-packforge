@@ -3,7 +3,7 @@
 workshop/mods.toml that are on. Quit the game first, then: make workshop
 
 The instance is made once from the source instance (game version, loader, memory, options); later runs only change
-its mods. A jar put in by hand stays.
+its mods and puts the play settings back. A jar put in by hand stays.
 """
 from __future__ import annotations
 
@@ -21,6 +21,9 @@ PRISM = Path.home() / "Library/Application Support/PrismLauncher/instances"
 TITLE = "Pack Forge Workshop"
 ICON = "packforge_workshop"
 PLACED = "workshop-mods.json"  # the jars this script put in, so that turning a group off takes them out again
+GUI_SCALE = 2
+# the same as the Verdant dev launch writes, so the two look alike side by side
+WINDOW = (1920, 1080)
 
 
 def wanted(manifest: Path, source: Path, own: Path) -> list[Path]:
@@ -88,6 +91,32 @@ def starter_quests(game: Path) -> None:
         shutil.copytree(ROOT / "workshop/quests", quests, dirs_exist_ok=True)
 
 
+def patch(path: Path, separator: str, values: dict[str, str]) -> None:
+    """Sets these keys in a file of `key<separator>value` lines; other lines stay."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    left = dict(values)
+    out = []
+    for line in lines:
+        key = line.split(separator, 1)[0]
+        out.append(f"{key}{separator}{left.pop(key)}" if key in left else line)
+    out += [f"{key}{separator}{value}" for key, value in left.items()]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def play_settings(instance: Path, gui: int) -> None:
+    """Puts the window and GUI scale back on every run, so that a change made while testing does not linger."""
+    width, height = (str(side) for side in WINDOW)
+    patch(instance / "minecraft/options.txt", ":", {
+        "guiScale": str(gui), "fullscreen": "false", "overrideWidth": width, "overrideHeight": height,
+        "soundCategory_music": "0.0",
+    })
+    patch(instance / "instance.cfg", "=", {
+        "OverrideWindow": "true", "LaunchMaximized": "false",
+        "MinecraftWinWidth": width, "MinecraftWinHeight": height,
+    })
+
+
 def prism_running() -> bool:
     return subprocess.call(["pgrep", "-q", "-i", "prismlauncher"]) == 0
 
@@ -115,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Make or update the workshop instance.")
     parser.add_argument("--source", type=Path, default=PRISM / "CP-Verdant-Dev")
     parser.add_argument("--instance", type=Path, default=PRISM / "PackForge-Workshop")
+    parser.add_argument("--gui", type=int, default=GUI_SCALE, help="GUI scale for this run; 0 is Auto")
     args = parser.parse_args(argv)
     built = sorted((ROOT / "mod/build/libs").glob("packforge-*.jar"), key=lambda p: p.stat().st_mtime)
     if not built:
@@ -127,6 +157,7 @@ def main(argv: list[str] | None = None) -> int:
         added, removed = sync(args.instance, jars)
         capture_off(args.instance / "minecraft")
         starter_quests(args.instance / "minecraft")
+        play_settings(args.instance, args.gui)
     except (ValueError, OSError) as error:
         print(f"✗ {error}", file=sys.stderr)
         return 1

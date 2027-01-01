@@ -54,8 +54,8 @@ mod-build:
 mod-install:        ## copy the jar into the pack's dev instance (EXIT=1 quits the game when the dump is done)
 	@python3 mod/modctl.py install --pack "$(PACK)" --auto "$(AUTO)" $(if $(EXIT),--exit,)
 
-workshop: mod-build   ## small instance for trying the creator tools, mods as in workshop/mods.toml; then start it
-	@python3 scripts/workshop.py
+workshop: mod-build   ## small instance for trying the creator tools, mods as in workshop/mods.toml; then start it; GUI=3 tries another GUI scale
+	@python3 scripts/workshop.py $(if $(GUI),--gui $(GUI))
 	@"/Applications/Prism Launcher.app/Contents/MacOS/prismlauncher" --launch PackForge-Workshop --show-window &
 
 mod-collect:

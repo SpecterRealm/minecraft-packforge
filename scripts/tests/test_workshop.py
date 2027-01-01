@@ -54,6 +54,17 @@ class WorkshopTest(unittest.TestCase):
         workshop.capture_off(self.instance / "minecraft")
         self.assertEqual(settings.read_text(), "delay=100\nauto=\n")
 
+    def test_play_settings_go_back_on_every_run_and_other_options_stay(self):
+        workshop.create(self.instance, self.source)
+        options = self.instance / "minecraft/options.txt"
+        options.parent.mkdir(parents=True, exist_ok=True)
+        options.write_text("guiScale:4\nfov:0.5\n")
+        workshop.play_settings(self.instance, workshop.GUI_SCALE)
+        self.assertIn("guiScale:2\nfov:0.5\n", options.read_text())
+        self.assertIn("MinecraftWinWidth=1920", (self.instance / "instance.cfg").read_text())
+        workshop.play_settings(self.instance, 3)
+        self.assertIn("guiScale:3\n", options.read_text())
+
     def test_starter_quests_do_not_overwrite_quests_made_in_the_game(self):
         game = self.instance / "minecraft"
         workshop.starter_quests(game)
