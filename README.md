@@ -83,6 +83,10 @@ The button over the Inventory page's grid switches between your storage and ever
 
 Each kind of recipe the game has loaded, with the machines that do it and everything it makes. Click a machine or a result to see how it is made; click an item in a recipe to look it up on the Items page. The game's own kinds come with their machines. For a mod's kind that shows none or the wrong one, **Set** lets you click any item to add or remove it, kept in `config/packforge/machines.json`. Brewing, composting, the anvil and other work done in code have no recipes to list.
 
+### The Combined page
+
+A trial of the Items and Machines pages as one, kept beside them until one way is picked. The left column chooses every item or one kind of recipe, which lists its machines, marked blue, and what it makes. The rest works as the Items page; naming a mod's machines is still done on the Machines page.
+
 ## Design guidance for the screen
 
 - **Show what changed.** Something new or reworked on the screen is listed in `creator/client/Changes.java`: its page gets an orange dot in the menu and the area a dashed orange box, until the developer ticks the box. An area that changes again gets a new id. Signed-off areas look ordinary. Which changes are signed off is each developer's own (`config/packforge/signed-off.json`), never part of a pack.

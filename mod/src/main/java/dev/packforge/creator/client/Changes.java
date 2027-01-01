@@ -41,7 +41,9 @@ final class Changes {
         new Change("inventory-empty-1", CrateScreen.INVENTORY, 59, 142, 114, 15,
             "Empty the hotbar, the inventory, or everything you have"),
         new Change("machines-page-1", CrateScreen.MACHINES, 0, 18, 356, 222,
-            "Each kind of recipe, the machines that do it, how they are made and what they make"));
+            "Each kind of recipe, the machines that do it, how they are made and what they make"),
+        new Change("combined-page-1", CrateScreen.COMBINED, 0, 18, 356, 222,
+            "A trial of Items and Machines as one page"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;
