@@ -31,7 +31,9 @@ final class Changes {
         new Change("items-apply-1", CrateScreen.ITEMS, 2, 194, 86, 44,
             "Apply to game takes the flagged items out of the recipes; Undo puts them back"),
         new Change("items-mods-1", CrateScreen.ITEMS, 3, 65, 84, 22,
-            "A drop-down of mods: tick one or several. Search also takes @mod"));
+            "A drop-down of mods: tick one or several. Search also takes @mod"),
+        new Change("search-shared-1", CrateScreen.GROUPS, 0, 0, 356, 18,
+            "The search keeps what you typed when you change pages"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

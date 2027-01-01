@@ -26,7 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The crate's screen: a menu of pages on the left, the search of the page in view across the top. The Crate page has
+ * The crate's screen: a menu of pages on the left, a search across the top that keeps its text from page to page. The Crate page has
  * the stores, quest filling and crafting; the Groups page sorts items.
  */
 public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
@@ -143,7 +143,15 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         return addRenderableWidget(widget);
     }
 
+    /** The search box across the top of a page. Every page has its own, and they share one text. */
+    private EditBox searchOf(int page) {
+        return page == GROUPS ? groups.search : page == GEAR ? gear.search : page == ITEMS ? items.search : search;
+    }
+
     private void tab(int next) {
+        // setting a box's text reruns its search and turns it back to its first page, so only where it differs
+        String typed = searchOf(shown).getValue();
+        if (!searchOf(next).getValue().equals(typed)) searchOf(next).setValue(typed);
         shown = next;
         menu.hidden = next != INVENTORY;
         setFocused(null);
