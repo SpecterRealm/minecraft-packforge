@@ -27,7 +27,7 @@ import java.util.Set;
 
 /** Putting items into groups for the item list, and going through the groups there are. */
 final class GroupTab {
-    private static final int COLUMNS = 9, ROWS = 8, IN_COLUMNS = 7, IN_ROWS = 5, GRID_Y = 72, IN_Y = 95;
+    private static final int COLUMNS = 9, ROWS = 8, IN_COLUMNS = 7, IN_ROWS = 4, GRID_Y = 72, IN_Y = 95;
 
     private final Groups groups = new Groups(FMLPaths.CONFIGDIR.get());
     private final Font font;
@@ -35,7 +35,8 @@ final class GroupTab {
     private List<ItemStack> found = List.of();
 
     private List<AllGroups.Info> known = List.of();
-    private final Map<String, String> grouped = new HashMap<>(); // item id to the name of a group that has it
+    private final Map<String, List<AllGroups.Info>> grouped = new HashMap<>(); // item id to the groups that have it
+    private Map<String, String> shown = Map.of(); // item id to the group made here that shows it
     private Set<String> done = Set.of();
 
     private AllGroups.Info viewing; // the saved group on the right, or null for a new one
@@ -60,7 +61,7 @@ final class GroupTab {
     private int x, y, top, inTop;
 
     private final List<AbstractWidget> widgets = new ArrayList<>();
-    private final Button choose, show, completed, save, delete, addAll, pickAll, remove, split;
+    private final Button choose, show, completed, save, delete, addAll, pickAll, remove, split, showHere;
     final EditBox name, search;
     final GroupList list;
 
@@ -82,7 +83,7 @@ final class GroupTab {
             filter();
         }).size(162, 18).build();
         completed = Button.builder(Component.empty(), b -> toggleCompleted()).size(130, 16).build();
-        save = Button.builder(Component.literal("Save"), b -> save()).size(64, 18).build();
+        save = Button.builder(Component.literal("Save"), b -> save(Set.of())).size(64, 18).build();
         delete = Button.builder(Component.literal("Delete"), b -> delete()).size(64, 18).build();
         addAll = Button.builder(Component.literal("Add all shown"), b -> {
             int before = items.size();
@@ -92,7 +93,9 @@ final class GroupTab {
         pickAll = Button.builder(Component.literal("Pick shown"), b -> pickShown()).size(80, 18).build();
         remove = Button.builder(Component.empty(), b -> removePicked()).size(64, 18).build();
         split = Button.builder(Component.literal("Split off"), b -> split()).size(64, 18).build();
-        widgets.addAll(List.of(search, show, addAll, choose, name, completed, save, delete, pickAll, remove, split));
+        showHere = Button.builder(Component.empty(), b -> showHere()).size(130, 16).build();
+        widgets.addAll(List.of(search, show, addAll, choose, name, completed, save, delete, pickAll, remove, split,
+            showHere));
         reload();
         open(null);
     }
@@ -101,7 +104,7 @@ final class GroupTab {
         this.x = x;
         this.y = y;
         int[][] at = {{8, 22}, {8, 40}, {7, 218}, {178, 22}, {178, 43}, {178, 62}, {178, 207}, {244, 207}, {90, 218},
-            {178, 187}, {244, 187}};
+            {178, 187}, {244, 187}, {178, 169}};
         for (int i = 0; i < widgets.size(); i++) {
             widgets.get(i).setX(x + at[i][0]);
             widgets.get(i).setY(y + at[i][1]);
@@ -122,7 +125,8 @@ final class GroupTab {
         known = AllGroups.load(groups, all);
         done = groups.done();
         grouped.clear();
-        known.forEach(g -> g.items().forEach(i -> grouped.putIfAbsent(i, g.name())));
+        known.forEach(g -> g.items().forEach(i -> grouped.computeIfAbsent(i, k -> new ArrayList<>()).add(g)));
+        shown = groups.shown();
         filter();
     }
 
@@ -168,6 +172,8 @@ final class GroupTab {
         remove.active = !picked.isEmpty();
         remove.setMessage(Component.literal(picked.isEmpty() ? "Remove" : "Remove " + picked.size()));
         split.active = !picked.isEmpty() && viewing != null;
+        showHere.active = !picked.isEmpty() && viewing != null;
+        showHere.setMessage(Component.literal(picked.isEmpty() ? "Show here" : "Show " + picked.size() + " here"));
         delete.setMessage(Component.literal(ours() && !viewing.replaces().isEmpty() ? "Revert" : "Delete"));
     }
 
@@ -219,12 +225,13 @@ final class GroupTab {
         for (int n = 3; taken(Groups.slug(fresh)); n++) fresh = base + " " + n;
         items.removeAll(moved);
         picked.clear();
-        if (!save()) {
+        if (!save(Set.of())) {
             items.addAll(moved);
             return;
         }
         try {
-            groups.save(new Groups.Group(Groups.slug(fresh), fresh, new LinkedHashSet<>(moved), ""));
+            groups.save(new Groups.Group(Groups.slug(fresh), fresh, new LinkedHashSet<>(moved), ""),
+                new LinkedHashSet<>(moved));
             apply();
             reload();
             open(find(Groups.id(Groups.slug(fresh))));
@@ -233,6 +240,25 @@ final class GroupTab {
             PackForge.LOG.warn("[PACKFORGE] could not save group {}", fresh, e);
             message = "Could not split: see the log";
         }
+    }
+
+    /** Saves the group and has it show the picked items, whichever other groups have them too. */
+    private void showHere() {
+        int count = picked.size();
+        if (save(new LinkedHashSet<>(picked))) message = count + " shown here";
+    }
+
+    /** The group that shows an item, where these files settle it; null where the viewer does. */
+    private AllGroups.Info owner(String item) {
+        List<AllGroups.Info> in = grouped.getOrDefault(item, List.of());
+        return in.stream().filter(g -> g.id().equals(shown.get(item))).findFirst()
+            .orElse(in.stream().filter(g -> g.source() == AllGroups.Source.MINE).findFirst().orElse(null));
+    }
+
+    private boolean elsewhere(String item) {
+        if (viewing == null || !viewing.items().contains(item)) return false;
+        AllGroups.Info owner = owner(item);
+        return owner != null && !owner.id().equals(viewing.id());
     }
 
     private boolean taken(String slug) {
@@ -250,7 +276,8 @@ final class GroupTab {
         refresh();
     }
 
-    private boolean save() {
+    /** {@code claim} names items this group is to show, besides those added since it was last saved. */
+    private boolean save(Set<String> claim) {
         // an edit of another's group is kept as one of ours that replaces it
         String replaces = ours() ? viewing.replaces() : viewing != null ? viewing.id() : "";
         String slug = ours() ? viewing.slug() : Groups.slug(viewing != null ? viewing.id() : name.getValue());
@@ -263,7 +290,10 @@ final class GroupTab {
             return false;
         }
         try {
-            groups.save(new Groups.Group(slug, name.getValue().strip(), items, replaces));
+            Set<String> added = new LinkedHashSet<>(items);
+            if (viewing != null) added.removeAll(viewing.items());
+            added.addAll(claim);
+            groups.save(new Groups.Group(slug, name.getValue().strip(), items, replaces), added);
             if (viewing != null && !ours() && done.contains(viewing.id())) {
                 groups.mark(Groups.id(slug), true);
                 groups.mark(viewing.id(), false);
@@ -340,14 +370,22 @@ final class GroupTab {
                 graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFE0453A);
             }
             graphics.renderItem(in.get(at), sx + 1, sy + 1);
+            if (elsewhere(AllGroups.id(in.get(at)))) { // faded: another group shows it
+                graphics.pose().pushPose();
+                graphics.pose().translate(0, 0, 200);
+                graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xB08B8B8B);
+                graphics.pose().popPose();
+            }
             if (over(mouseX, mouseY, sx, sy)) hovered = in.get(at);
         }
         if (!hovered.isEmpty() && !list.open) {
             List<Component> lines = new ArrayList<>();
             lines.add(hovered.getHoverName());
             lines.add(Component.literal(AllGroups.id(hovered)).withColor(0x999999));
-            String in_ = grouped.get(AllGroups.id(hovered));
-            if (in_ != null) lines.add(Component.literal("In group: " + in_).withColor(0xD9A441));
+            List<AllGroups.Info> in_ = grouped.getOrDefault(AllGroups.id(hovered), List.of());
+            in_.forEach(g -> lines.add(Component.literal("In: " + g.name()).withColor(0xD9A441)));
+            AllGroups.Info owner = in_.size() > 1 ? owner(AllGroups.id(hovered)) : null;
+            if (owner != null) lines.add(Component.literal("Shown in: " + owner.name()).withColor(0xB676F0));
             graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
         }
     }

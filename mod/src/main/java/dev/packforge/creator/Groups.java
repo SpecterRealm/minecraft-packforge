@@ -12,8 +12,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -59,7 +61,24 @@ public final class Groups {
         return out;
     }
 
-    public void save(Group group) throws IOException {
+    /**
+     * Which group shows an item that several have: item id to group id. A viewer that gives an item one place takes
+     * it from here; the groups themselves keep the item.
+     */
+    public Map<String, String> shown() {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (!Files.isRegularFile(shownFile())) return out;
+        try {
+            JsonParser.parseString(Files.readString(shownFile())).getAsJsonObject().entrySet()
+                .forEach(e -> out.put(e.getKey(), e.getValue().getAsString()));
+        } catch (IOException | RuntimeException e) {
+            PackForge.LOG.warn("[PACKFORGE] could not read {}", shownFile(), e);
+        }
+        return out;
+    }
+
+    /** {@code claim} names the items this group shows from now on: as a rule, those just added to it. */
+    public void save(Group group, Set<String> claim) throws IOException {
         JsonArray ids = new JsonArray();
         group.items().forEach(ids::add);
         JsonObject plain = new JsonObject();
@@ -67,7 +86,12 @@ public final class Groups {
         plain.add("items", ids);
         if (!group.replaces().isEmpty()) plain.addProperty("replaces", group.replaces());
         write(own.resolve(group.slug() + ".json"), plain);
-        for (GroupAdapter adapter : adapters) adapter.publish(group);
+
+        Map<String, String> shown = shown();
+        String id = id(group.slug());
+        shown.entrySet().removeIf(e -> e.getValue().equals(id) && !group.items().contains(e.getKey()));
+        claim.stream().filter(group.items()::contains).forEach(item -> shown.put(item, id));
+        publish(shown);
     }
 
     /** Removes the group; one it replaced comes back. */
@@ -77,7 +101,24 @@ public final class Groups {
         Files.deleteIfExists(own.resolve(slug + ".json"));
         for (GroupAdapter adapter : adapters) adapter.withdraw(group);
         mark(id(slug), false);
+        Map<String, String> shown = shown();
+        shown.values().removeIf(id(slug)::equals);
+        publish(shown);
     }
+
+    /** Writes every group made here again, since one change of place touches others. */
+    private void publish(Map<String, String> shown) throws IOException {
+        JsonObject places = new JsonObject();
+        shown.forEach(places::addProperty);
+        write(shownFile(), places);
+        for (Group group : mine()) {
+            Set<String> here = new LinkedHashSet<>(group.items());
+            here.removeIf(item -> !shown.getOrDefault(item, id(group.slug())).equals(id(group.slug())));
+            for (GroupAdapter adapter : adapters) adapter.publish(group, here);
+        }
+    }
+
+    private Path shownFile() { return own.resolveSibling("groups-shown.json"); }
 
     /** The ids of the groups marked as completed, whoever made them. */
     public Set<String> done() {

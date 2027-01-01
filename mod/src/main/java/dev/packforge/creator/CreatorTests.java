@@ -214,7 +214,7 @@ public final class CreatorTests {
             Groups groups = new Groups(config);
             String slug = Groups.slug("My Stairs!");
             groups.save(new Groups.Group(slug, "My Stairs!",
-                new java.util.LinkedHashSet<>(List.of("minecraft:oak_stairs", "minecraft:stone_stairs")), ""));
+                new java.util.LinkedHashSet<>(List.of("minecraft:oak_stairs", "minecraft:stone_stairs")), ""), java.util.Set.of());
             helper.assertTrue(slug.equals("my_stairs") && groups.mine().get(0).items().size() == 2, "not saved");
             var copy = com.google.gson.JsonParser.parseString(
                 Files.readString(config.resolve("collapsiblegroups/groups/custom_my_stairs.json"))).getAsJsonObject();
@@ -234,19 +234,35 @@ public final class CreatorTests {
             Files.writeString(packFile, "{\"id\": \"cpverdant_boats\", \"enabled\": true}");
             Path overrides = config.resolve("collapsiblegroups/enabled_overrides.json");
             groups.save(new Groups.Group("cpverdant_boats", "Boats",
-                new java.util.LinkedHashSet<>(List.of("minecraft:oak_boat")), "cpverdant_boats"));
+                new java.util.LinkedHashSet<>(List.of("minecraft:oak_boat")), "cpverdant_boats"), java.util.Set.of());
             helper.assertTrue(groups.mine().get(0).replaces().equals("cpverdant_boats")
                 && Files.readString(packFile).contains("\"enabled\": false") && !Files.exists(overrides),
                 "pack group left on");
             groups.delete("cpverdant_boats");
             helper.assertTrue(Files.readString(packFile).contains("\"enabled\": true"), "pack group left off");
             groups.save(new Groups.Group("colored_wool", "Wool",
-                new java.util.LinkedHashSet<>(List.of("minecraft:white_wool")), "__default_wool"));
+                new java.util.LinkedHashSet<>(List.of("minecraft:white_wool")), "__default_wool"), java.util.Set.of());
             var off = com.google.gson.JsonParser.parseString(Files.readString(overrides)).getAsJsonObject()
                 .getAsJsonObject("overrides");
             helper.assertTrue(off.has("__default_wool") && !off.get("__default_wool").getAsBoolean(), "built-in left on");
             groups.delete("colored_wool");
             helper.assertTrue(!Files.readString(overrides).contains("__default_wool"), "built-in left off");
+
+            // an item in two groups stays in both lists and is written for the one that shows it
+            var both = new java.util.LinkedHashSet<>(List.of("minecraft:oak_stairs", "minecraft:oak_slab"));
+            groups.save(new Groups.Group("first", "First", both, ""), both);
+            groups.save(new Groups.Group("second", "Second",
+                new java.util.LinkedHashSet<>(List.of("minecraft:oak_stairs")), ""), java.util.Set.of("minecraft:oak_stairs"));
+            Path first = config.resolve("collapsiblegroups/groups/custom_first.json");
+            helper.assertTrue(!Files.readString(first).contains("oak_stairs") && Files.readString(first).contains("oak_slab")
+                && groups.mine().get(0).items().size() == 2, "not moved: " + Files.readString(first));
+            groups.save(new Groups.Group("first", "First", both, ""), java.util.Set.of("minecraft:oak_stairs"));
+            helper.assertTrue(Files.readString(first).contains("oak_stairs")
+                && !Files.exists(config.resolve("collapsiblegroups/groups/custom_second.json")), "not claimed back");
+            groups.delete("first");
+            helper.assertTrue(Files.readString(config.resolve("collapsiblegroups/groups/custom_second.json"))
+                .contains("oak_stairs"), "not returned");
+            groups.delete("second");
 
             Session.filled("ABC", Kits.Mode.CRAFT, 3);
             String log = Files.readString(Session.file());

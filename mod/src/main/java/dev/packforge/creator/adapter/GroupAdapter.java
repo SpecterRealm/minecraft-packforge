@@ -16,8 +16,11 @@ public interface GroupAdapter {
     /** A group the mod has that was not made here. */
     record Found(String id, String name, boolean fromPack, Set<String> items) {}
 
-    /** Gives the mod the group, and switches off the one it replaces. */
-    void publish(Groups.Group group) throws IOException;
+    /**
+     * Gives the mod the group, and switches off the one it replaces. {@code items} are those the group shows: a group
+     * may hold more, which another group shows.
+     */
+    void publish(Groups.Group group, Set<String> items) throws IOException;
 
     /** Takes the group away again, and brings back the one it replaced. */
     void withdraw(Groups.Group group) throws IOException;

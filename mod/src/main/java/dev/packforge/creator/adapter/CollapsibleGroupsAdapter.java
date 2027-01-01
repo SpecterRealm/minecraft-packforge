@@ -36,10 +36,18 @@ public final class CollapsibleGroupsAdapter implements GroupAdapter {
         overrides = config.resolve("collapsiblegroups/enabled_overrides.json");
     }
 
+    /** An item goes to the highest of the groups that name it, so ours stand above the pack's and the built-in. */
+    private static final int PRIORITY = 100;
+
     @Override
-    public void publish(Groups.Group group) throws IOException {
+    public void publish(Groups.Group group, Set<String> items) throws IOException {
+        switchOff(group.replaces(), true);
+        if (items.isEmpty()) {
+            Files.deleteIfExists(file(group));
+            return;
+        }
         JsonArray nodes = new JsonArray();
-        for (String id : group.items()) {
+        for (String id : items) {
             JsonObject node = new JsonObject();
             node.addProperty("type", "item");
             node.addProperty("id", id);
@@ -52,6 +60,7 @@ public final class CollapsibleGroupsAdapter implements GroupAdapter {
         name.addProperty("fallback", group.name());
         copy.add("name", name);
         copy.addProperty("enabled", true);
+        copy.addProperty("priority", PRIORITY);
         if (nodes.size() == 1) {
             copy.add("filter", nodes.get(0));
         } else {
@@ -60,7 +69,6 @@ public final class CollapsibleGroupsAdapter implements GroupAdapter {
             copy.add("filter", any);
         }
         Groups.write(file(group), copy);
-        switchOff(group.replaces(), true);
     }
 
     @Override
