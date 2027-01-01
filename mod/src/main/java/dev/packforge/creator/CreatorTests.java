@@ -376,6 +376,22 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void whatIsInTheHandCanBeTakenOff(GameTestHelper helper) {
+        var player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        player.getInventory().clearContent();
+        player.getInventory().selected = 0;
+        CrateMenu menu = new CrateMenu(1, player.getInventory(), Crate.stash(player), new ArrayList<>());
+        menu.equip(player, Gear.Place.HAND, "minecraft:diamond_pickaxe");
+        menu.equip(player, Gear.Place.HAND, "");
+        helper.assertTrue(player.getMainHandItem().isEmpty()
+            && player.getInventory().getItem(9).is(Items.DIAMOND_PICKAXE), "the pickaxe went back into the hand");
+        helper.assertTrue(Gear.bare("Health") == 20 && Gear.bare("Mining speed") == 1 && Gear.bare("A hit of 10 does") == 10,
+            "wrong bare player: " + Gear.bare());
+        player.getInventory().clearContent();
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }

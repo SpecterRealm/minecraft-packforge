@@ -285,8 +285,31 @@ public class CrateMenu extends AbstractContainerMenu {
         if (!old.isEmpty() && at.slot.isArmor() && !slots.get(WORN + at.ordinal()).mayPickup(by)) return;
         by.setItemSlot(at.slot, next);
         boolean remade = !next.isEmpty() && old.getCount() == 1 && old.getComponentsPatch().isEmpty();
-        if (!old.isEmpty() && !remade && !by.getInventory().add(old)) store(old);
+        if (!old.isEmpty() && !remade) stow(by, old);
         broadcastChanges();
+    }
+
+    /**
+     * Puts what was taken off into the inventory, never into the hand it may have come from, or into storage with no
+     * room. A stack joins its like first.
+     */
+    private void stow(ServerPlayer by, ItemStack stack) {
+        var inventory = by.getInventory();
+        for (int i = 0; i < 36 && !stack.isEmpty(); i++) {
+            ItemStack there = inventory.getItem(i);
+            if (i == inventory.selected || !ItemStack.isSameItemSameComponents(there, stack)) continue;
+            int moved = Math.min(stack.getCount(), there.getMaxStackSize() - there.getCount());
+            there.grow(moved);
+            stack.shrink(moved);
+        }
+        // the rows above the hotbar first
+        for (int n = 0; n < 36 && !stack.isEmpty(); n++) {
+            int i = (n + 9) % 36;
+            if (i != inventory.selected && inventory.getItem(i).isEmpty()) {
+                inventory.setItem(i, stack.split(stack.getMaxStackSize()));
+            }
+        }
+        if (!stack.isEmpty()) store(stack);
     }
 
     /** Sets the level of an enchantment on what is in the place, 0 to take it off. */

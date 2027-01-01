@@ -106,6 +106,20 @@ public final class Gear {
         return out;
     }
 
+    /** The totals of a player with nothing on. */
+    public static Map<String, Double> bare() {
+        return totals(java.util.Collections.nCopies(Place.values().length, ItemStack.EMPTY));
+    }
+
+    /** What a bare player has of a stat the totals name, or null for a name no attribute has. */
+    public static Double bare(String stat) {
+        Double known = bare().get(stat);
+        if (known != null) return known;
+        return BuiltInRegistries.ATTRIBUTE.stream()
+            .filter(a -> net.minecraft.network.chat.Component.translatable(a.getDescriptionId()).getString().equals(stat))
+            .map(Attribute::getDefaultValue).findFirst().orElse(null);
+    }
+
     private static double total(double base, double[] parts) { return (base + parts[0]) * (1 + parts[1]) * parts[2]; }
 
     public static ItemEnchantments enchantments(ItemStack stack) {

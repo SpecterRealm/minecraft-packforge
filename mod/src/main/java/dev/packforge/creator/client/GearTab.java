@@ -46,7 +46,7 @@ final class GearTab {
     private int x, y, top, enchantTop, enchantY, lines;
     private List<Holder.Reference<Enchantment>> fits = List.of();
     final EditBox search;
-    private final Button takeOff;
+    private final Button takeOff, takeAll;
 
     GearTab(CrateMenu menu, Font font) {
         this.menu = menu;
@@ -54,7 +54,13 @@ final class GearTab {
         search = new EditBox(font, 0, 0, WIDTH, 16, Component.literal("Search gear"));
         search.setHint(Component.literal("Search gear"));
         search.setResponder(text -> filter());
-        takeOff = Button.builder(Component.literal("Take off"), b -> equip("")).size(80, 18)
+        takeAll = Button.builder(Component.literal("Take off all"), b -> {
+            for (Gear.Place at : Gear.Place.values()) {
+                if (!worn(at).isEmpty()) equip(at, "");
+            }
+        }).size(80, 18).tooltip(net.minecraft.client.gui.components.Tooltip.create(
+            Component.literal("Moves everything worn and held into your inventory"))).build();
+        takeOff = Button.builder(Component.literal("Take off"), b -> equip(place, "")).size(80, 18)
             .tooltip(net.minecraft.client.gui.components.Tooltip.create(
                 Component.literal("Moves what is there into your inventory"))).build();
     }
@@ -64,15 +70,18 @@ final class GearTab {
         this.y = y;
         search.setX(x);
         search.setY(y + 1);
-        takeOff.setX(x + 8);
-        takeOff.setY(y + 212);
+        takeOff.setX(x + (LEFT - 80) / 2);
+        takeOff.setY(y + 194);
+        takeAll.setX(x + (LEFT - 80) / 2);
+        takeAll.setY(y + 214);
         choose(place);
-        return List.of(search, takeOff);
+        return List.of(search, takeOff, takeAll);
     }
 
     void show(boolean visible) {
         search.visible = visible;
         takeOff.visible = visible;
+        takeAll.visible = visible;
     }
 
     void choose(Gear.Place next) {
@@ -112,12 +121,13 @@ final class GearTab {
         };
     }
 
-    private void equip(String item) {
-        PacketDistributor.sendToServer(new CratePackets.Equip(menu.containerId, place.ordinal(), item));
+    private void equip(Gear.Place at, String item) {
+        PacketDistributor.sendToServer(new CratePackets.Equip(menu.containerId, at.ordinal(), item));
     }
 
     void render(GuiGraphics graphics, int mouseX, int mouseY) {
         takeOff.active = !worn(place).isEmpty();
+        takeAll.active = all().stream().anyMatch(s -> !s.isEmpty());
         CrateScreen.panel(graphics, x, y + 18, LEFT, 222);
         CrateScreen.panel(graphics, x + LEFT, y + 18, MIDDLE - LEFT, 222);
         CrateScreen.panel(graphics, x + MIDDLE, y + 18, WIDTH - MIDDLE, 222);
@@ -152,8 +162,9 @@ final class GearTab {
     }
 
     /**
-     * The item's stats beside the player's totals. With the mouse on a choice, both show it in place of what is there,
-     * and what would change is green for better and red for worse. Returns where the next line goes.
+     * The item's stats beside the player's totals. A total is green where it is better than a bare player's and red
+     * where it is worse. With the mouse on a choice, both columns show it in place of what is there, and the colors say
+     * what would change instead. Returns where the next line goes.
      */
     private int stats(GuiGraphics graphics, ItemStack hovered, int mouseX, int mouseY) {
         ItemStack now = worn(place), shown = hovered.isEmpty() ? now : hovered;
@@ -170,6 +181,8 @@ final class GearTab {
         graphics.drawString(font, "You", right - font.width("You"), line, 0x666666, false);
         boolean overYou = mouseX >= right - 30 && mouseX < right && mouseY >= line - 1 && mouseY < line + 9;
         line += 11;
+        String rowTip = null;
+        List<Component> row = new ArrayList<>();
 
         List<ItemStack> before = all(), after = new ArrayList<>(before);
         if (!hovered.isEmpty()) after.set(place.ordinal(), hovered);
@@ -196,8 +209,15 @@ final class GearTab {
             Double total = with.get(stat);
             if (total != null) {
                 String text = number(total);
-                double change = total - without.getOrDefault(stat, total);
+                Double bare = Gear.bare(stat);
+                double change = hovered.isEmpty() ? total - (bare == null ? total : bare)
+                    : total - without.getOrDefault(stat, total);
                 graphics.drawString(font, text, right - font.width(text), line, color(stat, change), false);
+                if (bare != null && mouseX >= left && mouseX < right && mouseY >= line - 1 && mouseY < line + 9) {
+                    rowTip = stat;
+                    row.add(Component.literal(stat + ": " + text));
+                    row.add(Component.literal("Bare player: " + number(bare)).withColor(0x999999));
+                }
             }
             if (value == null && mine.containsKey(stat + " x")) {
                 String text = "x" + number(1 + mine.get(stat + " x"));
@@ -205,6 +225,7 @@ final class GearTab {
             }
             line += 10;
         }
+        if (rowTip != null) graphics.renderComponentTooltip(font, row, mouseX, mouseY);
         if (overYou) {
             List<Component> all = new ArrayList<>(List.of(Component.literal("You, in everything worn and held")));
             for (ItemStack stack : after) {
@@ -301,7 +322,7 @@ final class GearTab {
         int column = (int) Math.floor((mouseX - x - LEFT - 5) / 18), row = (int) Math.floor((mouseY - y - GRID_Y + 2) / 18);
         if (column < 0 || column >= COLUMNS || row < 0 || row >= ROWS) return false;
         int at = (top + row) * COLUMNS + column;
-        if (at < found.size()) equip(BuiltInRegistries.ITEM.getKey(found.get(at).getItem()).toString());
+        if (at < found.size()) equip(place, BuiltInRegistries.ITEM.getKey(found.get(at).getItem()).toString());
         return true;
     }
 

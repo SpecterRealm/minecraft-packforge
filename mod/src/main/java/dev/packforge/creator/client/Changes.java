@@ -18,8 +18,10 @@ final class Changes {
     private record Change(String id, int page, int x, int y, int width, int height, String note) {}
 
     private static final List<Change> ALL = List.of(
-        new Change("gear-column-1", CrateScreen.GEAR, 192, 20, 162, 218,
-            "One column for the item's stats, your totals and its modifiers, in place of the two switches"));
+        new Change("gear-takeoff-1", CrateScreen.GEAR, 2, 188, 86, 48,
+            "Take off is centered and works for what is in the hand; Take off all is new"),
+        new Change("gear-colors-1", CrateScreen.GEAR, 192, 20, 162, 218,
+            "Your totals are green or red against a bare player; point at a line to see the bare number"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;
