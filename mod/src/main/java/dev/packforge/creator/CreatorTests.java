@@ -531,6 +531,15 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void captureSkipsModsThatAreNotInstalled(GameTestHelper helper) {
+        var ids = dev.packforge.export.Exporters.ids();
+        helper.assertTrue(ids.contains("items"), "the game's own data is still captured: " + ids);
+        helper.assertFalse(ids.contains("emc"), "ProjectE is not installed");
+        helper.assertFalse(ids.contains("generators"), "Cobble Gen Galore is not installed");
+        helper.succeed();
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }
