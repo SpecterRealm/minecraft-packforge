@@ -29,6 +29,8 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -39,17 +41,23 @@ import java.util.stream.Collectors;
  * shows how it is made and a right click what it is used in.
  */
 final class ItemsTab {
-    private static final int COLUMNS = 6, ROWS = 10, LEFT = 90, MIDDLE = 208, WIDTH = 356, TABS = 7;
+    private static final int COLUMNS = 6, ROWS = 10, LEFT = 90, MIDDLE = 208, WIDTH = 356, TABS = 5;
     private static final int GRID_Y = 24, PAGER_Y = 214;
-    private static final int STEP_Y = 46, TABS_Y = 66, WAY_Y = 86, LAYOUT_Y = 106, FACTS_Y = 176;
+    private static final int VIEWS_Y = 46, TABS_Y = 69, WAY_Y = 89, LAYOUT_Y = 108, FACTS_Y = 176;
+    /** The three lists of recipes of an item: those that make it, that use it, and that it makes as a machine. */
+    private static final int MADE = 0, USED = 1, MAKES = 2;
+    private static final String[] VIEWS = {"Made", "Used", "Makes"};
 
-    /** An item looked at, and which of its two lists of recipes. */
-    private record Seen(Item item, boolean used) {}
+    /** An item looked at, and which of its lists of recipes. */
+    private record Seen(Item item, int view) {}
+
+    /** One slot over the recipes: they are told apart by machine, or, for what the item makes, by kind. */
+    private record Tab(String key, ItemStack icon, String name) {}
 
     private static final List<Seen> history = new ArrayList<>();
     private static int here = -1;
     private static ItemStack chosen = ItemStack.EMPTY;
-    private static boolean used;
+    private static int view;
     private static boolean flaggedOnly;
     private static final Set<String> modsChosen = new HashSet<>();
     /** The chosen kind of recipe, or nothing for every item. */
@@ -64,6 +72,7 @@ final class ItemsTab {
         .map(ItemStack::new).toList();
     private List<ItemStack> found = all;
     private Recipes recipes = new Recipes(List.of(), List.of());
+    private List<Recipes.Use> runs = List.of();
     private Uses uses = new Uses(List.of(), List.of(), List.of());
     private int x, y, page, tab, way;
     private boolean picking;
@@ -132,6 +141,7 @@ final class ItemsTab {
         recipeList().stream().map(RecipeHolder::value).filter(r -> Machines.type(r).equals(kind)).findFirst()
             .ifPresent(sample -> new Machines(FMLPaths.CONFIGDIR.get()).toggle(sample, machine.getItem()));
         readJobs();
+        read();
     }
 
     private static String kindName(String type) {
@@ -164,8 +174,8 @@ final class ItemsTab {
     private void turn(int by) { page = Math.floorMod(page + by, pages()); }
 
     /** Looks at an item, and remembers it for the way back. */
-    void open(ItemStack stack, boolean uses) {
-        Seen next = new Seen(stack.getItem(), uses);
+    void open(ItemStack stack, int list) {
+        Seen next = new Seen(stack.getItem(), list);
         if (here < 0 || !history.get(here).equals(next)) {
             history.subList(here + 1, history.size()).clear();
             history.add(next);
@@ -183,7 +193,7 @@ final class ItemsTab {
 
     private void show(Seen seen) {
         chosen = new ItemStack(seen.item());
-        used = seen.used();
+        view = seen.view();
         tab = 0;
         way = 0;
         read();
@@ -197,24 +207,37 @@ final class ItemsTab {
             .map(key -> BuiltInRegistries.ITEM.get(ResourceLocation.parse(key))).collect(Collectors.toSet());
         recipes = Recipes.of(chosen.getItem(), recipeList(), client.level.registryAccess(), removed);
         uses = Uses.of(chosen);
+        runs = Recipes.ofKinds(jobs.stream()
+                .filter(j -> j.machines().stream().anyMatch(m -> m.is(chosen.getItem())))
+                .map(Machines.Job::type).collect(Collectors.toSet()),
+            recipeList(), client.level.registryAccess());
     }
 
-    private List<Recipes.Use> list() { return used ? recipes.uses() : recipes.makes(); }
+    private List<Recipes.Use> list(int which) {
+        return which == USED ? recipes.uses() : which == MAKES ? runs : recipes.makes();
+    }
 
-    /** What the listed recipes are made in, one of each. */
-    private List<ItemStack> machines() {
-        List<ItemStack> out = new ArrayList<>();
-        for (var recipe : list()) {
-            if (out.stream().noneMatch(m -> m.is(recipe.machine().getItem()))) out.add(recipe.machine());
+    private String tabOf(Recipes.Use recipe) {
+        return view == MAKES ? recipe.type() : id(recipe.machine()).toString();
+    }
+
+    /** One tab for each thing the listed recipes differ by. */
+    private List<Tab> tabs() {
+        Map<String, Tab> out = new LinkedHashMap<>();
+        for (var recipe : list(view)) {
+            out.computeIfAbsent(tabOf(recipe), key -> view == MAKES
+                ? new Tab(key, recipe.result(), kindName(key))
+                : new Tab(key, recipe.machine(), recipe.machine().getHoverName().getString()));
+            if (out.size() == TABS) break;
         }
-        return out.stream().limit(TABS).toList();
+        return List.copyOf(out.values());
     }
 
     private List<Recipes.Use> ways() {
-        var machines = machines();
-        if (machines.isEmpty()) return List.of();
-        Item machine = machines.get(Math.min(tab, machines.size() - 1)).getItem();
-        return list().stream().filter(r -> r.machine().is(machine)).toList();
+        var tabs = tabs();
+        if (tabs.isEmpty()) return List.of();
+        String key = tabs.get(Math.min(tab, tabs.size() - 1)).key();
+        return list(view).stream().filter(r -> tabOf(r).equals(key)).toList();
     }
 
     /** Of the items that fit a slot, the one showing now: they take turns. */
@@ -247,7 +270,7 @@ final class ItemsTab {
             else if (machine(stack)) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF6F9FD8);
             graphics.renderItem(stack, sx + 1, sy + 1);
             if (over(mouseX, mouseY, sx, sy)) {
-                tip.add(stack.getHoverName());
+                tip.addAll(Tips.item(stack));
                 if (naming) {
                     tip.add(Component.literal(machine(stack) ? "Click to take it off the machines"
                         : "Click to add it as a machine").withColor(0x999999));
@@ -336,7 +359,7 @@ final class ItemsTab {
         filter();
         // choosing a kind shows its first machine
         Machines.Job job = job();
-        if (job != null && !job.machines().isEmpty()) open(job.machines().get(0), false);
+        if (job != null && !job.machines().isEmpty()) open(job.machines().get(0), MADE);
         return true;
     }
 
@@ -352,34 +375,51 @@ final class ItemsTab {
         text(graphics, id(chosen).toString(), left, right, y + 34, 0x6A2A9E);
         List<String> facts = facts();
         if (mouseX >= left && mouseX < right && mouseY >= y + 24 && mouseY < y + 44) {
-            tip.add(chosen.getHoverName());
+            tip.addAll(Tips.item(chosen));
             facts.forEach(f -> tip.add(Component.literal(f).withColor(0xAAAAAA)));
         }
 
-        CrateScreen.flat(graphics, font, left, y + STEP_Y, 18, "<-", mouseX, mouseY);
-        CrateScreen.flat(graphics, font, left + 20, y + STEP_Y, 18, "->", mouseX, mouseY);
-        CrateScreen.flat(graphics, font, left + 42, y + STEP_Y, 45,
-            "Made " + recipes.makes().size(), mouseX, mouseY);
-        CrateScreen.flat(graphics, font, left + 89, y + STEP_Y, 45,
-            "Used " + recipes.uses().size(), mouseX, mouseY);
-        // a purple line under the list in view
-        int shownAt = left + (used ? 89 : 42);
-        graphics.fill(shownAt, y + STEP_Y + 16, shownAt + 45, y + STEP_Y + 18, 0xFF8034C4);
+        CrateScreen.flat(graphics, font, right - 38, y + TABS_Y + 1, 18, "<-", mouseX, mouseY);
+        CrateScreen.flat(graphics, font, right - 18, y + TABS_Y + 1, 18, "->", mouseX, mouseY);
+        for (int i = 0; i < VIEWS.length; i++) {
+            int sx = left + i * 45, sy = y + VIEWS_Y;
+            boolean over = mouseX >= sx && mouseX < sx + 44 && mouseY >= sy && mouseY < sy + 22;
+            graphics.fill(sx, sy, sx + 44, sy + 22, 0xFF000000);
+            graphics.fill(sx + 1, sy + 1, sx + 43, sy + 21, over ? 0xFF8034C4 : 0xFF6F6F6F);
+            // a purple line under the list in view
+            if (i == view) graphics.fill(sx, sy + 20, sx + 44, sy + 22, 0xFFB676F0);
+            String count = String.valueOf(list(i).size());
+            graphics.drawString(font, VIEWS[i], sx + (44 - font.width(VIEWS[i])) / 2, sy + 3, 0xFFFFFF, false);
+            graphics.drawString(font, count, sx + (44 - font.width(count)) / 2, sy + 12, 0xFFFFFF, false);
+            if (over) {
+                tip.add(Component.literal(i == MADE ? "Recipes that make it"
+                    : i == USED ? "Recipes it goes into" : "Recipes it makes as a machine"));
+            }
+        }
 
-        var machines = machines();
+        var tabs = tabs();
         var ways = ways();
         if (ways.isEmpty()) {
-            graphics.drawString(font, used ? "No recipe uses it" : "No recipe makes it", left, y + TABS_Y + 4,
-                0x404040, false);
+            graphics.drawString(font, view == USED ? "No recipe uses it" : view == MAKES ? "It makes nothing"
+                : "No recipe makes it", left, y + TABS_Y + 4, 0x404040, false);
         } else {
-            for (int i = 0; i < machines.size(); i++) {
+            for (int i = 0; i < tabs.size(); i++) {
                 int sx = left + i * 19;
+                // one kind is better named than pictured by something it makes
+                if (view == MAKES && tabs.size() == 1) {
+                    graphics.drawString(font, font.plainSubstrByWidth(tabs.get(0).name(), 92), left, y + TABS_Y + 5,
+                        0x404040, false);
+                    break;
+                }
                 CrateScreen.slot(graphics, sx, y + TABS_Y);
                 if (i == tab) graphics.fill(sx + 1, y + TABS_Y + 1, sx + 17, y + TABS_Y + 17, 0xFFB676F0);
-                graphics.renderItem(machines.get(i), sx + 1, y + TABS_Y + 1);
+                graphics.renderItem(tabs.get(i).icon(), sx + 1, y + TABS_Y + 1);
                 if (over(mouseX, mouseY, sx, y + TABS_Y)) {
-                    tip.add(machines.get(i).getHoverName());
-                    tip.add(Component.literal("Right-click to look this up").withColor(0x999999));
+                    tip.add(Component.literal(tabs.get(i).name()));
+                    if (view != MAKES) {
+                        tip.add(Tips.mod(tabs.get(i).icon()));
+                        tip.add(Component.literal("Right-click to look this up").withColor(0x999999));
+                    }
                 }
             }
             way = Math.floorMod(way, ways.size());
@@ -399,7 +439,7 @@ final class ItemsTab {
             item(graphics, recipe.result(), left + 90, y + LAYOUT_Y + 18, mouseX, mouseY, tip);
             graphics.drawString(font, recipe.shape().isEmpty() ? capital(recipe.kind()) : recipe.shape(), left,
                 y + LAYOUT_Y + 58, 0x666666, false);
-            if (used && recipe.breaks()) {
+            if (view == USED && recipe.breaks()) {
                 graphics.drawString(font, "Would break", right - font.width("Would break"), y + LAYOUT_Y + 58,
                     0x8A1C12, false);
             }
@@ -436,7 +476,7 @@ final class ItemsTab {
         if (stack.isEmpty()) return;
         graphics.renderItem(stack, sx + 1, sy + 1);
         graphics.renderItemDecorations(font, stack, sx + 1, sy + 1);
-        if (over(mouseX, mouseY, sx, sy)) tip.add(stack.getHoverName());
+        if (over(mouseX, mouseY, sx, sy)) tip.addAll(Tips.item(stack));
     }
 
     /** What the item is and does, in a few lines. */
@@ -493,12 +533,12 @@ final class ItemsTab {
             if (naming) {
                 name(picked);
             } else if (!picking) {
-                open(picked, button == 1);
+                open(picked, button == 1 ? USED : MADE);
                 // what the chosen kind makes opens on that kind's recipes
                 Machines.Job job = job();
-                var tabs = machines();
-                for (int i = 0; job != null && !used && i < tabs.size(); i++) {
-                    Item tabbed = tabs.get(i).getItem();
+                var tabs = tabs();
+                for (int i = 0; job != null && view == MADE && i < tabs.size(); i++) {
+                    Item tabbed = tabs.get(i).icon().getItem();
                     if (job.machines().stream().anyMatch(m -> m.is(tabbed))) tab = i;
                 }
             } else if (!picked.is(chosen.getItem())) {
@@ -517,15 +557,17 @@ final class ItemsTab {
     private boolean detailClicked(double mouseX, double mouseY, int button) {
         int left = x + MIDDLE + 7, right = x + WIDTH - 7;
         if (mouseX < left || mouseX >= right) return false;
-        if (button(mouseX, mouseY, left, y + STEP_Y, 18)) { step(-1); return true; }
-        if (button(mouseX, mouseY, left + 20, y + STEP_Y, 18)) { step(1); return true; }
-        if (button(mouseX, mouseY, left + 42, y + STEP_Y, 45)) { open(chosen, false); return true; }
-        if (button(mouseX, mouseY, left + 89, y + STEP_Y, 45)) { open(chosen, true); return true; }
-        var machines = machines();
-        for (int i = 0; i < machines.size(); i++) {
+        if (button(mouseX, mouseY, right - 38, y + TABS_Y + 1, 18)) { step(-1); return true; }
+        if (button(mouseX, mouseY, right - 18, y + TABS_Y + 1, 18)) { step(1); return true; }
+        if (mouseY >= y + VIEWS_Y && mouseY < y + VIEWS_Y + 22) {
+            open(chosen, Math.min(MAKES, (int) ((mouseX - left) / 45)));
+            return true;
+        }
+        var tabs = tabs();
+        for (int i = 0; i < tabs.size(); i++) {
             if (!over(mouseX, mouseY, left + i * 19, y + TABS_Y)) continue;
-            if (button == 1) {
-                open(machines.get(i), false);
+            if (button == 1 && view != MAKES) {
+                open(tabs.get(i).icon(), MADE);
             } else {
                 tab = i;
                 way = 0;
@@ -540,12 +582,12 @@ final class ItemsTab {
             for (int i = 0; i < Recipes.SLOTS; i++) {
                 ItemStack in = turnOf(recipe.slots().get(i));
                 if (!in.isEmpty() && over(mouseX, mouseY, left + i % 3 * 18, y + LAYOUT_Y + i / 3 * 18)) {
-                    open(in, button == 1);
+                    open(in, button == 1 ? USED : MADE);
                     return true;
                 }
             }
             if (!recipe.result().isEmpty() && over(mouseX, mouseY, left + 90, y + LAYOUT_Y + 18)) {
-                open(recipe.result(), button == 1);
+                open(recipe.result(), button == 1 ? USED : MADE);
                 return true;
             }
         }

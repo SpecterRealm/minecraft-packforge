@@ -1,5 +1,6 @@
 package dev.packforge.creator.client;
 
+import net.minecraft.client.gui.screens.Screen;
 import dev.packforge.creator.CrateMenu;
 import dev.packforge.creator.CratePackets;
 import dev.packforge.creator.Gear;
@@ -162,7 +163,9 @@ final class GearTab {
         }
         for (Gear.Place at : Gear.Place.values()) {
             if (over(mouseX, mouseY, x + 7, y + SLOT_Y[at.ordinal()]) && !worn(at).isEmpty()) {
-                graphics.renderTooltip(font, worn(at), mouseX, mouseY);
+                List<Component> lines = new ArrayList<>(Screen.getTooltipFromItem(Minecraft.getInstance(), worn(at)));
+                lines.add(Tips.mod(worn(at)));
+                graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
             }
         }
         pager(graphics, mouseX, mouseY);

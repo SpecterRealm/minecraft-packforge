@@ -35,7 +35,9 @@ final class Changes {
         new Change("inventory-empty-1", CrateScreen.INVENTORY, 59, 142, 114, 15,
             "Empty the hotbar, the inventory, or everything you have"),
         new Change("items-merged-1", CrateScreen.ITEMS, 0, 18, 356, 222,
-            "Items and Machines are one page, with Set machines in the left column"));
+            "Items and Machines are one page, with Set machines in the left column"),
+        new Change("items-makes-1", CrateScreen.ITEMS, 210, 20, 144, 218,
+            "Makes lists what a machine makes; tooltips name the mod"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

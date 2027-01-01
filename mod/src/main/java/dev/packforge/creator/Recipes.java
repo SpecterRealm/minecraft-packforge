@@ -42,17 +42,37 @@ public record Recipes(List<Use> makes, List<Use> uses) {
             boolean made = !result.isEmpty() && result.is(item);
             boolean used = uses(recipe, stack);
             if (!made && !used) continue;
-            var kind = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
-            String shape = recipe instanceof ShapedRecipe ? "Shaped"
-                : recipe instanceof CraftingRecipe ? "Shapeless" : "";
-            Use use = new Use(holder.id().toString(), Machines.type(recipe), kind == null ? "" : kind.getPath().replace('_', ' '), shape,
-                recipe.getToastSymbol(), result, layout(recipe), used && breaks(recipe, item, removed));
+            Use use = use(holder, result, used && breaks(recipe, item, removed));
             if (made) makes.add(use);
             if (used) uses.add(use);
         }
         uses.sort(Comparator.comparing((Use u) -> !u.breaks()).thenComparing(Use::id));
         makes.sort(Comparator.comparing(Use::id));
         return new Recipes(makes, uses);
+    }
+
+    private static Use use(RecipeHolder<?> holder, ItemStack result, boolean breaks) {
+        var recipe = holder.value();
+        var kind = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
+        String shape = recipe instanceof ShapedRecipe ? "Shaped"
+            : recipe instanceof CraftingRecipe ? "Shapeless" : "";
+        return new Use(holder.id().toString(), Machines.type(recipe),
+            kind == null ? "" : kind.getPath().replace('_', ' '), shape, recipe.getToastSymbol(), result,
+            layout(recipe), breaks);
+    }
+
+    /** Every recipe of these kinds that makes something: what a machine of theirs can make. */
+    public static List<Use> ofKinds(Set<String> types, Collection<RecipeHolder<?>> all,
+                                    HolderLookup.Provider registries) {
+        List<Use> out = new ArrayList<>();
+        if (types.isEmpty()) return out;
+        for (RecipeHolder<?> holder : all) {
+            if (!types.contains(Machines.type(holder.value()))) continue;
+            ItemStack result = holder.value().getResultItem(registries);
+            if (!result.isEmpty()) out.add(use(holder, result, false));
+        }
+        out.sort(Comparator.comparing(Use::id));
+        return out;
     }
 
     /** A smithing recipe lists no ingredients; it only answers whether an item fits a slot. */

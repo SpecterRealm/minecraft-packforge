@@ -210,7 +210,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
                 ? "Every item of the game. Click for your storage" : "Your storage. Click for every item"),
                 mouseX, mouseY);
         } else if (!listed.isEmpty() && menu.getCarried().isEmpty()) {
-            graphics.renderTooltip(font, listed, mouseX, mouseY);
+            graphics.renderComponentTooltip(font, getTooltipFromContainerItem(listed), mouseX, mouseY);
         }
     }
 
@@ -401,6 +401,14 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         graphics.fill(x + 1, y + 1, x + width - 1, y + 15, over ? 0xFF8034C4 : 0xFF6F6F6F);
         String fits = font.plainSubstrByWidth(text, width - 6);
         graphics.drawString(font, fits, x + (width - font.width(fits)) / 2, y + 4, 0xFFFFFF, false);
+    }
+
+    /** The game's own tooltip for what is in a slot, and the mod it comes from. */
+    @Override
+    protected List<Component> getTooltipFromContainerItem(ItemStack stack) {
+        List<Component> lines = new ArrayList<>(super.getTooltipFromContainerItem(stack));
+        lines.add(Tips.mod(stack));
+        return lines;
     }
 
     @Override

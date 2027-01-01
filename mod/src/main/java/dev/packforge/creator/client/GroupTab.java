@@ -383,7 +383,7 @@ final class GroupTab {
         }
         if (!hovered.isEmpty() && !list.open) {
             List<Component> lines = new ArrayList<>();
-            lines.add(hovered.getHoverName());
+            lines.addAll(Tips.item(hovered));
             lines.add(Component.literal(AllGroups.id(hovered)).withColor(0x999999));
             List<AllGroups.Info> in_ = grouped.getOrDefault(AllGroups.id(hovered), List.of());
             in_.forEach(g -> lines.add(Component.literal("In: " + g.name()).withColor(0xD9A441)));
