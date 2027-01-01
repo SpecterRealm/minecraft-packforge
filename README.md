@@ -85,7 +85,7 @@ Each kind of recipe the game has loaded, with the machines that do it and everyt
 
 ### The Combined page
 
-A trial of the Items and Machines pages as one, kept beside them until one way is picked. The left column chooses every item or one kind of recipe, which lists its machines, marked blue, and what it makes. The rest works as the Items page; naming a mod's machines is still done on the Machines page.
+A trial of the Items and Machines pages as one, kept beside them until one way is picked. The left column chooses every item or one kind of recipe, which lists its machines, marked blue, and what it makes. A second click on a kind turns it off. The rest works as the Items page; naming a mod's machines is still done on the Machines page.
 
 ## Design guidance for the screen
 

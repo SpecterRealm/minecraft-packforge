@@ -225,7 +225,7 @@ final class ItemsTab {
         } else {
         CrateScreen.flat(graphics, font, x + 6, y + 24, LEFT - 12, (flaggedOnly ? "" : "> ") + "All items", mouseX, mouseY);
         CrateScreen.flat(graphics, font, x + 6, y + 42, LEFT - 12,
-            (flaggedOnly ? "> " : "") + "Flagged " + removals.all().size(), mouseX, mouseY);
+            (flaggedOnly ? "> " : "") + "To remove " + removals.all().size(), mouseX, mouseY);
         CrateScreen.flat(graphics, font, x + 6, y + 68, LEFT - 12, font.plainSubstrByWidth(mods.label(), LEFT - 16), mouseX, mouseY);
         graphics.drawString(font, found.size() + (found.size() == 1 ? " item" : " items"), x + 8, y + 90, 0x666666, false);
         }
@@ -279,7 +279,7 @@ final class ItemsTab {
         CrateScreen.flat(graphics, font, x + 6, y + 24, LEFT - 12,
             font.plainSubstrByWidth(mods.label(), LEFT - 16), mouseX, mouseY);
         CrateScreen.flat(graphics, font, x + 6, y + 42, LEFT - 12,
-            (flaggedOnly ? "> " : "") + "Flagged " + removals.all().size(), mouseX, mouseY);
+            (flaggedOnly ? "> " : "") + "To remove " + removals.all().size(), mouseX, mouseY);
         kindTop = Math.max(0, Math.min(kindTop, jobs.size() + 1 - KINDS));
         for (int i = 0; i < KINDS && kindTop + i <= jobs.size(); i++) {
             var job = kindTop + i == 0 ? null : jobs.get(kindTop + i - 1);
@@ -314,7 +314,9 @@ final class ItemsTab {
         if (mouseX >= x + LEFT || mouseY < y + KIND_Y || mouseY >= y + KIND_Y + KINDS * KIND || at > jobs.size()) {
             return false;
         }
-        kind = at == 0 ? "" : jobs.get(at - 1).type();
+        String picked = at == 0 ? "" : jobs.get(at - 1).type();
+        // a second click on the chosen kind turns it off
+        kind = picked.equals(kind) ? "" : picked;
         picking = false;
         filter();
         // choosing a kind shows its first machine
