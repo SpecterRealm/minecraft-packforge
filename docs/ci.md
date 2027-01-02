@@ -24,6 +24,8 @@ bash scripts/test.sh
 
 `scripts/test.sh` runs every folder that holds `tests/test_*.py`, so a new module's tests run in CI without a pipeline change. Tests that need a cp-verdant checkout skip unless `CP_VERDANT_ROOT` is set.
 
+Neither script looks at files that git ignores, such as `workspace/`. The image has no git, so `scripts/list_files.py` reads the `.gitignore` files there.
+
 Lint is stdlib only (the image installs nothing): every Python file compiles, every `*.sh` parses with `bash -n`, and the Woodpecker files escape shell dollar signs (`scripts/lint_woodpecker.py`; Woodpecker substitutes `$name` and `${...}` everywhere in the file, comments included, LAB-1749). A single `$` is allowed only before `CI_*` variables.
 
 ## Releasing
