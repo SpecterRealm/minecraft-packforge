@@ -4,6 +4,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -38,6 +40,20 @@ public final class Gear {
 
     private Gear() {}
 
+    /** What a beacon gives, each up to the level it can give it. */
+    public enum Beacon {
+        SPEED(MobEffects.MOVEMENT_SPEED, 2), HASTE(MobEffects.DIG_SPEED, 2), RESISTANCE(MobEffects.DAMAGE_RESISTANCE, 2),
+        JUMP(MobEffects.JUMP, 2), STRENGTH(MobEffects.DAMAGE_BOOST, 2), REGENERATION(MobEffects.REGENERATION, 1);
+
+        public final Holder<MobEffect> effect;
+        public final int most;
+
+        Beacon(Holder<MobEffect> effect, int most) {
+            this.effect = effect;
+            this.most = most;
+        }
+    }
+
     /**
      * Whether the item is offered for the place. Armor goes where the game lets it; the hand takes tools and weapons,
      * which are the items that wear out or hit harder than a fist; the off hand takes anything.
@@ -61,6 +77,11 @@ public final class Gear {
      * modifiers, the mining speed of the tool in hand, and what a hit of 10 does through the armor and Protection.
      */
     public static Map<String, Double> totals(List<ItemStack> worn) {
+        return totals(worn, Map.of());
+    }
+
+    /** The same under the beacon effects switched on, each at its level. */
+    public static Map<String, Double> totals(List<ItemStack> worn, Map<Beacon, Integer> effects) {
         record Sum(double[] parts) {}
         Map<Holder<Attribute>, Sum> sums = new LinkedHashMap<>();
         for (Place place : Place.values()) {
@@ -73,6 +94,14 @@ public final class Gear {
                 }
             });
         }
+        effects.forEach((beacon, level) -> beacon.effect.value().createModifiers(level - 1, (attribute, modifier) -> {
+            double[] p = sums.computeIfAbsent(attribute, a -> new Sum(new double[] {0, 0, 1})).parts();
+            switch (modifier.operation()) {
+                case ADD_VALUE -> p[0] += modifier.amount();
+                case ADD_MULTIPLIED_BASE -> p[1] += modifier.amount();
+                case ADD_MULTIPLIED_TOTAL -> p[2] *= 1 + modifier.amount();
+            }
+        }));
         java.util.function.BiFunction<Holder<Attribute>, Double, Double> total = (attribute, base) -> {
             Sum sum = sums.remove(attribute);
             return sum == null ? base : (base + sum.parts()[0]) * (1 + sum.parts()[1]) * sum.parts()[2];
@@ -91,7 +120,9 @@ public final class Gear {
         var tool = worn.get(Place.HAND.ordinal()).get(DataComponents.TOOL);
         double mining = tool == null ? 1 : tool.rules().stream().flatMap(r -> r.speed().stream())
             .max(Float::compare).orElse(1f);
-        out.put("Mining speed", mining > 1 ? mining + efficiency : mining);
+        // Haste and what it does to digging are code, not an attribute
+        out.put("Mining speed", (mining > 1 ? mining + efficiency : mining)
+            * (1 + 0.2 * effects.getOrDefault(Beacon.HASTE, 0)));
 
         int protection = 0;
         for (Place place : Place.values()) {
@@ -101,7 +132,10 @@ public final class Gear {
             }
         }
         double blocked = Math.min(20, Math.max(armor / 5, armor - 10 / (2 + toughness / 4))) / 25;
-        out.put("A hit of 10 does", 10 * (1 - blocked) * (1 - Math.min(20, protection) / 25.0));
+        out.put("A hit of 10 does", 10 * (1 - blocked) * (1 - Math.min(20, protection) / 25.0)
+            * (1 - 0.2 * effects.getOrDefault(Beacon.RESISTANCE, 0)));
+        // one health every 50 ticks at the only level a beacon gives
+        if (effects.containsKey(Beacon.REGENERATION)) out.put("Heals a second", 0.4);
 
         // whatever else the gear or its enchantments change
         sums.forEach((attribute, sum) -> out.put(

@@ -4,6 +4,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.common.ItemAbility;
 import net.neoforged.neoforge.common.Tags;
@@ -19,7 +20,7 @@ import java.util.Map;
  */
 public record Uses(List<String> digs, List<Tier> tiers, List<String> actions) {
     /** Blocks that need at least this tier: whether the tool gets them, and some of them by name. */
-    public record Tier(String name, boolean gets, String examples) {}
+    public record Tier(String name, boolean gets, String examples, List<ItemStack> blocks) {}
 
     private static final List<Map.Entry<String, TagKey<Block>>> KINDS = List.of(
         Map.entry("pickaxe", BlockTags.MINEABLE_WITH_PICKAXE), Map.entry("axe", BlockTags.MINEABLE_WITH_AXE),
@@ -45,7 +46,8 @@ public record Uses(List<String> digs, List<Tier> tiers, List<String> actions) {
                 if (mine.isEmpty()) continue;
                 boolean gets = mine.stream().anyMatch(b -> stack.isCorrectToolForDrops(b.defaultBlockState()));
                 tiers.add(new Tier(tier.getKey(), gets, String.join(", ", mine.stream()
-                    .map(b -> b.getName().getString()).filter(n -> !n.startsWith("Deepslate")).limit(3).toList())));
+                    .map(b -> b.getName().getString()).filter(n -> !n.startsWith("Deepslate")).limit(3).toList()),
+                    mine.stream().filter(b -> b.asItem() != Items.AIR).map(b -> new ItemStack(b.asItem())).toList()));
             }
         }
         List<String> actions = ItemAbility.getActions().stream().filter(stack::canPerformAction)

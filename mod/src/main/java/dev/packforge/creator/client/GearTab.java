@@ -53,6 +53,14 @@ final class GearTab {
     private final Font font;
     private List<ItemStack> offered = List.of(), found = List.of();
     private int x, y, page, enchantTop;
+    /** The beacon effects tried on, kept while the game runs; only the numbers here change, not the player. */
+    private static final Map<Gear.Beacon, Integer> effects = new java.util.EnumMap<>(Gear.Beacon.class);
+    private static final int EFFECTS_Y = 219, MINES_WIDE = 23, MINES_ROWS = 13;
+    /** Whether the blocks the tool in the place drops are laid over the page. */
+    private boolean mining;
+    private int mineTop, mineRows;
+    /** Where the lines that open it were last drawn. */
+    private int usesFrom, usesTo;
     private List<Holder.Reference<Enchantment>> fits = List.of();
     final EditBox search;
     private final Button takeOff, takeAll;
@@ -88,6 +96,7 @@ final class GearTab {
     }
 
     void show(boolean visible) {
+        mining = false;
         search.visible = visible;
         takeOff.visible = visible;
         takeAll.visible = visible;
@@ -96,6 +105,7 @@ final class GearTab {
     void choose(Gear.Place next) {
         place = next;
         enchantTop = 0;
+        mining = false;
         offered = Gear.offered(place, Minecraft.getInstance().player);
         filter();
     }
@@ -137,6 +147,11 @@ final class GearTab {
     }
 
     void render(GuiGraphics graphics, int mouseX, int mouseY) {
+        takeOff.visible = takeAll.visible = !mining;
+        if (mining) {
+            mines(graphics, mouseX, mouseY);
+            return;
+        }
         takeOff.active = !worn(place).isEmpty();
         takeAll.active = all().stream().anyMatch(s -> !s.isEmpty());
         CrateScreen.panel(graphics, x, y + 18, LEFT, ItemsTab.HEIGHT - 18);
@@ -153,6 +168,8 @@ final class GearTab {
             mouseX, mouseY, Minecraft.getInstance().player);
         graphics.drawString(font, place.label, x + 6, y + 196, 0x404040, false);
         graphics.drawString(font, found.size() + " to pick", x + 6, y + 208, 0x666666, false);
+
+        effects(graphics, mouseX, mouseY);
 
         ItemStack hovered = ItemStack.EMPTY;
         for (int i = 0; i < COLUMNS * ROWS; i++) {
@@ -217,8 +234,8 @@ final class GearTab {
         if (!hovered.isEmpty()) after.set(place.ordinal(), hovered);
         var mine = Gear.stats(shown, place.slot);
         var old = hovered.isEmpty() ? mine : Gear.stats(now, place.slot);
-        var with = Gear.totals(after);
-        var without = Gear.totals(before);
+        var with = Gear.totals(after, effects);
+        var without = Gear.totals(before, effects);
         Set<String> names = new LinkedHashSet<>(with.keySet());
         names.addAll(mine.keySet());
         names.addAll(old.keySet());
@@ -254,6 +271,7 @@ final class GearTab {
             }
             line += 10;
         }
+        usesFrom = usesTo = 0;
         if (!shown.isEmpty()) line = uses(graphics, Uses.of(shown), left, right, line + 2, mouseX, mouseY);
         gives(graphics, shown, left, right, line + 3, mouseX, mouseY);
         if (rowTip != null) graphics.renderComponentTooltip(font, row, mouseX, mouseY);
@@ -355,6 +373,10 @@ final class GearTab {
                 line += 10;
             }
         }
+        if (!uses.tiers().isEmpty()) {
+            usesFrom = from;
+            usesTo = line;
+        }
         if (!uses.tiers().isEmpty() && mouseX >= left && mouseX < right && mouseY >= from && mouseY < line) {
             List<Component> tip = new ArrayList<>(List.of(Component.literal("Blocks that need a tier")));
             for (Uses.Tier tier : uses.tiers()) {
@@ -362,9 +384,79 @@ final class GearTab {
                     .withColor(tier.gets() ? 0x55FF55 : 0xFF5555));
                 tip.add(Component.literal("  " + tier.examples()).withColor(0x999999));
             }
+            tip.add(Component.literal("Click to see the blocks").withColor(0xAAAAAA));
             graphics.renderComponentTooltip(font, tip, mouseX, mouseY);
         }
         return line;
+    }
+
+    /** The six things a beacon gives, three to a row, under the names of what is chosen. */
+    private void effects(GuiGraphics graphics, int mouseX, int mouseY) {
+        for (Gear.Beacon beacon : Gear.Beacon.values()) {
+            int[] at = effect(beacon);
+            int level = effects.getOrDefault(beacon, 0);
+            CrateScreen.slot(graphics, at[0], at[1]);
+            if (level > 0) graphics.fill(at[0] + 1, at[1] + 1, at[0] + 17, at[1] + 17, 0xFFB676F0);
+            graphics.blit(at[0] + 1, at[1] + 1, 0, 16, 16,
+                Minecraft.getInstance().getMobEffectTextures().get(beacon.effect));
+            if (level > 1) {
+                graphics.pose().pushPose();
+                graphics.pose().translate(0, 0, 200);
+                graphics.drawString(font, "II", at[0] + 10, at[1] + 10, 0xFFFFFF, true);
+                graphics.pose().popPose();
+            }
+            if (over(mouseX, mouseY, at[0], at[1])) {
+                String name = beacon.effect.value().getDisplayName().getString();
+                graphics.renderComponentTooltip(font, List.of(
+                    Component.literal(name + (level == 0 ? ", off" : level == 1 ? " I" : " II")),
+                    Component.literal("As from a beacon; only the numbers here change").withColor(0x999999)),
+                    mouseX, mouseY);
+            }
+        }
+    }
+
+    private int[] effect(Gear.Beacon beacon) {
+        return new int[] {x + 23 + beacon.ordinal() % 3 * 18, y + EFFECTS_Y + beacon.ordinal() / 3 * 18};
+    }
+
+    /** Every block that needs a tier and that the item digs, by tier, over the whole page. */
+    private void mines(GuiGraphics graphics, int mouseX, int mouseY) {
+        ItemStack stack = worn(place);
+        Uses uses = Uses.of(stack);
+        record Row(String heading, boolean gets, List<ItemStack> blocks) {}
+        List<Row> rows = new ArrayList<>();
+        for (Uses.Tier tier : uses.tiers()) {
+            rows.add(new Row(tier.name() + " tier: " + (tier.gets() ? "drops" : "nothing drops") + " ("
+                + tier.blocks().size() + ")", tier.gets(), List.of()));
+            for (int i = 0; i < tier.blocks().size(); i += MINES_WIDE) {
+                rows.add(new Row("", tier.gets(),
+                    tier.blocks().subList(i, Math.min(tier.blocks().size(), i + MINES_WIDE))));
+            }
+        }
+        mineRows = rows.size();
+        mineTop = Math.max(0, Math.min(mineTop, mineRows - MINES_ROWS));
+        CrateScreen.panel(graphics, x, y + 18, WIDTH, ItemsTab.HEIGHT - 18);
+        graphics.drawString(font, font.plainSubstrByWidth(stack.getHoverName().getString() + " digs "
+            + String.join(", ", uses.digs()), WIDTH - 40), x + 8, y + 25, 0x202020, false);
+        CrateScreen.flat(graphics, font, x + WIDTH - 22, y + 22, 16, "X", mouseX, mouseY);
+        List<Component> tip = null;
+        for (int i = 0; i < MINES_ROWS && mineTop + i < mineRows; i++) {
+            Row row = rows.get(mineTop + i);
+            int line = y + 40 + i * 18;
+            graphics.drawString(font, row.heading(), x + 8, line + 5, row.gets() ? 0x1E7A1E : 0xB02A20, false);
+            for (int j = 0; j < row.blocks().size(); j++) {
+                int sx = x + 8 + j * 18;
+                CrateScreen.slot(graphics, sx, line);
+                graphics.renderItem(row.blocks().get(j), sx + 1, line + 1);
+                if (over(mouseX, mouseY, sx, line)) {
+                    tip = List.of(row.blocks().get(j).getHoverName(), Tips.mod(row.blocks().get(j)));
+                }
+            }
+        }
+        if (mineRows > MINES_ROWS) {
+            graphics.drawString(font, "Scroll for more", x + 8, y + ItemsTab.HEIGHT - 12, 0x666666, false);
+        }
+        if (tip != null) graphics.renderComponentTooltip(font, tip, mouseX, mouseY);
     }
 
     /** Green for better, red for worse; for a hit on the player less is better. */
@@ -438,6 +530,26 @@ final class GearTab {
     }
 
     boolean clicked(double mouseX, double mouseY, int button) {
+        if (mining) {
+            if (mouseX >= x + WIDTH - 22 && mouseX < x + WIDTH - 6 && mouseY >= y + 22 && mouseY < y + 35) {
+                mining = false;
+            }
+            return true;
+        }
+        for (Gear.Beacon beacon : Gear.Beacon.values()) {
+            int[] at = effect(beacon);
+            if (!over(mouseX, mouseY, at[0], at[1])) continue;
+            int level = Math.floorMod(effects.getOrDefault(beacon, 0) + (button == 1 ? -1 : 1), beacon.most + 1);
+            if (level == 0) effects.remove(beacon);
+            else effects.put(beacon, level);
+            return true;
+        }
+        if (usesTo > usesFrom && mouseX >= x + MIDDLE + 6 && mouseX < x + WIDTH - 6 && mouseY >= usesFrom
+                && mouseY < usesTo) {
+            mining = true;
+            mineTop = 0;
+            return true;
+        }
         for (Gear.Place at : Gear.Place.values()) {
             if (over(mouseX, mouseY, x + 6, y + SLOT_Y[at.ordinal()])) {
                 choose(at);
@@ -474,6 +586,10 @@ final class GearTab {
 
     void scroll(double mouseX, double mouseY, double amount) {
         int step = -(int) Math.signum(amount);
+        if (mining) {
+            mineTop = Math.max(0, Math.min(mineTop + step, mineRows - MINES_ROWS));
+            return;
+        }
         if (mouseX < x + LEFT || mouseX >= x + MIDDLE) return;
         if (mouseY >= y + MODIFIERS_Y) {
             enchantTop = Math.max(0, Math.min(enchantTop + step, fits.size() - LINES));

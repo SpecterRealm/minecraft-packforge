@@ -656,6 +656,23 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void beaconEffectsShowInTheTotalsAndToolsListTheirBlocks(GameTestHelper helper) {
+        var none = java.util.Collections.nCopies(Gear.Place.values().length, ItemStack.EMPTY);
+        var bare = Gear.totals(none);
+        var with = Gear.totals(none, java.util.Map.of(Gear.Beacon.STRENGTH, 2, Gear.Beacon.RESISTANCE, 1,
+            Gear.Beacon.SPEED, 1));
+        helper.assertTrue(with.get("Attack damage") == bare.get("Attack damage") + 6, "Strength II adds six");
+        helper.assertTrue(with.get("A hit of 10 does") == 8, "Resistance takes a fifth");
+        helper.assertTrue(with.get("Movement %") > bare.get("Movement %"), "Speed");
+        var tiers = Uses.of(new ItemStack(Items.IRON_PICKAXE)).tiers();
+        helper.assertTrue(tiers.stream().anyMatch(t -> t.name().equals("Iron") && t.gets()
+            && t.blocks().stream().anyMatch(s -> s.is(Items.DIAMOND_ORE))), "iron gets diamond ore");
+        helper.assertTrue(tiers.stream().anyMatch(t -> t.name().equals("Diamond") && !t.gets()
+            && t.blocks().stream().anyMatch(s -> s.is(Items.OBSIDIAN))), "iron does not get obsidian");
+        helper.succeed();
+    }
+
     private static boolean gives(List<Recipes.Use> rows, net.minecraft.world.item.Item in,
                                  net.minecraft.world.item.Item out) {
         return rows.stream().anyMatch(r -> r.result().is(out) && r.slots().get(0).stream().anyMatch(s -> s.is(in)));
