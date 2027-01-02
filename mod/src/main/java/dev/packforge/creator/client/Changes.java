@@ -42,6 +42,8 @@ final class Changes {
             "Sieve kinds, with an orange ? where no machine is named"),
         new Change("items-loot-4", CrateScreen.ITEMS, 0, 18, 356, 222,
             "Drops by name, the best column outlined in blue, a scroll bar, whole block names"),
+        new Change("items-loot-tools-1", CrateScreen.ITEMS, 2, 20, 352, 218,
+            "Hammers and crooks: what goes in, what comes out and how many"),
         new Change("items-history-1", CrateScreen.ITEMS, 0, 0, 38, 18,
             "Back and forward moved up beside the search"));
 

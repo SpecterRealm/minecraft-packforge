@@ -1,0 +1,164 @@
+package dev.packforge.creator.client;
+
+import dev.packforge.creator.Recipes;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.Comparator;
+import java.util.List;
+
+/**
+ * What a tool turns into what, as a hammer or a crook does: a row for each recipe, what goes in, what comes out and how
+ * many, or how likely. A blue name is the item looked at.
+ */
+final class ConversionTable {
+    private static final int IN = 148, OUT = 140, HEADS_Y = 28, ROWS_Y = 40, ROW = 18, ROWS = 10;
+    private static final int BAR = SieveTable.WIDTH - 9, TRACK = ROWS * ROW;
+
+    /** Up to this many things that can go in stand side by side; more take turns under one name. */
+    private static final int BESIDE = 6;
+
+    /** The row at the top of what is in view, and the furthest it can go. */
+    private int first, most;
+    private boolean dragging;
+
+    void reset() {
+        first = 0;
+        dragging = false;
+    }
+
+    void scroll(int by) { first = Math.max(0, Math.min(most, first + by)); }
+
+    boolean dragged(int top, double mouseY) {
+        if (!dragging) return false;
+        int thumb = thumb();
+        double at = (mouseY - top - ROWS_Y - thumb / 2.0) / Math.max(1, TRACK - thumb);
+        first = (int) Math.round(Math.max(0, Math.min(1, at)) * most);
+        return true;
+    }
+
+    void released() { dragging = false; }
+
+    private int thumb() { return Math.max(12, TRACK * ROWS / (ROWS + most)); }
+
+    private static List<ItemStack> in(Recipes.Use recipe) { return recipe.slots().get(0); }
+
+    private static String name(Recipes.Use recipe) {
+        return in(recipe).isEmpty() ? "" : in(recipe).get(0).getHoverName().getString();
+    }
+
+    /** By what goes in, then by what comes out. */
+    private static List<Recipes.Use> rows(List<Recipes.Use> all) {
+        return all.stream().sorted(Comparator.comparing(ConversionTable::name, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(r -> r.result().getHoverName().getString()).thenComparing(Recipes.Use::id)).toList();
+    }
+
+    private static boolean beside(Recipes.Use recipe) {
+        int size = in(recipe).size();
+        return size > 1 && size <= BESIDE;
+    }
+
+    /** What the mouse points at in the first column; empty between icons. */
+    private static ItemStack going(Recipes.Use recipe, double across) {
+        if (!beside(recipe)) return SieveTable.turnOf(in(recipe));
+        int at = (int) (across / ROW);
+        return at >= 0 && at < in(recipe).size() ? in(recipe).get(at) : ItemStack.EMPTY;
+    }
+
+    private static String many(Recipes.Use recipe) {
+        String note = recipe.shape();
+        int chance = note.indexOf(" chance");
+        return chance < 0 ? note.replace(" each time", "") : note.substring(0, chance);
+    }
+
+    /** Scrolls so that the item looked at is in view. */
+    void find(List<Recipes.Use> all, ItemStack item) {
+        var rows = rows(all);
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            var row = rows.get(i);
+            if (row.result().is(item.getItem()) || in(row).stream().anyMatch(s -> s.is(item.getItem()))) {
+                first = Math.max(0, Math.min(i, rows.size() - ROWS));
+            }
+        }
+    }
+
+    private static void cell(GuiGraphics graphics, Font font, ItemStack stack, int x, int y, int width, boolean chosen) {
+        graphics.renderItem(stack, x + 1, y);
+        var lines = font.split(stack.getHoverName(), width - 20);
+        int shown = Math.min(2, lines.size());
+        for (int i = 0; i < shown; i++) {
+            graphics.drawString(font, lines.get(i), x + 19, y + (shown == 1 ? 5 : i * 9), chosen ? 0x2F6FD0 : 0x202020,
+                false);
+        }
+    }
+
+    void render(GuiGraphics graphics, Font font, List<Recipes.Use> all, ItemStack chosen, int left, int top, int mouseX,
+                int mouseY, List<Component> tip) {
+        var rows = rows(all);
+        most = Math.max(0, rows.size() - ROWS);
+        first = Math.min(first, most);
+        int x = left + 4;
+        graphics.drawString(font, "Goes in", x + 1, top + HEADS_Y, 0x8034C4, false);
+        graphics.drawString(font, "Comes out", x + IN + 17, top + HEADS_Y, 0x8034C4, false);
+        graphics.drawString(font, "How many", left + BAR - 4 - font.width("How many"), top + HEADS_Y, 0x8034C4, false);
+        for (int at = first; at < Math.min(rows.size(), first + ROWS); at++) {
+            var row = rows.get(at);
+            int y = top + ROWS_Y + (at - first) * ROW;
+            if (at % 2 == 1) graphics.fill(x, y, left + BAR - 2, y + 17, 0x18000000);
+            if (beside(row)) {
+                for (int i = 0; i < in(row).size(); i++) {
+                    if (in(row).get(i).is(chosen.getItem())) {
+                        graphics.fill(x + i * ROW, y, x + i * ROW + 18, y + 17, 0xFFB676F0);
+                    }
+                    graphics.renderItem(in(row).get(i), x + i * ROW + 1, y);
+                }
+            } else {
+                ItemStack goes = SieveTable.turnOf(in(row));
+                boolean picked = in(row).stream().anyMatch(s -> s.is(chosen.getItem()));
+                if (in(row).size() > 1) {
+                    graphics.renderItem(goes, x + 1, y);
+                    int colour = picked ? 0x2F6FD0 : 0x202020;
+                    graphics.drawString(font, font.plainSubstrByWidth(goes.getHoverName().getString(), IN - 20), x + 19, y,
+                        colour, false);
+                    graphics.drawString(font, "or " + (in(row).size() - 1) + " others", x + 19, y + 9, 0x707070, false);
+                } else {
+                    cell(graphics, font, goes, x, y, IN, picked);
+                }
+            }
+            graphics.drawString(font, ">", x + IN + 4, y + 5, 0x808080, false);
+            cell(graphics, font, row.result(), x + IN + 16, y, OUT, row.result().is(chosen.getItem()));
+            String many = many(row);
+            graphics.drawString(font, many, left + BAR - 4 - font.width(many), y + 5, 0x202020, false);
+            if (mouseY >= y && mouseY < y + ROW && mouseX >= x && mouseX < left + BAR - 2) {
+                if (mouseX < x + IN) {
+                    ItemStack under = going(row, mouseX - x);
+                    if (!under.isEmpty()) tip.addAll(Tips.item(under));
+                } else {
+                    tip.addAll(Tips.item(row.result()));
+                    tip.add(Component.literal(row.shape()).withColor(0xAAAAAA));
+                }
+            }
+        }
+        if (most > 0) {
+            int bar = left + BAR, from = top + ROWS_Y + (TRACK - thumb()) * first / most;
+            graphics.fill(bar, top + ROWS_Y, bar + 6, top + ROWS_Y + TRACK, 0xFF555555);
+            graphics.fill(bar, from, bar + 6, from + thumb(), 0xFF8034C4);
+        }
+    }
+
+    /** An item clicked to look up; empty where the click hit nothing. */
+    ItemStack clicked(List<Recipes.Use> all, int left, int top, double mouseX, double mouseY) {
+        if (mouseY < top + ROWS_Y || mouseY >= top + ROWS_Y + TRACK) return ItemStack.EMPTY;
+        if (most > 0 && mouseX >= left + BAR - 1) {
+            dragging = true;
+            dragged(top, mouseY);
+            return ItemStack.EMPTY;
+        }
+        var rows = rows(all);
+        int at = first + (int) ((mouseY - top - ROWS_Y) / ROW), x = left + 4;
+        if (at >= rows.size() || mouseX < x || mouseX >= left + BAR - 2) return ItemStack.EMPTY;
+        return mouseX < x + IN ? going(rows.get(at), mouseX - x) : rows.get(at).result();
+    }
+}

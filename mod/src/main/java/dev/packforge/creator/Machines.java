@@ -45,6 +45,7 @@ public final class Machines {
         Map.entry("exdeorum:compressed_sieve", "exdeorum:.*_compressed_sieve"),
         Map.entry("exdeorum:hammer", "exdeorum:(?!compressed_)(?!mechanical_).*_hammer"),
         Map.entry("exdeorum:compressed_hammer", "exdeorum:compressed_.*_hammer"),
+        Map.entry("exdeorum:crook", "exdeorum:(.*_)?crook"),
         Map.entry("exdeorum:barrel_mixing", "exdeorum:.*_barrel"),
         Map.entry("exdeorum:barrel_fluid_mixing", "exdeorum:.*_barrel"),
         Map.entry("silentgear:alloy_making/metal", "silentgear:alloy_forge"),

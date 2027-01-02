@@ -79,6 +79,7 @@ final class ItemsTab {
     private Recipes recipes = new Recipes(List.of(), List.of());
     private List<Recipes.Use> runs = List.of();
     private final SieveTable sieve = new SieveTable();
+    private final ConversionTable conversions = new ConversionTable();
     /** The loot table stands over the list until it is closed or something else is looked for. */
     private boolean closed;
     /** Every recipe of a sieving kind, read when a view of it is first shown. */
@@ -212,8 +213,10 @@ final class ItemsTab {
         tab = 0;
         way = 0;
         sieve.reset();
+        conversions.reset();
         closed = false;
         read();
+        if (converting()) conversions.find(ways(), chosen);
         if (sieving()) {
             var blocks = blocks();
             // the block that gives the most of the item looked at comes first
@@ -322,6 +325,11 @@ final class ItemsTab {
         return !ways.isEmpty() && Reading.SIEVED.contains(ways.get(0).type());
     }
 
+    private boolean converting() {
+        var ways = ways();
+        return !ways.isEmpty() && Reading.CONVERTED.contains(ways.get(0).type());
+    }
+
     /** The input blocks of the sieve recipes listed. */
     private List<String> blocks() {
         return ways().stream().sorted(Comparator.comparingDouble((Recipes.Use r) -> view == MADE ? -r.average() : 0))
@@ -333,11 +341,16 @@ final class ItemsTab {
             Minecraft.getInstance().level.registryAccess()));
     }
 
-    boolean dragged(double mouseY) { return tabled() && sieve.dragged(y + 18, mouseY); }
+    boolean dragged(double mouseY) {
+        return tabled() && (converting() ? conversions.dragged(y + 18, mouseY) : sieve.dragged(y + 18, mouseY));
+    }
 
-    void released() { sieve.released(); }
+    void released() {
+        sieve.released();
+        conversions.released();
+    }
 
-    boolean tabled() { return !chosen.isEmpty() && !closed && !picking && !naming && sieving(); }
+    boolean tabled() { return !chosen.isEmpty() && !closed && !picking && !naming && (sieving() || converting()); }
 
     /** The table's own head: the kinds of sieve, the block, and a way out; the table below it. */
     private void loot(GuiGraphics graphics, int mouseX, int mouseY, List<Component> tip) {
@@ -351,13 +364,17 @@ final class ItemsTab {
             picture(graphics, tabs.get(i).icon(), sx + 1, top + 5);
             if (over(mouseX, mouseY, sx, top + 4)) tip.add(Component.literal(tabs.get(i).name()));
         }
+        CrateScreen.flat(graphics, font, left + 336, top + 5, 16, "X", mouseX, mouseY);
+        if (converting()) {
+            conversions.render(graphics, font, ways(), chosen, left, top, mouseX, mouseY, tip);
+            return;
+        }
         var blocks = blocks();
         way = Math.floorMod(way, blocks.size());
         CrateScreen.flat(graphics, font, left + 170, top + 5, 20, "<", mouseX, mouseY);
         String count = "Block " + (way + 1) + " of " + blocks.size();
         graphics.drawString(font, count, left + 251 - font.width(count) / 2, top + 9, 0x404040, false);
         CrateScreen.flat(graphics, font, left + 312, top + 5, 20, ">", mouseX, mouseY);
-        CrateScreen.flat(graphics, font, left + 336, top + 5, 16, "X", mouseX, mouseY);
         sieve.render(graphics, font, table(), blocks.get(way), chosen.getItem(), left, top, mouseX, mouseY, tip);
     }
 
@@ -369,11 +386,17 @@ final class ItemsTab {
             tab = i;
             way = 0;
             sieve.reset();
+            conversions.reset();
+            return true;
+        }
+        if (button(mouseX, mouseY, left + 336, top + 5, 16)) { closed = true; return true; }
+        if (converting()) {
+            ItemStack found = conversions.clicked(ways(), left, top, mouseX, mouseY);
+            if (!found.isEmpty()) open(found, button == 1 ? USED : MADE);
             return true;
         }
         if (button(mouseX, mouseY, left + 170, top + 5, 20)) { way--; sieve.reset(); return true; }
         if (button(mouseX, mouseY, left + 312, top + 5, 20)) { way++; sieve.reset(); return true; }
-        if (button(mouseX, mouseY, left + 336, top + 5, 16)) { closed = true; return true; }
         var blocks = blocks();
         ItemStack picked = sieve.clicked(table(), blocks.get(Math.floorMod(way, blocks.size())), left, top, mouseX,
             mouseY, button);
@@ -542,7 +565,7 @@ final class ItemsTab {
                         : "Right-click to look up " + icon.getHoverName().getString()).withColor(0x999999));
                 }
             }
-            if (sieving()) {
+            if (sieving() || converting()) {
                 CrateScreen.flat(graphics, font, left, y + LAYOUT_Y, right - left, "Show loot table", mouseX, mouseY);
             } else {
             way = Math.floorMod(way, ways.size());
@@ -700,7 +723,7 @@ final class ItemsTab {
         if (!ways.isEmpty()) {
             if (button(mouseX, mouseY, left, y + WAY_Y, 20)) { way--; return true; }
             if (button(mouseX, mouseY, right - 20, y + WAY_Y, 20)) { way++; return true; }
-            if (sieving()) {
+            if (sieving() || converting()) {
                 if (button(mouseX, mouseY, left, y + LAYOUT_Y, right - left)) {
                     closed = false;
                     return true;
@@ -741,7 +764,8 @@ final class ItemsTab {
     void scroll(double mouseX, double mouseY, double amount) {
         int step = -(int) Math.signum(amount);
         if (step == 0) return;
-        if (tabled()) sieve.scroll(step);
+        if (tabled() && converting()) conversions.scroll(step);
+        else if (tabled()) sieve.scroll(step);
         else if (mouseX >= x + MIDDLE) way += step;
         else if (mouseX >= x + LEFT) turn(step);
         else kindTop += step;
