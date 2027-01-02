@@ -1,5 +1,6 @@
 package dev.packforge.creator.client;
 
+import dev.packforge.creator.Anvil;
 import dev.packforge.creator.Brewing;
 import dev.packforge.creator.Recipes;
 import net.minecraft.core.component.DataComponents;
@@ -8,9 +9,11 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.PotionContents;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * What a tool turns into what, as a hammer or a crook does: a row for each recipe, what goes in, what comes out and how
@@ -30,8 +33,28 @@ final class ConversionTable {
     /** The potion last clicked: potions are one item, so they are told apart by what is in them. */
     private ItemStack potion = ItemStack.EMPTY;
 
+    /** Everything that fits the place last clicked, laid over the rows; empty when none is open. */
+    private List<ItemStack> choices = List.of();
+    private int choice;
+
+    private static final int NAMED = 30, WIDE = 19;
+
+    private final Consumer<String> search;
+
+    ConversionTable(Consumer<String> search) { this.search = search; }
+
     private static boolean potion(ItemStack stack) {
-        return stack.has(DataComponents.POTION_CONTENTS);
+        return stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion().isPresent();
+    }
+
+    /** Whether the rows are brews or anvil work: a thing, what is added to it, and what that gives. */
+    private static boolean added(List<Recipes.Use> rows) {
+        return brewing(rows) || !rows.isEmpty() && rows.get(0).type().equals(Anvil.TYPE);
+    }
+
+    /** The one looked at where it is among them, else each in turn. */
+    private ItemStack showing(List<ItemStack> fits, ItemStack chosen) {
+        return fits.stream().filter(s -> looked(s, chosen)).findFirst().orElse(SieveTable.turnOf(fits));
     }
 
     private boolean looked(ItemStack stack, ItemStack chosen) {
@@ -42,6 +65,10 @@ final class ConversionTable {
     void pick(List<Recipes.Use> all, ItemStack stack) {
         if (!potion(stack)) return;
         potion = stack.copy();
+        // JEI knows the potion by the game's name for it, not by the one written here
+        ItemStack plain = stack.copy();
+        plain.remove(DataComponents.CUSTOM_NAME);
+        search.accept(plain.getHoverName().getString());
         var rows = rows(all);
         for (int i = 0; i < rows.size(); i++) {
             if (ItemStack.isSameItemSameComponents(rows.get(i).result(), potion)) {
@@ -57,11 +84,15 @@ final class ConversionTable {
 
     void reset() {
         potion = ItemStack.EMPTY;
+        choices = List.of();
         first = 0;
         dragging = false;
     }
 
-    void scroll(int by) { first = Math.max(0, Math.min(most, first + by)); }
+    void scroll(int by) {
+        if (choices.isEmpty()) first = Math.max(0, Math.min(most, first + by));
+        else choice = Math.max(0, Math.min(Math.max(0, (choices.size() + WIDE - 1) / WIDE - ROWS), choice + by));
+    }
 
     boolean dragged(int top, double mouseY) {
         if (!dragging) return false;
@@ -163,15 +194,31 @@ final class ConversionTable {
         // a heat source goes into nothing: it stands under what makes the lava
         boolean heat = !rows.isEmpty() && rows.get(0).type().equals("exdeorum:crucible_heat_source");
         graphics.drawString(font, heat ? "Heat source" : brewing(rows) ? "Bottle" : "Goes in", x + 1, top + HEADS_Y, 0x8034C4, false);
-        graphics.drawString(font, heat ? "Warms" : salvaging(rows) ? "You get back" : brewing(rows) ? "You get" : "Comes out", x + IN + ARROW + 1, top + HEADS_Y, 0x8034C4, false);
-        if (brewing(rows)) graphics.drawString(font, "Add", x + IN - 20, top + HEADS_Y, 0x8034C4, false);
-        if (!salvaging(rows) && !brewing(rows)) graphics.drawString(font, "How much", left + BAR - 4 - font.width("How much"), top + HEADS_Y, 0x8034C4, false);
+        graphics.drawString(font, heat ? "Warms" : salvaging(rows) ? "You get back" : added(rows) ? "You get" : "Comes out", x + IN + ARROW + 1, top + HEADS_Y, 0x8034C4, false);
+        if (added(rows)) graphics.drawString(font, "Add", x + IN - 20, top + HEADS_Y, 0x8034C4, false);
+        if (!salvaging(rows) && !added(rows)) graphics.drawString(font, "How much", left + BAR - 4 - font.width("How much"), top + HEADS_Y, 0x8034C4, false);
         for (int at = first; at < Math.min(rows.size(), first + ROWS); at++) {
             var row = rows.get(at);
             int y = top + ROWS_Y + (at - first) * ROW;
             if (at % 2 == 1) graphics.fill(x, y, left + BAR - 2, y + 17, 0x18000000);
-            ItemStack second = with(row);
-            if (!second.isEmpty()) {
+            ItemStack second = added(rows) && !with(row).isEmpty() ? showing(row.slots().get(1), chosen) : with(row);
+            if (added(rows)) {
+                if (!second.isEmpty()) {
+                    graphics.drawString(font, "+", x + IN - 26, y + 5, 0x606060, false);
+                    if (looked(second, chosen)) graphics.fill(x + IN - 19, y, x + IN - 1, y + 17, 0xFFB676F0);
+                    graphics.renderItem(second, x + IN - 18, y);
+                    int fit = row.slots().get(1).size();
+                    if (fit > 1) graphics.renderItemDecorations(font, second, x + IN - 18, y, String.valueOf(fit));
+                }
+                if (in(row).size() > 1) {
+                    ItemStack goes = showing(in(row), chosen);
+                    graphics.renderItem(goes, x + 1, y);
+                    graphics.drawString(font, in(row).size() + " items", x + 19, y + 5,
+                        looked(goes, chosen) ? 0x2F6FD0 : 0x202020, false);
+                } else {
+                    cell(graphics, font, in(row).get(0), x, y, IN - 28, looked(in(row).get(0), chosen));
+                }
+            } else if (!second.isEmpty()) {
                 graphics.drawString(font, "+", x + IN - 26, y + 5, 0x606060, false);
                 if (looked(second, chosen)) graphics.fill(x + IN - 19, y, x + IN - 1, y + 17, 0xFFB676F0);
                 graphics.renderItem(second, x + IN - 18, y);
@@ -213,14 +260,18 @@ final class ConversionTable {
                         row.result().is(chosen.getItem()) ? 0x2F6FD0 : 0x202020, false);
                 } else {
                     // a brew has no amount to leave room for
-                    cell(graphics, font, row.result(), out, y, brewing(rows) ? left + BAR - 2 - out : OUT,
+                    cell(graphics, font, row.result(), out, y, added(rows) ? left + BAR - 2 - out : OUT,
                         looked(row.result(), chosen));
                 }
             }
-            String many = salvaging(rows) || brewing(rows) ? "" : many(row);
+            String many = salvaging(rows) || added(rows) ? "" : many(row);
             graphics.drawString(font, many, left + BAR - 4 - font.width(many), y + 5, 0x202020, false);
-            if (mouseY >= y && mouseY < y + ROW && mouseX >= x && mouseX < left + BAR - 2) {
-                if (mouseX < x + IN) {
+            if (choices.isEmpty() && mouseY >= y && mouseY < y + ROW && mouseX >= x && mouseX < left + BAR - 2) {
+                List<ItemStack> many2 = added(rows) ? several(row, mouseX - x) : List.of();
+                if (!many2.isEmpty()) {
+                    tip.add(Component.literal("Any of " + many2.size()));
+                    tip.add(Component.literal("Click to see them all").withColor(0xAAAAAA));
+                } else if (mouseX < x + IN) {
                     ItemStack under = !second.isEmpty() && mouseX >= x + IN - 20 ? second : going(row, mouseX - x);
                     if (!under.isEmpty()) tip.addAll(Tips.item(under));
                 } else if (!back(row, mouseX - out).isEmpty()) {
@@ -241,10 +292,59 @@ final class ConversionTable {
             graphics.fill(bar, top + ROWS_Y, bar + 6, top + ROWS_Y + TRACK, 0xFF555555);
             graphics.fill(bar, from, bar + 6, from + thumb(), 0xFF8034C4);
         }
+        if (!choices.isEmpty()) choose(graphics, font, chosen, left, top, mouseX, mouseY, tip);
+    }
+
+    /** The several things that fit where a row is pointed at; none where only one does. */
+    private static List<ItemStack> several(Recipes.Use row, double across) {
+        List<ItemStack> fits = across < IN - 28 ? in(row) : across >= IN - 19 && across < IN ? row.slots().get(1)
+            : List.of();
+        return fits.size() > 1 ? fits : List.of();
+    }
+
+    /** Few enough are named; more stand as pictures. */
+    private void choose(GuiGraphics graphics, Font font, ItemStack chosen, int left, int top, int mouseX, int mouseY,
+                        List<Component> tip) {
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 300);
+        graphics.fill(left + 2, top + HEADS_Y - 4, left + SieveTable.WIDTH - 2, top + ROWS_Y + TRACK, 0xFFC6C6C6);
+        graphics.drawString(font, "Any one of these " + choices.size(), left + 5, top + HEADS_Y, 0x8034C4, false);
+        CrateScreen.flat(graphics, font, left + 316, top + HEADS_Y - 3, 36, "Back", mouseX, mouseY);
+        for (int i = 0; i < choices.size(); i++) {
+            int[] at = place(i);
+            if (at == null) continue;
+            int sx = left + at[0], sy = top + at[1];
+            ItemStack one = choices.get(i);
+            if (looked(one, chosen)) graphics.fill(sx, sy, sx + 18, sy + 17, 0xFFB676F0);
+            if (choices.size() <= NAMED) cell(graphics, font, one, sx, sy, at[2], looked(one, chosen));
+            else graphics.renderItem(one, sx + 1, sy);
+            if (mouseX >= sx && mouseX < sx + at[2] && mouseY >= sy && mouseY < sy + ROW) tip.addAll(Tips.item(one));
+        }
+        graphics.pose().popPose();
+    }
+
+    /** Where a choice stands from the table's corner, and how wide it is; null when scrolled out of view. */
+    private int[] place(int i) {
+        boolean named = choices.size() <= NAMED;
+        int columns = named ? 3 : WIDE, width = named ? 116 : ROW;
+        int row = i / columns - (named ? 0 : choice);
+        return row < 0 || row >= ROWS ? null : new int[] {4 + i % columns * width, ROWS_Y + row * ROW, width};
     }
 
     /** An item clicked to look up; empty where the click hit nothing. */
     ItemStack clicked(List<Recipes.Use> all, int left, int top, double mouseX, double mouseY) {
+        if (!choices.isEmpty()) {
+            ItemStack hit = ItemStack.EMPTY;
+            for (int i = 0; i < choices.size(); i++) {
+                int[] at = place(i);
+                if (at != null && mouseX >= left + at[0] && mouseX < left + at[0] + at[2]
+                        && mouseY >= top + at[1] && mouseY < top + at[1] + ROW) {
+                    hit = choices.get(i);
+                }
+            }
+            choices = List.of();
+            return look(all, hit);
+        }
         if (mouseY < top + ROWS_Y || mouseY >= top + ROWS_Y + TRACK) return ItemStack.EMPTY;
         if (most > 0 && mouseX >= left + BAR - 1) {
             dragging = true;
@@ -255,14 +355,24 @@ final class ConversionTable {
         int at = first + (int) ((mouseY - top - ROWS_Y) / ROW), x = left + 4;
         if (at >= rows.size() || mouseX < x || mouseX >= left + BAR - 2) return ItemStack.EMPTY;
         var row = rows.get(at);
-        ItemStack hit = mouseX >= x + IN ? back(row, mouseX - x - IN - ARROW)
-            : !with(row).isEmpty() && mouseX >= x + IN - 20 ? with(row) : going(row, mouseX - x);
-        // a potion stays in this table: the click goes to how it is made
+        if (added(rows) && !several(row, mouseX - x).isEmpty()) {
+            choices = several(row, mouseX - x);
+            choice = 0;
+            return ItemStack.EMPTY;
+        }
+        return look(all, mouseX >= x + IN ? back(row, mouseX - x - IN - ARROW)
+            : !with(row).isEmpty() && mouseX >= x + IN - 20 ? with(row) : going(row, mouseX - x));
+    }
+
+    /** A potion stays in this table, and the click goes to how it is made; anything else is looked up. */
+    private ItemStack look(List<Recipes.Use> all, ItemStack hit) {
         if (potion(hit)) {
             pick(all, hit);
             return ItemStack.EMPTY;
         }
-        if (mouseX >= x + IN) return back(row, mouseX - x - IN - ARROW);
-        return !with(row).isEmpty() && mouseX >= x + IN - 20 ? with(row) : going(row, mouseX - x);
+        // the books only stand for words, as in "Any item", and a bottle with nothing named in it is no one potion
+        boolean words = hit.is(Items.KNOWLEDGE_BOOK)
+            || hit.has(DataComponents.CUSTOM_NAME) && hit.has(DataComponents.POTION_CONTENTS);
+        return words ? ItemStack.EMPTY : hit;
     }
 }

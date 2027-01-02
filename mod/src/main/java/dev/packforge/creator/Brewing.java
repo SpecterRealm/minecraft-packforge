@@ -13,9 +13,11 @@ import net.minecraft.world.item.alchemy.PotionContents;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Supplier;
 
 /**
  * What the brewing stand does. Brewing is no recipe the game lists, so this asks its brewing rules about every potion
@@ -41,7 +43,8 @@ public final class Brewing {
     private static List<Recipes.Use> read(PotionBrewing rules) {
         List<Item> ingredients = BuiltInRegistries.ITEM.stream()
             .filter(i -> rules.isIngredient(new ItemStack(i))).toList();
-        List<Recipes.Use> out = new ArrayList<>();
+        // one row for each bottle and what it becomes, with everything that does that
+        Map<String, Row> rows = new LinkedHashMap<>();
         for (Item item : ingredients) {
             ItemStack ingredient = new ItemStack(item);
             String of = BuiltInRegistries.ITEM.getKey(item).toString();
@@ -53,25 +56,34 @@ public final class Brewing {
                 if (!rules.hasMix(water, ingredient)) continue;
                 ItemStack made = rules.mix(ingredient, water);
                 if (made.getItem() == bottle) continue;
-                out.add(use("container/" + of,
+                add(rows, "container/" + of, ingredient, () -> new Row(
                     named(new ItemStack(bottle), Component.literal(bottle == Items.POTION ? "Any potion"
                         : "Any splash potion")),
-                    ingredient, named(new ItemStack(made.getItem()), made.getItem() == Items.SPLASH_POTION
+                    named(new ItemStack(made.getItem()), made.getItem() == Items.SPLASH_POTION
                         ? Component.literal("A splash one, to throw") : Component.literal("A lingering one, as a cloud")),
-                    "1\nWhatever is in the bottle stays"));
+                    "1\nWhatever is in the bottle stays", new ArrayList<>()));
             }
             for (var potion : BuiltInRegistries.POTION.holders().toList()) {
                 ItemStack from = PotionContents.createItemStack(Items.POTION, potion);
                 if (!rules.hasMix(from, ingredient)) continue;
                 ItemStack made = rules.mix(ingredient, from);
                 if (made.getItem() != Items.POTION) continue;
-                out.add(use(potion.key().location() + "/" + of, told(from), ingredient, told(made), effects(made)));
+                String to = made.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion()
+                    .flatMap(p -> p.unwrapKey()).map(k -> k.location().toString()).orElse(of);
+                add(rows, potion.key().location() + "/" + to, ingredient,
+                    () -> new Row(told(from), told(made), effects(made), new ArrayList<>()));
             }
         }
-        return out;
+        return rows.entrySet().stream().map(e -> use(e.getKey(), e.getValue())).toList();
     }
 
-    private static ItemStack named(ItemStack stack, Component name) {
+    private record Row(ItemStack bottle, ItemStack made, String note, List<ItemStack> add) {}
+
+    private static void add(Map<String, Row> rows, String id, ItemStack ingredient, Supplier<Row> row) {
+        rows.computeIfAbsent(id, i -> row.get()).add().add(ingredient.copy());
+    }
+
+    static ItemStack named(ItemStack stack, Component name) {
         stack.set(DataComponents.CUSTOM_NAME, name.copy().withStyle(style -> style.withItalic(false)));
         return stack;
     }
@@ -98,11 +110,11 @@ public final class Brewing {
         return note.toString();
     }
 
-    private static Recipes.Use use(String id, ItemStack bottle, ItemStack ingredient, ItemStack made, String note) {
+    private static Recipes.Use use(String id, Row row) {
         List<List<ItemStack>> slots = new ArrayList<>(Collections.nCopies(Recipes.SLOTS, List.of()));
-        slots.set(0, List.of(bottle));
-        slots.set(1, List.of(ingredient.copy()));
-        return new Recipes.Use("brewing/" + id, TYPE, "brewing", note, new ItemStack(Items.BREWING_STAND), made, slots,
-            false, 1, List.of(made));
+        slots.set(0, List.of(row.bottle()));
+        slots.set(1, List.copyOf(row.add()));
+        return new Recipes.Use("brewing/" + id, TYPE, "brewing", row.note(), new ItemStack(Items.BREWING_STAND),
+            row.made(), slots, false, 1, List.of(row.made()));
     }
 }

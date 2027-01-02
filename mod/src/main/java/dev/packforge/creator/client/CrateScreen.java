@@ -138,6 +138,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             jei.set(text);
         });
         gear.place(leftPos, topPos).forEach(this::addRenderableWidget);
+        items.jei = jei;
         addRenderableWidget(items.place(leftPos, topPos));
         menu.search(typed);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));

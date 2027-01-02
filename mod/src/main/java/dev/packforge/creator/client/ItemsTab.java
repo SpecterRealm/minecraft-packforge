@@ -3,6 +3,7 @@ package dev.packforge.creator.client;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import java.util.stream.Stream;
 import java.util.Collection;
+import dev.packforge.creator.Anvil;
 import dev.packforge.creator.Brewing;
 import dev.packforge.creator.Machines;
 import dev.packforge.creator.CrateMenu;
@@ -80,7 +81,9 @@ final class ItemsTab {
     private Recipes recipes = new Recipes(List.of(), List.of());
     private List<Recipes.Use> runs = List.of();
     private final SieveTable sieve = new SieveTable();
-    private final ConversionTable conversions = new ConversionTable();
+    /** JEI's search box, which follows a potion clicked in the brewing table. */
+    JeiSearch jei = new JeiSearch();
+    private final ConversionTable conversions = new ConversionTable(name -> jei.set(name));
     /** The loot table stands over the list until it is closed or something else is looked for. */
     private boolean closed;
     /** Every recipe of a sieving kind, read when a view of it is first shown. */
@@ -146,6 +149,7 @@ final class ItemsTab {
         var level = Minecraft.getInstance().level;
         jobs = new ArrayList<>(new Machines(FMLPaths.CONFIGDIR.get()).jobs(recipeList(), level.registryAccess()));
         jobs.add(Brewing.job(level.potionBrewing()));
+        jobs.add(Anvil.job(level.potionBrewing()));
         jobs.sort(Comparator.comparing(Machines.Job::type));
     }
 
@@ -170,7 +174,7 @@ final class ItemsTab {
         "exdeorum:barrel_fluid_transformation", "Fluid change",
         "exdeorum:crucible_heat_source", "Heat sources",
         "silentgear:salvaging", "Salvaging",
-        Brewing.TYPE, "Brewing");
+        Brewing.TYPE, "Brewing", Anvil.TYPE, "Anvil");
 
     private static String kindName(String type) {
         String named = SHORT.get(type);
@@ -228,6 +232,7 @@ final class ItemsTab {
         way = 0;
         sieve.reset();
         conversions.reset();
+        jei.restore();
         closed = false;
         read();
         if (converting()) conversions.find(ways(), chosen);
@@ -251,8 +256,11 @@ final class ItemsTab {
             .map(Machines.Job::type).collect(Collectors.toSet());
         runs = new ArrayList<>(Recipes.ofKinds(kinds, recipeList(), client.level.registryAccess()));
         // brewing is in no recipe list, so it joins what was found in them
-        var brews = Brewing.all(client.level.potionBrewing());
+        var brews = new ArrayList<>(Brewing.all(client.level.potionBrewing()));
         if (kinds.contains(Brewing.TYPE)) runs.addAll(brews);
+        var anvil = Anvil.all(client.level.potionBrewing());
+        if (kinds.contains(Anvil.TYPE)) runs.addAll(anvil);
+        brews.addAll(anvil);
         recipes = recipes.with(
             brews.stream().filter(r -> r.result().is(chosen.getItem())).toList(),
             brews.stream().filter(r -> r.slots().stream().anyMatch(f -> f.stream().anyMatch(i -> i.is(chosen.getItem()))))
@@ -360,6 +368,7 @@ final class ItemsTab {
         var level = Minecraft.getInstance().level;
         return tables.computeIfAbsent(ways().get(0).type(), type -> type.equals(Brewing.TYPE)
             ? Brewing.all(level.potionBrewing())
+            : type.equals(Anvil.TYPE) ? Anvil.all(level.potionBrewing())
             : Recipes.ofKinds(Set.of(type), recipeList(), level.registryAccess()));
     }
 
@@ -414,7 +423,7 @@ final class ItemsTab {
             conversions.reset();
             return true;
         }
-        if (button(mouseX, mouseY, left + 336, top + 5, 16)) { closed = true; return true; }
+        if (button(mouseX, mouseY, left + 336, top + 5, 16)) { closed = true; jei.restore(); return true; }
         if (converting()) {
             ItemStack found = conversions.clicked(ways(), left, top, mouseX, mouseY);
             if (!found.isEmpty()) open(found, button == 1 ? USED : MADE);
