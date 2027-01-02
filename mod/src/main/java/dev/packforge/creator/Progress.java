@@ -12,14 +12,14 @@ public final class Progress {
     public enum State { NONE, OPEN, DONE, LOCKED }
 
     private final Object file, data;
-    private final Method getQuest, isCompleted, canStart;
+    private final Method getQuest, isCompleted, depsComplete;
 
-    private Progress(Object file, Object data, Method getQuest, Method isCompleted, Method canStart) {
+    private Progress(Object file, Object data, Method getQuest, Method isCompleted, Method depsComplete) {
         this.file = file;
         this.data = data;
         this.getQuest = getQuest;
         this.isCompleted = isCompleted;
-        this.canStart = canStart;
+        this.depsComplete = depsComplete;
     }
 
     /** Empty without FTB Quests, or before the player has a team. */
@@ -34,7 +34,7 @@ public final class Progress {
             Class<?> quest = Class.forName("dev.ftb.mods.ftbquests.quest.Quest");
             Class<?> team = data.get().getClass();
             return Optional.of(new Progress(file, data.get(), file.getClass().getMethod("getQuest", long.class),
-                team.getMethod("isCompleted", object), team.getMethod("canStartTasks", quest)));
+                team.getMethod("isCompleted", object), team.getMethod("areDependenciesComplete", quest)));
         } catch (ReflectiveOperationException e) {
             PackForge.LOG.warn("[PACKFORGE] cannot read quest progress", e);
             return Optional.empty();
@@ -46,7 +46,8 @@ public final class Progress {
             Object quest = getQuest.invoke(file, Long.parseUnsignedLong(id, 16));
             if (quest == null) return State.NONE;
             if ((boolean) isCompleted.invoke(data, quest)) return State.DONE;
-            return (boolean) canStart.invoke(data, quest) ? State.OPEN : State.LOCKED;
+            // canStartTasks is true for every quest in a flexible book, locked ones too
+            return (boolean) depsComplete.invoke(data, quest) ? State.OPEN : State.LOCKED;
         } catch (ReflectiveOperationException | NumberFormatException e) {
             return State.NONE;
         }

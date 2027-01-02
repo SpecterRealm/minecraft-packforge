@@ -202,6 +202,12 @@ class TagEdits(unittest.TestCase):
         self.assertEqual([(t["id"], t["mine"]) for t in got["member_of"]], [("c:gems", 1), ("c:ores", 1)])
         self.assertEqual(pd.tag_mods(), {"m": server._mod_display("m")})              # c: is no mod in this pack
 
+    def test_retiring_a_recipe_reports_what_it_strands(self):
+        before = dict(self.pd.item_to_layer)
+        self.assertIsNone(self.pd.delete_recipe("m:ingot_r"))
+        got = self.pd.layer_impact(before)
+        self.assertEqual((got["lost_count"], [x["item"] for x in got["lost"]]), (1, ["m:ingot"]))
+
     def test_add_remove_revert(self):
         pd = self.pd
         self.assertNotIn("m:tool", pd.item_to_layer)                   # nothing fills packforge:shiny yet
