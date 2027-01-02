@@ -1,16 +1,23 @@
 package dev.packforge.creator;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.level.block.Blocks;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,9 +32,14 @@ import java.util.WeakHashMap;
 public record Reading(List<Ingredient> inputs, ItemStack result, String note, double average) {
     /** Ex Deorum's sieves: a block and a mesh in, by chance one thing out. */
     public static final Set<String> SIEVED = Set.of("exdeorum:sieve", "exdeorum:compressed_sieve");
-    /** Ex Deorum's hammers and crook: one block in, one thing out. */
+    /**
+     * Ex Deorum's other tools and machines: what goes in, at most one thing beside it, and one thing out. A fluid
+     * stands as its bucket under the fluid's name.
+     */
     public static final Set<String> CONVERTED = Set.of("exdeorum:hammer", "exdeorum:compressed_hammer",
-        "exdeorum:crook");
+        "exdeorum:crook", "exdeorum:barrel_compost", "exdeorum:barrel_mixing", "exdeorum:barrel_fluid_mixing",
+        "exdeorum:barrel_fluid_transformation", "exdeorum:water_crucible", "exdeorum:lava_crucible",
+        "exdeorum:crucible_heat_source");
     private static final Map<Recipe<?>, Reading> READ = new WeakHashMap<>();
 
     public static synchronized Reading of(Recipe<?> recipe, HolderLookup.Provider registries) {
@@ -44,25 +56,126 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
         var nothing = new Reading(List.of(), ItemStack.EMPTY, "", 0);
         if (written == null) return nothing;
         JsonObject json = written.getAsJsonObject();
-        var result = ItemStack.CODEC.parse(ops, json.get("result")).result().orElse(ItemStack.EMPTY);
-        // a crook names a block in the world and a chance, not an item put in
-        if (json.has("block_predicate")) {
-            JsonObject where = json.getAsJsonObject("block_predicate");
-            Ingredient in = where.has("block_tag")
-                ? Ingredient.of(TagKey.create(Registries.ITEM, ResourceLocation.parse(where.get("block_tag").getAsString())))
-                : Ingredient.of(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(where.get("block").getAsString())));
-            double chance = json.has("chance") ? json.get("chance").getAsDouble() : 1;
-            String note = Math.round(chance * 1000) / 10.0 + "% chance";
-            if (where.has("state")) note += ", only when fully infested";
-            return new Reading(List.of(in), result, note.replace(".0%", "%"), chance);
+        var result = json.has("result")
+            ? ItemStack.CODEC.parse(ops, json.get("result")).result().orElse(ItemStack.EMPTY) : ItemStack.EMPTY;
+        var block = json.has("ingredient")
+            ? Ingredient.CODEC.parse(ops, json.get("ingredient")).result().orElse(null) : null;
+        String type = Machines.type(recipe);
+        if (SIEVED.contains(type)) {
+            var mesh = Ingredient.CODEC.parse(ops, json.get("mesh")).result();
+            if (block == null || mesh.isEmpty()) return nothing;
+            return new Reading(List.of(block, mesh.get()), result, amount(json), average(json));
         }
-        var block = Ingredient.CODEC.parse(ops, json.get("ingredient")).result();
-        if (CONVERTED.contains(Machines.type(recipe))) {
-            return block.map(in -> new Reading(List.of(in), result, amount(json), average(json))).orElse(nothing);
+        return switch (type) {
+            case "exdeorum:crook" -> crook(json, result);
+            // a barrel is full, and gives its dirt, at a volume of 1000
+            case "exdeorum:barrel_compost" -> one(block, new ItemStack(Items.DIRT),
+                per(json.get("volume").getAsInt(), "dirt"));
+            case "exdeorum:water_crucible", "exdeorum:lava_crucible" -> one(block, bucket(json.get("fluid")),
+                per(number(json.getAsJsonObject("fluid"), "amount"), "bucket"));
+            case "exdeorum:crucible_heat_source" -> heat(json);
+            case "exdeorum:barrel_mixing" -> block == null ? nothing
+                : new Reading(List.of(block, Ingredient.of(bucket(json.get("fluid")))), result,
+                    "1\nA full barrel of " + bucket(json.get("fluid")).getHoverName().getString(), 1);
+            case "exdeorum:barrel_fluid_mixing" -> mixed(json, result);
+            case "exdeorum:barrel_fluid_transformation" -> changed(json);
+            default -> one(block, result, amount(json), average(json));
+        };
+    }
+
+    private static Reading one(Ingredient in, ItemStack out, String note) {
+        return one(in, out, note, 1);
+    }
+
+    private static Reading one(Ingredient in, ItemStack out, String note, double average) {
+        return new Reading(in == null ? List.of() : List.of(in), in == null ? ItemStack.EMPTY : out, note, average);
+    }
+
+    private static int number(JsonObject json, String key) {
+        return json.has(key) ? json.get(key).getAsInt() : 1000;
+    }
+
+    /** How many of a thing it takes to fill up. */
+    private static String per(int volume, String of) {
+        return (int) Math.ceil(1000.0 / Math.max(1, volume)) + " per " + of;
+    }
+
+    private static ItemStack named(Item item, Component name) {
+        ItemStack stack = new ItemStack(item);
+        stack.set(DataComponents.CUSTOM_NAME, name.copy().withStyle(style -> style.withItalic(false)));
+        return stack;
+    }
+
+    /** A fluid, written as its id or as an object that holds it, as its bucket. */
+    private static ItemStack bucket(JsonElement written) {
+        String id = written.isJsonPrimitive() ? written.getAsString() : written.getAsJsonObject().has("fluid")
+            ? written.getAsJsonObject().get("fluid").getAsString() : written.getAsJsonObject().get("id").getAsString();
+        var fluid = BuiltInRegistries.FLUID.get(ResourceLocation.parse(id));
+        Item bucket = fluid.getBucket() == Items.AIR ? Items.BUCKET : fluid.getBucket();
+        return named(bucket, fluid.getFluidType().getDescription());
+    }
+
+    private static Reading crook(JsonObject json, ItemStack result) {
+        JsonObject where = json.getAsJsonObject("block_predicate");
+        Ingredient in = where.has("block_tag")
+            ? Ingredient.of(TagKey.create(Registries.ITEM, ResourceLocation.parse(where.get("block_tag").getAsString())))
+            : Ingredient.of(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(where.get("block").getAsString())));
+        double chance = json.has("chance") ? json.get("chance").getAsDouble() : 1;
+        String note = (Math.round(chance * 1000) / 10.0 + "% chance").replace(".0%", "%");
+        if (where.has("state")) note += "\nOnly when fully infested";
+        return new Reading(List.of(in), result, note, chance);
+    }
+
+    /** What warms a lava crucible, and by how much: listed as what helps make lava. */
+    private static Reading heat(JsonObject json) {
+        JsonObject where = json.getAsJsonObject("block_predicate");
+        ItemStack source;
+        if (where.has("block_tag")) {
+            var tag = Ingredient.of(TagKey.create(Registries.ITEM,
+                ResourceLocation.parse(where.get("block_tag").getAsString())));
+            return one(tag, new ItemStack(Items.LAVA_BUCKET), "Heat " + json.get("heat_value").getAsInt());
         }
-        var mesh = Ingredient.CODEC.parse(ops, json.get("mesh")).result();
-        if (block.isEmpty() || mesh.isEmpty()) return nothing;
-        return new Reading(List.of(block.get(), mesh.get()), result, amount(json), average(json));
+        var id = ResourceLocation.parse(where.get("block").getAsString());
+        var block = BuiltInRegistries.BLOCK.get(id);
+        // a torch on a wall is the torch already listed
+        if (id.getPath().endsWith("wall_torch")) return new Reading(List.of(), ItemStack.EMPTY, "", 0);
+        if (block.asItem() != Items.AIR) {
+            source = new ItemStack(block.asItem());
+        } else if (block == Blocks.LAVA) {
+            source = named(Items.LAVA_BUCKET, block.getName());
+        } else if (block == Blocks.FIRE || block == Blocks.SOUL_FIRE) {
+            source = named(Items.FLINT_AND_STEEL, block.getName());
+        } else {
+            return new Reading(List.of(), ItemStack.EMPTY, "", 0);
+        }
+        return one(Ingredient.of(source), named(Items.LAVA_BUCKET, Blocks.LAVA.getName()),
+            "Heat " + json.get("heat_value").getAsInt() + "\nStands under the crucible; more heat melts faster");
+    }
+
+    private static Reading mixed(JsonObject json, ItemStack result) {
+        ItemStack base = bucket(json.get("base_fluid")), above = bucket(json.get("additive_fluid"));
+        boolean used = json.has("consumes_additive") && json.get("consumes_additive").getAsBoolean();
+        return new Reading(List.of(Ingredient.of(base), Ingredient.of(above)), result,
+            "1\n" + base.getHoverName().getString() + " in the barrel, " + above.getHoverName().getString() + " above it"
+                + (used ? ", which is used up" : ", which stays"), 1);
+    }
+
+    private static Reading changed(JsonObject json) {
+        ItemStack base = bucket(json.get("base_fluid")), out = bucket(json.get("result_fluid"));
+        var under = BuiltInRegistries.BLOCK.get(
+            ResourceLocation.parse(json.getAsJsonObject("catalyst").get("block").getAsString()));
+        String note = "1\n" + under.getName().getString() + " under the barrel";
+        if (json.has("byproducts")) {
+            List<String> extra = new ArrayList<>();
+            for (var by : json.getAsJsonArray("byproducts")) {
+                var value = by.getAsJsonObject().get("value");
+                if (value.isJsonPrimitive()) {
+                    extra.add(BuiltInRegistries.BLOCK.get(ResourceLocation.parse(value.getAsString())).getName().getString());
+                }
+            }
+            if (!extra.isEmpty()) note += ", which may also grow " + String.join(" or ", extra);
+        }
+        return new Reading(List.of(Ingredient.of(base), Ingredient.of(under)), out, note, 1);
     }
 
     private static double average(JsonObject json) {

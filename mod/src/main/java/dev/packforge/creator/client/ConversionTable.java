@@ -14,7 +14,7 @@ import java.util.List;
  * many, or how likely. A blue name is the item looked at.
  */
 final class ConversionTable {
-    private static final int IN = 148, OUT = 140, HEADS_Y = 28, ROWS_Y = 40, ROW = 18, ROWS = 10;
+    private static final int IN = 136, OUT = 120, ARROW = 14, HEADS_Y = 28, ROWS_Y = 40, ROW = 18, ROWS = 10;
     private static final int BAR = SieveTable.WIDTH - 9, TRACK = ROWS * ROW;
 
     /** Up to this many things that can go in stand side by side; more take turns under one name. */
@@ -67,8 +67,14 @@ final class ConversionTable {
         return at >= 0 && at < in(recipe).size() ? in(recipe).get(at) : ItemStack.EMPTY;
     }
 
+    /** What stands beside what goes in: a fluid, or a block under the barrel. */
+    private static ItemStack with(Recipes.Use recipe) {
+        var fits = recipe.slots().get(1);
+        return fits.isEmpty() ? ItemStack.EMPTY : fits.get(0);
+    }
+
     private static String many(Recipes.Use recipe) {
-        String note = recipe.shape();
+        String note = recipe.shape().split("\n", 2)[0];
         int chance = note.indexOf(" chance");
         return chance < 0 ? note.replace(" each time", "") : note.substring(0, chance);
     }
@@ -78,7 +84,8 @@ final class ConversionTable {
         var rows = rows(all);
         for (int i = rows.size() - 1; i >= 0; i--) {
             var row = rows.get(i);
-            if (row.result().is(item.getItem()) || in(row).stream().anyMatch(s -> s.is(item.getItem()))) {
+            if (row.result().is(item.getItem()) || with(row).is(item.getItem())
+                    || in(row).stream().anyMatch(s -> s.is(item.getItem()))) {
                 first = Math.max(0, Math.min(i, rows.size() - ROWS));
             }
         }
@@ -100,14 +107,22 @@ final class ConversionTable {
         most = Math.max(0, rows.size() - ROWS);
         first = Math.min(first, most);
         int x = left + 4;
-        graphics.drawString(font, "Goes in", x + 1, top + HEADS_Y, 0x8034C4, false);
-        graphics.drawString(font, "Comes out", x + IN + 17, top + HEADS_Y, 0x8034C4, false);
-        graphics.drawString(font, "How many", left + BAR - 4 - font.width("How many"), top + HEADS_Y, 0x8034C4, false);
+        // a heat source goes into nothing: it stands under what makes the lava
+        boolean heat = !rows.isEmpty() && rows.get(0).type().equals("exdeorum:crucible_heat_source");
+        graphics.drawString(font, heat ? "Heat source" : "Goes in", x + 1, top + HEADS_Y, 0x8034C4, false);
+        graphics.drawString(font, heat ? "Warms" : "Comes out", x + IN + ARROW + 1, top + HEADS_Y, 0x8034C4, false);
+        graphics.drawString(font, "How much", left + BAR - 4 - font.width("How much"), top + HEADS_Y, 0x8034C4, false);
         for (int at = first; at < Math.min(rows.size(), first + ROWS); at++) {
             var row = rows.get(at);
             int y = top + ROWS_Y + (at - first) * ROW;
             if (at % 2 == 1) graphics.fill(x, y, left + BAR - 2, y + 17, 0x18000000);
-            if (beside(row)) {
+            ItemStack second = with(row);
+            if (!second.isEmpty()) {
+                graphics.drawString(font, "+", x + IN - 26, y + 5, 0x606060, false);
+                if (second.is(chosen.getItem())) graphics.fill(x + IN - 19, y, x + IN - 1, y + 17, 0xFFB676F0);
+                graphics.renderItem(second, x + IN - 18, y);
+                cell(graphics, font, in(row).get(0), x, y, IN - 28, in(row).get(0).is(chosen.getItem()));
+            } else if (beside(row)) {
                 for (int i = 0; i < in(row).size(); i++) {
                     if (in(row).get(i).is(chosen.getItem())) {
                         graphics.fill(x + i * ROW, y, x + i * ROW + 18, y + 17, 0xFFB676F0);
@@ -127,17 +142,20 @@ final class ConversionTable {
                     cell(graphics, font, goes, x, y, IN, picked);
                 }
             }
-            graphics.drawString(font, ">", x + IN + 4, y + 5, 0x808080, false);
-            cell(graphics, font, row.result(), x + IN + 16, y, OUT, row.result().is(chosen.getItem()));
+            graphics.drawString(font, ">", x + IN + 3, y + 5, 0x808080, false);
+            cell(graphics, font, row.result(), x + IN + ARROW, y, OUT, row.result().is(chosen.getItem()));
             String many = many(row);
             graphics.drawString(font, many, left + BAR - 4 - font.width(many), y + 5, 0x202020, false);
             if (mouseY >= y && mouseY < y + ROW && mouseX >= x && mouseX < left + BAR - 2) {
                 if (mouseX < x + IN) {
-                    ItemStack under = going(row, mouseX - x);
+                    ItemStack under = !second.isEmpty() && mouseX >= x + IN - 20 ? second : going(row, mouseX - x);
                     if (!under.isEmpty()) tip.addAll(Tips.item(under));
                 } else {
                     tip.addAll(Tips.item(row.result()));
-                    tip.add(Component.literal(row.shape()).withColor(0xAAAAAA));
+                    // an amount of one says nothing that its explanation does not
+                    for (String line : row.shape().split("\n")) {
+                        if (!line.equals("1")) tip.add(Component.literal(line).withColor(0xAAAAAA));
+                    }
                 }
             }
         }
@@ -159,6 +177,8 @@ final class ConversionTable {
         var rows = rows(all);
         int at = first + (int) ((mouseY - top - ROWS_Y) / ROW), x = left + 4;
         if (at >= rows.size() || mouseX < x || mouseX >= left + BAR - 2) return ItemStack.EMPTY;
-        return mouseX < x + IN ? going(rows.get(at), mouseX - x) : rows.get(at).result();
+        var row = rows.get(at);
+        if (mouseX >= x + IN) return row.result();
+        return !with(row).isEmpty() && mouseX >= x + IN - 20 ? with(row) : going(row, mouseX - x);
     }
 }

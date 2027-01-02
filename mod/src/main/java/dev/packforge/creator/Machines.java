@@ -46,6 +46,12 @@ public final class Machines {
         Map.entry("exdeorum:hammer", "exdeorum:(?!compressed_)(?!mechanical_).*_hammer"),
         Map.entry("exdeorum:compressed_hammer", "exdeorum:compressed_.*_hammer"),
         Map.entry("exdeorum:crook", "exdeorum:(.*_)?crook"),
+        Map.entry("exdeorum:barrel_compost", "exdeorum:.*_barrel"),
+        Map.entry("exdeorum:barrel_fluid_transformation", "exdeorum:.*_barrel"),
+        // the crimson and warped woods do not burn, so theirs melt rock, as the porcelain one does
+        Map.entry("exdeorum:water_crucible", "exdeorum:(?!porcelain_|crimson_|warped_|unfired_).*_crucible"),
+        Map.entry("exdeorum:lava_crucible", "exdeorum:(porcelain|crimson|warped)_crucible"),
+        Map.entry("exdeorum:crucible_heat_source", "exdeorum:(porcelain|crimson|warped)_crucible"),
         Map.entry("exdeorum:barrel_mixing", "exdeorum:.*_barrel"),
         Map.entry("exdeorum:barrel_fluid_mixing", "exdeorum:.*_barrel"),
         Map.entry("silentgear:alloy_making/metal", "silentgear:alloy_forge"),

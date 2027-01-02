@@ -158,9 +158,18 @@ final class ItemsTab {
         read();
     }
 
+    /** Kinds whose own names are too long for the list, or cut down to the same words there. */
+    private static final Map<String, String> SHORT = Map.of(
+        "minecraft:campfire_cooking", "Campfire",
+        "exdeorum:barrel_compost", "Compost",
+        "exdeorum:barrel_mixing", "Item mixing",
+        "exdeorum:barrel_fluid_mixing", "Fluid mixing",
+        "exdeorum:barrel_fluid_transformation", "Fluid change",
+        "exdeorum:crucible_heat_source", "Heat sources");
+
     private static String kindName(String type) {
-        return capital(type.equals("minecraft:campfire_cooking") ? "campfire"
-            : ResourceLocation.parse(type).getPath().replace('_', ' '));
+        String named = SHORT.get(type);
+        return named != null ? named : capital(ResourceLocation.parse(type).getPath().replace('_', ' '));
     }
 
     /** Every item, or the chosen kind's machines and then what it makes. A substitute or a machine may be any item. */
@@ -366,6 +375,9 @@ final class ItemsTab {
         }
         CrateScreen.flat(graphics, font, left + 336, top + 5, 16, "X", mouseX, mouseY);
         if (converting()) {
+            // one machine's kinds share its picture, so the open one is named
+            graphics.drawString(font, tabs.get(Math.min(tab, tabs.size() - 1)).name(), left + 9 + tabs.size() * 19,
+                top + 9, 0x404040, false);
             conversions.render(graphics, font, ways(), chosen, left, top, mouseX, mouseY, tip);
             return;
         }
@@ -566,7 +578,7 @@ final class ItemsTab {
                 }
             }
             if (sieving() || converting()) {
-                CrateScreen.flat(graphics, font, left, y + LAYOUT_Y, right - left, "Show loot table", mouseX, mouseY);
+                CrateScreen.flat(graphics, font, left, y + LAYOUT_Y, right - left, "Show table", mouseX, mouseY);
             } else {
             way = Math.floorMod(way, ways.size());
             var recipe = ways.get(way);
