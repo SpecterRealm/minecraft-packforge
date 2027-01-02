@@ -32,3 +32,14 @@ mods = ["ApothicEnchanting-*.jar", "ApothicAttributes-*.jar", "Placebo-*.jar", "
 [groups.sieving]
 on = true
 mods = ["exdeorum-*.jar"]
+
+# KubeJS, so that what scripts do to recipes can be seen. Its files come from the source instance.
+[groups.scripts]
+on = true
+mods = ["kubejs-neoforge-*.jar", "rhino-*.jar"]
+
+# The recycling trial: Create, its reclaiming addon, and the script and table that write the Reclaimer's recipes.
+[groups.recycling]
+on = true
+mods = ["create-1.21.1-*.jar", "create_reclamation-*.jar"]
+files = ["kubejs/server_scripts/reclaim_recipes.js", "kubejs/config/reclaim.json"]

@@ -50,11 +50,15 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
         "exdeorum:crucible_heat_source", "silentgear:salvaging", Brewing.TYPE, Anvil.TYPE,
         Fed.COMPOST, Fed.FUEL, Enchanting.TYPE, "silentgear:tool_action", Trades.TYPE, Loot.TYPE, Worked.GRINDSTONE,
         Worked.LOOM, Worked.CARTOGRAPHY, Worked.STRIPPING, Worked.WAXING, Worked.SCRAPING);
+    public static final String RECLAIMING = "create_reclamation:reclaiming";
+    /** Kinds that take one thing and give several, each by its own chance: Create's machines and the Reclaimer. */
+    public static final Set<String> BY_CHANCE = Set.of(RECLAIMING, "create:crushing", "create:milling",
+        "create:splashing", "create:haunting", "create:cutting", "create:pressing");
     private static final Map<Recipe<?>, Reading> READ = new WeakHashMap<>();
 
     public static synchronized Reading of(Recipe<?> recipe, HolderLookup.Provider registries) {
         String type = Machines.type(recipe);
-        if (!SIEVED.contains(type) && !CONVERTED.contains(type)) {
+        if (!SIEVED.contains(type) && !CONVERTED.contains(type) && !BY_CHANCE.contains(type)) {
             return new Reading(recipe.getIngredients(), recipe.getResultItem(registries), "", 0);
         }
         return READ.computeIfAbsent(recipe, r -> written(r, registries));
@@ -71,6 +75,10 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
         var block = json.has("ingredient")
             ? Ingredient.CODEC.parse(ops, json.get("ingredient")).result().orElse(null) : null;
         String type = Machines.type(recipe);
+        if (BY_CHANCE.contains(type)) {
+            var from = recipe.getIngredients();
+            return from.isEmpty() ? nothing : chances(json, from.get(0), ops);
+        }
         if (SIEVED.contains(type)) {
             var mesh = Ingredient.CODEC.parse(ops, json.get("mesh")).result();
             if (block == null || mesh.isEmpty()) return nothing;
@@ -142,6 +150,41 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
         if (worn) back.add(named(Items.KNOWLEDGE_BOOK, Component.literal("The parts it was made of")));
         else worn = Arrays.stream(in.getItems()).anyMatch(ItemStack::isDamageableItem);
         return new Reading(List.of(in), back.get(0), worn ? "A worn one may give back less" : "", 1, List.copyOf(back));
+    }
+
+    /**
+     * Each thing that comes out, with how many there are on average: one written several times, or by chance, is added
+     * up. A result is an item stack with a chance, or holds one under {@code item}; fluids are left out.
+     */
+    private static Reading chances(JsonObject json, Ingredient in, RegistryOps<JsonElement> ops) {
+        Map<String, ItemStack> stacks = new java.util.LinkedHashMap<>();
+        Map<String, Double> average = new java.util.LinkedHashMap<>();
+        if (json.has("results")) {
+            for (var one : json.getAsJsonArray("results")) {
+                JsonObject entry = one.getAsJsonObject();
+                JsonObject stack = entry.has("item") ? entry.getAsJsonObject("item") : entry;
+                if (!stack.has("id") || stack.has("amount")) continue;
+                var id = ResourceLocation.parse(stack.get("id").getAsString());
+                var item = BuiltInRegistries.ITEM.getOptional(id).orElse(Items.AIR);
+                if (item == Items.AIR) continue;
+                int count = stack.has("count") ? stack.get("count").getAsInt() : 1;
+                double chance = entry.has("chance") ? entry.get("chance").getAsDouble() : 1;
+                stacks.putIfAbsent(id.toString(), new ItemStack(item));
+                average.merge(id.toString(), count * chance, Double::sum);
+            }
+        }
+        if (stacks.isEmpty()) return new Reading(List.of(), ItemStack.EMPTY, "", 0);
+        var format = new java.text.DecimalFormat("0.##");
+        List<ItemStack> out = new ArrayList<>();
+        StringBuilder note = new StringBuilder();
+        stacks.forEach((id, stack) -> {
+            stack.setCount(Math.max(1, (int) Math.floor(average.get(id) + 1e-6)));
+            out.add(stack);
+            note.append(note.isEmpty() ? "" : "\n").append(format.format(average.get(id))).append(' ')
+                .append(stack.getHoverName().getString());
+        });
+        return new Reading(List.of(in), out.get(0), note.toString(), average.values().iterator().next(),
+            List.copyOf(out));
     }
 
     /** Silent Gear's work with a tool in hand: a thing on the ground or an anvil, hit until it changes. */

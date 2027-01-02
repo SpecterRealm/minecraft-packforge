@@ -65,7 +65,7 @@ public final class WorkshopScreen extends Screen {
         setInitialFocus(enter);
     }
 
-    private void enter() {
+    void enter() {
         if (minecraft.getLevelSource().levelExists(FOLDER)) {
             minecraft.createWorldOpenFlows().openWorld(FOLDER, () -> minecraft.setScreen(this));
             return;

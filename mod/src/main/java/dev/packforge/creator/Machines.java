@@ -58,6 +58,13 @@ public final class Machines {
         Map.entry("silentgear:alloy_making/gem", "silentgear:alloy_forge"),
         Map.entry("silentgear:pressing", "silentgear:metal_press"),
         Map.entry("silentgear:salvaging", "silentgear:salvager"),
+        Map.entry("create_reclamation:reclaiming", "create_reclamation:.*_reclaimer"),
+        Map.entry("create:crushing", "create:crushing_wheel"),
+        Map.entry("create:milling", "create:millstone"),
+        Map.entry("create:splashing", "create:encased_fan"),
+        Map.entry("create:haunting", "create:encased_fan"),
+        Map.entry("create:cutting", "create:mechanical_saw"),
+        Map.entry("create:pressing", "create:mechanical_press"),
         Map.entry("silentgear:tool_action", "silentgear:(.*_)?(hammer|knife)"));
 
     /** The items a pattern names, the oak or wooden one first for the picture. */
