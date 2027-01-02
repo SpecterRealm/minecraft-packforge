@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import sys
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -170,12 +171,10 @@ class TestCoverage(unittest.TestCase):
     def test_confirmed_grid_prints_no_provisional_line(self):
         data = json.loads((FX / "lanes" / "milestones.json").read_text())
         data["status"] = "confirmed"
-        tmp = TESTS / "fixtures" / "lanes" / "_confirmed_tmp.json"
-        tmp.write_text(json.dumps(data))
-        try:
+        with tempfile.TemporaryDirectory() as folder:
+            tmp = Path(folder) / "milestones.json"
+            tmp.write_text(json.dumps(data))
             code, text = TestCoverageCommand.run_cmd(self, str(tmp), str(FX / "lanes" / "assignment.json"), None, 2, False, "text")
-        finally:
-            tmp.unlink()
         self.assertEqual(code, 0)
         self.assertNotIn("PROVISIONAL", text)
 

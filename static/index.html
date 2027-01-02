@@ -2134,7 +2134,7 @@ function _craftImg(id,size) {
   if(!url) return '';
   return '<img src="'+url+'" width="'+size+'" height="'+size+'" alt="" loading="lazy" decoding="async" '+
     'style="object-fit:cover;object-position:top;image-rendering:pixelated" '+
-    'onerror="this.style.display=\'none\';this.nextSibling&&(this.nextSibling.style.display=\'\')">';
+    'onerror="this.style.display=\'none\';this.nextSibling&&this.nextSibling.style&&(this.nextSibling.style.display=\'\')">';
 }
 
 function _craftSlot(item,isResult) {
