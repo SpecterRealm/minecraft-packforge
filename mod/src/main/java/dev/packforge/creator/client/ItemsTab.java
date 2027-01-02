@@ -47,8 +47,9 @@ import java.util.stream.Collectors;
  * shows how it is made and a right click what it is used in.
  */
 final class ItemsTab {
-    private static final int COLUMNS = 6, ROWS = 10, LEFT = 90, MIDDLE = 208, WIDTH = 356, TABS = 5;
-    private static final int GRID_Y = 24, PAGER_Y = 214;
+    static final int WIDTH = 440, HEIGHT = 300;
+    private static final int COLUMNS = 6, ROWS = 13, LEFT = 124, MIDDLE = 242, TABS = 9;
+    private static final int GRID_Y = 24, PAGER_Y = 274, APPLY_Y = 258, UNDO_Y = 278;
     private static final int VIEWS_Y = 46, TABS_Y = 69, WAY_Y = 89, LAYOUT_Y = 108, FACTS_Y = 176;
     /** The three lists of recipes of an item: those that make it, that use it, and that it makes as a machine. */
     /** Room left of the search box for back and forward. */
@@ -70,7 +71,7 @@ final class ItemsTab {
     private static final Set<String> modsChosen = new HashSet<>();
     /** The chosen kind of recipe, or nothing for every item. */
     private static String kind = "";
-    private static final int KINDS = 7, KIND_Y = 62, KIND = 16, SET_Y = 176;
+    private static final int KINDS = 10, KIND_Y = 62, KIND = 16, SET_Y = 236, VIEW = 66;
 
     private final Font font;
     private Removals removals = new Removals(FMLPaths.CONFIGDIR.get());
@@ -152,7 +153,8 @@ final class ItemsTab {
         jobs.add(Brewing.job(level.potionBrewing()));
         jobs.add(Anvil.job(level.potionBrewing()));
         jobs.addAll(Fed.jobs(level.potionBrewing()));
-        jobs.sort(Comparator.comparing(Machines.Job::type));
+        jobs.sort(Comparator.comparing((Machines.Job j) -> kindName(j.type()), String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(Machines.Job::type));
     }
 
     private Machines.Job job() {
@@ -170,6 +172,8 @@ final class ItemsTab {
     /** Kinds whose own names are too long for the list, or cut down to the same words there. */
     private static final Map<String, String> SHORT = Map.ofEntries(
         Map.entry("minecraft:campfire_cooking", "Campfire"),
+        Map.entry("exdeorum:compressed_hammer", "Comp. hammer"),
+        Map.entry("exdeorum:compressed_sieve", "Comp. sieve"),
         Map.entry("exdeorum:barrel_compost", "Compost"),
         Map.entry("exdeorum:barrel_mixing", "Item mixing"),
         Map.entry("exdeorum:barrel_fluid_mixing", "Fluid mixing"),
@@ -317,15 +321,15 @@ final class ItemsTab {
         if (tabled()) {
             loot(graphics, mouseX, mouseY, tip);
         } else {
-            CrateScreen.panel(graphics, x, y + 18, LEFT, 222);
-            CrateScreen.panel(graphics, x + LEFT, y + 18, MIDDLE - LEFT, 222);
-            CrateScreen.panel(graphics, x + MIDDLE, y + 18, WIDTH - MIDDLE, 222);
+            CrateScreen.panel(graphics, x, y + 18, LEFT, HEIGHT - 18);
+            CrateScreen.panel(graphics, x + LEFT, y + 18, MIDDLE - LEFT, HEIGHT - 18);
+            CrateScreen.panel(graphics, x + MIDDLE, y + 18, WIDTH - MIDDLE, HEIGHT - 18);
             kinds(graphics, mouseX, mouseY, tip);
             boolean applied = RecipeChanges.applied();
-            CrateScreen.flat(graphics, font, x + 6, y + 198, LEFT - 12, applied ? "Apply again" : "Apply to game",
+            CrateScreen.flat(graphics, font, x + 6, y + APPLY_Y, LEFT - 12, applied ? "Apply again" : "Apply to game",
                 mouseX, mouseY);
-            if (applied) CrateScreen.flat(graphics, font, x + 6, y + 218, LEFT - 12, "Undo", mouseX, mouseY);
-            if (button(mouseX, mouseY, x + 6, y + 198, LEFT - 12)) {
+            if (applied) CrateScreen.flat(graphics, font, x + 6, y + UNDO_Y, LEFT - 12, "Undo", mouseX, mouseY);
+            if (button(mouseX, mouseY, x + 6, y + APPLY_Y, LEFT - 12)) {
                 tip.add(Component.literal("Takes the flagged items out of the recipes, in game and as files in "
                     + "config/packforge/export/recipes"));
             }
@@ -394,6 +398,9 @@ final class ItemsTab {
         conversions.released();
     }
 
+    /** The kind whose table stands over the page, or nothing. */
+    String openTable() { return tabled() ? ways().get(0).type() : null; }
+
     boolean tabled() { return !chosen.isEmpty() && !closed && !picking && !naming && (sieving() || converting()); }
 
     /** The table's own head: the kinds of sieve, the block, and a way out; the table below it. */
@@ -408,7 +415,7 @@ final class ItemsTab {
             picture(graphics, tabs.get(i).icon(), sx + 1, top + 5);
             if (over(mouseX, mouseY, sx, top + 4)) tip.add(Component.literal(tabs.get(i).name()));
         }
-        CrateScreen.flat(graphics, font, left + 336, top + 5, 16, "X", mouseX, mouseY);
+        CrateScreen.flat(graphics, font, left + WIDTH - 20, top + 5, 16, "X", mouseX, mouseY);
         if (converting()) {
             // one machine's kinds share its picture, so the open one is named
             graphics.drawString(font, tabs.get(Math.min(tab, tabs.size() - 1)).name(), left + 9 + tabs.size() * 19,
@@ -418,10 +425,10 @@ final class ItemsTab {
         }
         var blocks = blocks();
         way = Math.floorMod(way, blocks.size());
-        CrateScreen.flat(graphics, font, left + 170, top + 5, 20, "<", mouseX, mouseY);
+        CrateScreen.flat(graphics, font, left + WIDTH - 190, top + 5, 20, "<", mouseX, mouseY);
         String count = "Block " + (way + 1) + " of " + blocks.size();
-        graphics.drawString(font, count, left + 251 - font.width(count) / 2, top + 9, 0x404040, false);
-        CrateScreen.flat(graphics, font, left + 312, top + 5, 20, ">", mouseX, mouseY);
+        graphics.drawString(font, count, left + WIDTH - 109 - font.width(count) / 2, top + 9, 0x404040, false);
+        CrateScreen.flat(graphics, font, left + WIDTH - 48, top + 5, 20, ">", mouseX, mouseY);
         sieve.render(graphics, font, table(), blocks.get(way), chosen.getItem(), left, top, mouseX, mouseY, tip);
     }
 
@@ -436,14 +443,14 @@ final class ItemsTab {
             conversions.reset();
             return true;
         }
-        if (button(mouseX, mouseY, left + 336, top + 5, 16)) { closed = true; jei.restore(); return true; }
+        if (button(mouseX, mouseY, left + WIDTH - 20, top + 5, 16)) { closed = true; jei.restore(); return true; }
         if (converting()) {
             ItemStack found = conversions.clicked(ways(), left, top, mouseX, mouseY);
             if (!found.isEmpty()) open(found, button == 1 ? USED : MADE);
             return true;
         }
-        if (button(mouseX, mouseY, left + 170, top + 5, 20)) { way--; sieve.reset(); return true; }
-        if (button(mouseX, mouseY, left + 312, top + 5, 20)) { way++; sieve.reset(); return true; }
+        if (button(mouseX, mouseY, left + WIDTH - 190, top + 5, 20)) { way--; sieve.reset(); return true; }
+        if (button(mouseX, mouseY, left + WIDTH - 48, top + 5, 20)) { way++; sieve.reset(); return true; }
         var blocks = blocks();
         ItemStack picked = sieve.clicked(table(), blocks.get(Math.floorMod(way, blocks.size())), left, top, mouseX,
             mouseY, button);
@@ -499,6 +506,10 @@ final class ItemsTab {
             if (job != null) picture(graphics, job.machines().isEmpty() ? ItemStack.EMPTY : job.machines().get(0), x + 5, line);
             graphics.drawString(font, font.plainSubstrByWidth(name, LEFT - 27), x + (job == null ? 8 : 22), line + 4,
                 over && !here ? 0xFFFFFF : 0x202020, false);
+            if (job != null && Changes.openKind(type)) {
+                Changes.outline(graphics, x + 4, line, x + LEFT - 5, line + KIND - 1);
+                Changes.dot(graphics, x + LEFT - 11, line + 5);
+            }
             if (over && job != null) {
                 tip.add(Component.literal(name));
                 // two mods may name a kind alike
@@ -508,6 +519,12 @@ final class ItemsTab {
                     tip.add(Component.literal("No machine named yet").withColor(0xFF8A00));
                 }
             }
+        }
+        // a kind to look at that is out of view says which way it is
+        for (int i = 0; i < jobs.size(); i++) {
+            if (!Changes.openKind(jobs.get(i).type())) continue;
+            if (i + 1 < kindTop) Changes.dot(graphics, x + LEFT - 11, y + KIND_Y - 4);
+            if (i + 1 >= kindTop + KINDS) Changes.dot(graphics, x + LEFT - 11, y + KIND_Y + KINDS * KIND);
         }
         // the place under the list holds what is being asked for, or the way to name the kind's machines
         if (picking) {
@@ -573,15 +590,15 @@ final class ItemsTab {
         }
 
         for (int i = 0; i < VIEWS.length; i++) {
-            int sx = left + i * 45, sy = y + VIEWS_Y;
-            boolean over = mouseX >= sx && mouseX < sx + 44 && mouseY >= sy && mouseY < sy + 22;
-            graphics.fill(sx, sy, sx + 44, sy + 22, 0xFF000000);
-            graphics.fill(sx + 1, sy + 1, sx + 43, sy + 21, over ? 0xFF8034C4 : 0xFF6F6F6F);
+            int sx = left + i * VIEW, sy = y + VIEWS_Y;
+            boolean over = mouseX >= sx && mouseX < sx + VIEW - 1 && mouseY >= sy && mouseY < sy + 22;
+            graphics.fill(sx, sy, sx + VIEW - 1, sy + 22, 0xFF000000);
+            graphics.fill(sx + 1, sy + 1, sx + VIEW - 2, sy + 21, over ? 0xFF8034C4 : 0xFF6F6F6F);
             // a purple line under the list in view
-            if (i == view) graphics.fill(sx, sy + 20, sx + 44, sy + 22, 0xFFB676F0);
+            if (i == view) graphics.fill(sx, sy + 20, sx + VIEW - 1, sy + 22, 0xFFB676F0);
             String count = String.valueOf(list(i).size());
-            graphics.drawString(font, VIEWS[i], sx + (44 - font.width(VIEWS[i])) / 2, sy + 3, 0xFFFFFF, false);
-            graphics.drawString(font, count, sx + (44 - font.width(count)) / 2, sy + 12, 0xFFFFFF, false);
+            graphics.drawString(font, VIEWS[i], sx + (VIEW - font.width(VIEWS[i])) / 2, sy + 3, 0xFFFFFF, false);
+            graphics.drawString(font, count, sx + (VIEW - font.width(count)) / 2, sy + 12, 0xFFFFFF, false);
             if (over) {
                 tip.add(Component.literal(i == MADE ? "Recipes that make it"
                     : i == USED ? "Recipes it goes into" : "Recipes it makes as a machine"));
@@ -638,24 +655,24 @@ final class ItemsTab {
 
         String key = id(chosen).toString();
         boolean flagged = removals.flagged(key);
-        int line = y + FACTS_Y, end = y + (flagged ? 186 : 217);
+        int line = y + FACTS_Y, end = y + (flagged ? 246 : 277);
         for (var part : font.split(Component.literal(String.join(", ", facts)), right - left)) {
             if (line + 9 > end) break;
             graphics.drawString(font, part, left, line, 0x404040, false);
             line += 10;
         }
         if (!flagged) {
-            CrateScreen.flat(graphics, font, left, y + 218, right - left, "Flag for removal", mouseX, mouseY);
+            CrateScreen.flat(graphics, font, left, y + UNDO_Y, right - left, "Flag for removal", mouseX, mouseY);
             return;
         }
         String instead = removals.substitute(key);
         long breaking = recipes.uses().stream().filter(Recipes.Use::breaks).count();
         graphics.drawString(font, breaking == 0 ? "Flagged: no recipe breaks" : "Flagged: breaks " + breaking, left,
-            y + 188, 0x8A1C12, false);
-        CrateScreen.flat(graphics, font, left, y + 199, right - left, instead.isEmpty() ? "Choose a substitute"
+            y + 248, 0x8A1C12, false);
+        CrateScreen.flat(graphics, font, left, y + APPLY_Y, right - left, instead.isEmpty() ? "Choose a substitute"
             : "Use " + new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(instead))).getHoverName()
                 .getString(), mouseX, mouseY);
-        CrateScreen.flat(graphics, font, left, y + 218, right - left, "Keep this item", mouseX, mouseY);
+        CrateScreen.flat(graphics, font, left, y + UNDO_Y, right - left, "Keep this item", mouseX, mouseY);
     }
 
     private static String capital(String text) {
@@ -710,10 +727,10 @@ final class ItemsTab {
         if (button(mouseX, mouseY, x, y + 1, 18)) { step(-1); return true; }
         if (button(mouseX, mouseY, x + 18, y + 1, 18)) { step(1); return true; }
         if (tabled() && mouseY >= y + 18) return lootClicked(mouseX, mouseY, button);
-        if (mouseX < x + LEFT && mouseY < y + 198) return kindClicked(mouseX, mouseY);
-        if (button(mouseX, mouseY, x + 6, y + 198, LEFT - 12)
-                || RecipeChanges.applied() && button(mouseX, mouseY, x + 6, y + 218, LEFT - 12)) {
-            PacketDistributor.sendToServer(new CratePackets.Apply(mouseY < y + 218));
+        if (mouseX < x + LEFT && mouseY < y + APPLY_Y) return kindClicked(mouseX, mouseY);
+        if (button(mouseX, mouseY, x + 6, y + APPLY_Y, LEFT - 12)
+                || RecipeChanges.applied() && button(mouseX, mouseY, x + 6, y + UNDO_Y, LEFT - 12)) {
+            PacketDistributor.sendToServer(new CratePackets.Apply(mouseY < y + UNDO_Y));
             return true;
         }
         int left = x + LEFT + 5, right = x + MIDDLE - 5;
@@ -751,7 +768,7 @@ final class ItemsTab {
         int left = x + MIDDLE + 7, right = x + WIDTH - 7;
         if (mouseX < left || mouseX >= right) return false;
         if (mouseY >= y + VIEWS_Y && mouseY < y + VIEWS_Y + 22) {
-            open(chosen, Math.min(MAKES, (int) ((mouseX - left) / 45)));
+            open(chosen, Math.min(MAKES, (int) ((mouseX - left) / VIEW)));
             return true;
         }
         var tabs = tabs();
@@ -791,10 +808,10 @@ final class ItemsTab {
             }
         }
         String key = id(chosen).toString();
-        if (mouseY >= y + 218 && mouseY < y + 234) {
+        if (mouseY >= y + UNDO_Y && mouseY < y + UNDO_Y + 16) {
             if (removals.flagged(key)) removals.keep(key);
             else removals.flag(key, "");
-        } else if (removals.flagged(key) && mouseY >= y + 199 && mouseY < y + 215) {
+        } else if (removals.flagged(key) && mouseY >= y + APPLY_Y && mouseY < y + APPLY_Y + 16) {
             picking = true;
             naming = false;
             filter();

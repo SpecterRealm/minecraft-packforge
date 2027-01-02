@@ -36,7 +36,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 64, ENTRY = 20, CLEAR = 36;
     private static final int PANEL_X = CHEST_WIDTH + WORN;
     // the screen and its menu, which is drawn outside it, in GUI pixels
-    private static final int ROOM_WIDTH = 424, ROOM_HEIGHT = 240;
+    private static final int ROOM_WIDTH = ItemsTab.WIDTH + 2 * 34, ROOM_HEIGHT = ItemsTab.HEIGHT;
     private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Items", "Vanilla"};
     static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, ITEMS = 3, VANILLA = 4;
     private static String pickedId = "";
@@ -80,7 +80,13 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     protected void init() {
         fit();
+        // each page sets its own size when it is shown; the widgets are laid out at the size of the smaller ones
+        imageWidth = PANEL_X + PANEL;
+        imageHeight = 240;
         super.init();
+        // every page starts at the same corner, where the largest one is centered, so that the menu does not move
+        leftPos = (width - ItemsTab.WIDTH) / 2;
+        topPos = (height - ItemsTab.HEIGHT) / 2;
         // leftPos stays the page's own edge; the page and the menu beside it are centered together
         leftPos += NAV / 2;
         if (quests == null) {
@@ -144,7 +150,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
         // the end of every page's search is left for the button that empties it, drawn as part of the bar
         for (int page = INVENTORY; page <= ITEMS; page++) searchOf(page).setWidth(imageWidth - CLEAR);
-        items.search.setWidth(imageWidth - CLEAR - ItemsTab.NAV);
+        items.search.setWidth(ItemsTab.WIDTH - CLEAR - ItemsTab.NAV);
         tab(shown);
     }
 
@@ -163,6 +169,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         String typed = searchOf(shown).getValue();
         if (!searchOf(next).getValue().equals(typed)) searchOf(next).setValue(typed);
         shown = next;
+        imageWidth = next == ITEMS ? ItemsTab.WIDTH : PANEL_X + PANEL;
+        imageHeight = next == ITEMS ? ItemsTab.HEIGHT : 240;
         menu.hidden = next != INVENTORY;
         setFocused(null);
         crateWidgets.forEach(w -> w.visible = next == INVENTORY);
@@ -337,7 +345,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             items.mods.render(graphics, font, mouseX, mouseY, partial);
             graphics.pose().popPose();
         } else {
-            Changes.tabled = shown == ITEMS && items.tabled();
+            Changes.table = shown == ITEMS ? items.openTable() : null;
             Changes.render(graphics, font, shown, leftPos, topPos, mouseX, mouseY);
             if (shown == INVENTORY) {
                 renderTooltip(graphics, mouseX, mouseY);

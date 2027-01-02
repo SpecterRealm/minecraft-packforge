@@ -20,10 +20,10 @@ import java.util.Map;
  * most drops.
  */
 final class SieveTable {
-    static final int WIDTH = 356, HEIGHT = 222;
+    static final int WIDTH = ItemsTab.WIDTH, HEIGHT = ItemsTab.HEIGHT - 18;
     private static final List<String> MESHES = List.of("string_mesh", "flint_mesh", "iron_mesh", "golden_mesh",
         "diamond_mesh", "netherite_mesh");
-    private static final int NAMES = 126, CELL = 36, HEADS_Y = 24, ROWS_Y = 44, ROW = 18, ROWS = 9;
+    private static final int NAMES = 174, CELL = 42, HEADS_Y = 24, ROWS_Y = 44, ROW = 18, ROWS = 12;
 
     /** One drop: what each mesh gives of it, on average, and the words for each. */
     private record Row(ItemStack drop, Map<Item, Double> average, Map<Item, String> said) {

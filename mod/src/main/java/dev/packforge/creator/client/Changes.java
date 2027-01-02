@@ -15,7 +15,16 @@ import java.util.List;
  */
 final class Changes {
     /** {@code page} is the menu entry; the box is measured from the page's top left corner. */
-    private record Change(String id, int page, int x, int y, int width, int height, String note) {}
+    private record Change(String id, int page, int x, int y, int width, int height, String note, String kind) {
+        Change(String id, int page, int x, int y, int width, int height, String note) {
+            this(id, page, x, y, width, height, note, "");
+        }
+    }
+
+    /** A change to one kind's table: boxed while that table is open, and marked in the list of kinds until then. */
+    private static Change kind(String id, String type, String note) {
+        return new Change(id, CrateScreen.ITEMS, 0, 18, ItemsTab.WIDTH, ItemsTab.HEIGHT - 18, note, type);
+    }
 
     private static final List<Change> ALL = List.of(
         new Change("gear-takeoff-1", CrateScreen.GEAR, 2, 188, 86, 48,
@@ -34,27 +43,23 @@ final class Changes {
             "Storage or every item; take from it as from the creative menu"),
         new Change("inventory-empty-1", CrateScreen.INVENTORY, 59, 142, 114, 15,
             "Empty the hotbar, the inventory, or everything you have"),
-        new Change("items-merged-1", CrateScreen.ITEMS, 0, 18, 356, 222,
-            "Items and Machines are one page, with Set machines in the left column"),
-        new Change("items-makes-1", CrateScreen.ITEMS, 210, 20, 144, 218,
-            "Makes lists what a machine makes; tooltips name the mod"),
-        new Change("items-sieve-1", CrateScreen.ITEMS, 2, 60, 88, 132,
-            "Sieve kinds, with an orange ? where no machine is named"),
-        new Change("items-loot-4", CrateScreen.ITEMS, 0, 18, 356, 222,
-            "Drops by name, the best column outlined in blue, a scroll bar, whole block names"),
-        new Change("items-loot-tools-6", CrateScreen.ITEMS, 2, 20, 352, 218,
-            "Brewing has one row per potion, click its ingredients; a potion searches JEI; the anvil, composter and fuel"),
+        new Change("items-bigger-1", CrateScreen.ITEMS, 0, 18, ItemsTab.WIDTH, ItemsTab.HEIGHT - 18,
+            "A bigger page; the list of kinds is alphabetical; kinds to look at are marked orange"),
+        kind("kind-anvil-1", "minecraft:anvil", "What mends what, and what the anvil does with any item"),
+        kind("kind-brewing-3", "minecraft:brewing", "One row for each potion; click the ingredients to see them all"),
+        kind("kind-fuel-1", "minecraft:fuel", "What burns, by how many items it smelts"),
         new Change("items-history-1", CrateScreen.ITEMS, 0, 0, 38, 18,
             "Back and forward moved up beside the search"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;
-    /** Whether the loot table stands over the page, which hides the boxes of what is under it. */
-    static boolean tabled;
+    /** The kind whose table stands over the page, which hides the boxes of what is under it; null with none. */
+    static String table;
 
     private static boolean shown(Change c, int page) {
-        return c.page() == page && !signOffs().accepted(c.id())
-            && !(tabled && page == CrateScreen.ITEMS && c.y() >= 18 && !c.id().startsWith("items-loot"));
+        if (c.page() != page || signOffs().accepted(c.id())) return false;
+        if (!c.kind().isEmpty()) return c.kind().equals(table);
+        return table == null || page != CrateScreen.ITEMS || c.y() < 18;
     }
 
     private Changes() {}
@@ -62,6 +67,21 @@ final class Changes {
     private static SignOffs signOffs() {
         if (signOffs == null) signOffs = new SignOffs(FMLPaths.CONFIGDIR.get());
         return signOffs;
+    }
+
+    static boolean openKind(String type) {
+        return ALL.stream().anyMatch(c -> c.kind().equals(type) && !signOffs().accepted(c.id()));
+    }
+
+    static void outline(GuiGraphics graphics, int x, int y, int right, int bottom) {
+        for (int i = x; i <= right; i += 6) {
+            graphics.fill(i, y, Math.min(i + 3, right + 1), y + 1, ORANGE);
+            graphics.fill(i, bottom, Math.min(i + 3, right + 1), bottom + 1, ORANGE);
+        }
+        for (int i = y; i <= bottom; i += 6) {
+            graphics.fill(x, i, x + 1, Math.min(i + 3, bottom + 1), ORANGE);
+            graphics.fill(right, i, right + 1, Math.min(i + 3, bottom + 1), ORANGE);
+        }
     }
 
     static boolean open(int page) {
@@ -79,14 +99,7 @@ final class Changes {
         for (Change c : ALL) {
             if (!shown(c, page)) continue;
             int x = left + c.x(), y = top + c.y(), right = x + c.width() - 1, bottom = y + c.height() - 1;
-            for (int i = x; i <= right; i += 6) {
-                graphics.fill(i, y, Math.min(i + 3, right + 1), y + 1, ORANGE);
-                graphics.fill(i, bottom, Math.min(i + 3, right + 1), bottom + 1, ORANGE);
-            }
-            for (int i = y; i <= bottom; i += 6) {
-                graphics.fill(x, i, x + 1, Math.min(i + 3, bottom + 1), ORANGE);
-                graphics.fill(right, i, right + 1, Math.min(i + 3, bottom + 1), ORANGE);
-            }
+            outline(graphics, x, y, right, bottom);
             boolean over = tick(c, left, top, mouseX, mouseY);
             graphics.fill(right - 5, y - 5, right + 6, y + 6, over ? 0xFFFFFFFF : ORANGE);
             graphics.drawString(font, "✔", right - 3, y - 3, over ? 0xB05800 : 0xFFFFFF, false);

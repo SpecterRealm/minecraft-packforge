@@ -21,7 +21,7 @@ import java.util.function.Consumer;
  * many, or how likely. A blue name is the item looked at.
  */
 final class ConversionTable {
-    private static final int IN = 136, OUT = 120, ARROW = 14, HEADS_Y = 28, ROWS_Y = 40, ROW = 18, ROWS = 10;
+    private static final int IN = 180, OUT = 150, ARROW = 14, HEADS_Y = 28, ROWS_Y = 40, ROW = 18, ROWS = 13;
     private static final int BAR = SieveTable.WIDTH - 9, TRACK = ROWS * ROW;
 
     /** Up to this many things that can go in stand side by side; more take turns under one name. */
@@ -38,7 +38,7 @@ final class ConversionTable {
     private List<ItemStack> choices = List.of();
     private int choice;
 
-    private static final int NAMED = 30, WIDE = 19;
+    private static final int NAMED = 39, WIDE = 23;
 
     private final Consumer<String> search;
 
@@ -321,7 +321,7 @@ final class ConversionTable {
         graphics.pose().translate(0, 0, 300);
         graphics.fill(left + 2, top + HEADS_Y - 4, left + SieveTable.WIDTH - 2, top + ROWS_Y + TRACK, 0xFFC6C6C6);
         graphics.drawString(font, "Any one of these " + choices.size(), left + 5, top + HEADS_Y, 0x8034C4, false);
-        CrateScreen.flat(graphics, font, left + 316, top + HEADS_Y - 3, 36, "Back", mouseX, mouseY);
+        CrateScreen.flat(graphics, font, left + SieveTable.WIDTH - 40, top + HEADS_Y - 3, 36, "Back", mouseX, mouseY);
         for (int i = 0; i < choices.size(); i++) {
             int[] at = place(i);
             if (at == null) continue;
@@ -338,7 +338,7 @@ final class ConversionTable {
     /** Where a choice stands from the table's corner, and how wide it is; null when scrolled out of view. */
     private int[] place(int i) {
         boolean named = choices.size() <= NAMED;
-        int columns = named ? 3 : WIDE, width = named ? 116 : ROW;
+        int columns = named ? 3 : WIDE, width = named ? 142 : ROW;
         int row = i / columns - (named ? 0 : choice);
         return row < 0 || row >= ROWS ? null : new int[] {4 + i % columns * width, ROWS_Y + row * ROW, width};
     }
