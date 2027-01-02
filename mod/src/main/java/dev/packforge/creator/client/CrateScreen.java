@@ -34,8 +34,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final int PANEL_X = STORE_WIDTH + WORN;
     // the screen and its menu, which is drawn outside it, in GUI pixels
     private static final int ROOM_WIDTH = ItemsTab.WIDTH + 2 * 34, ROOM_HEIGHT = ItemsTab.HEIGHT;
-    private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Items", "Vanilla"};
-    static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, ITEMS = 3, VANILLA = 4;
+    private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Items", "Quests", "Vanilla"};
+    static final int INVENTORY = 0, GROUPS = 1, GEAR = 2, ITEMS = 3, QUESTS = 4, VANILLA = 5;
     private static String pickedId = "";
     private static Kits.Mode mode = Kits.Mode.FINISH;
     private static int shown = INVENTORY;
@@ -50,6 +50,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private GroupTab groups;
     private GearTab gear;
     private ItemsTab items;
+    private QuestTab planning;
     private EditBox search;
     private Button pick, fill, book, next;
 
@@ -87,6 +88,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             groups = new GroupTab(font);
             gear = new GearTab(menu, font);
             items = new ItemsTab(font);
+            planning = new QuestTab(font);
         }
         quests.place(leftPos + imageWidth - QuestList.WIDTH - 4, topPos + 41);
         crateWidgets.clear();
@@ -139,10 +141,11 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         gear.place(leftPos, topPos).forEach(this::addRenderableWidget);
         items.jei = jei;
         addRenderableWidget(items.place(leftPos, topPos));
+        planning.place(leftPos, topPos).forEach(this::addRenderableWidget);
         menu.search(typed);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
         // the end of every page's search is left for the button that empties it, drawn as part of the bar
-        for (int page = INVENTORY; page <= ITEMS; page++) searchOf(page).setWidth(imageWidth - CLEAR);
+        for (int page = INVENTORY; page <= QUESTS; page++) searchOf(page).setWidth(imageWidth - CLEAR);
         items.search.setWidth(imageWidth - CLEAR - ItemsTab.NAV);
         tab(shown);
     }
@@ -154,7 +157,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     /** The search box across the top of a page. Every page has its own, and they share one text. */
     private EditBox searchOf(int page) {
-        return page == GROUPS ? groups.search : page == GEAR ? gear.search : page == ITEMS ? items.search : search;
+        return page == QUESTS ? planning.search : page == GROUPS ? groups.search : page == GEAR ? gear.search : page == ITEMS ? items.search : search;
     }
 
     private void tab(int next) {
@@ -168,6 +171,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         groups.show(next == GROUPS);
         gear.show(next == GEAR);
         items.show(next == ITEMS);
+        planning.show(next == QUESTS);
         menu.browsing = browsing();
         search.setHint(Component.literal(menu.browsing ? "Search every item" : "Search storage"));
         takeAllShown.visible = next == INVENTORY && !menu.browsing;
@@ -350,6 +354,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         if (shown != INVENTORY) {
             if (shown == GROUPS) groups.render(graphics, mouseX, mouseY);
             else if (shown == GEAR) gear.render(graphics, mouseX, mouseY);
+            else if (shown == QUESTS) planning.render(graphics, mouseX, mouseY);
             else items.render(graphics, mouseX, mouseY);
             menu(graphics, mouseX, mouseY);
             return;
@@ -446,6 +451,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         if (shown != INVENTORY && over && mouseX < leftPos + imageWidth) {
             if (shown == GROUPS) groups.scroll(mouseX, scrollY);
             else if (shown == GEAR) gear.scroll(mouseX, mouseY, scrollY);
+            else if (shown == QUESTS) planning.scroll(mouseX, scrollY);
             else items.scroll(mouseX, mouseY, scrollY);
             return true;
         }
@@ -513,6 +519,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }
         if (shown == GROUPS && groups.clicked(mouseX, mouseY)) return true;
         if (shown == GEAR && gear.clicked(mouseX, mouseY, button)) return true;
+        if (shown == QUESTS && planning.clicked(mouseX, mouseY)) return true;
         if (shown == ITEMS && items.clicked(mouseX, mouseY, button)) {
             if (items.mods.open) {
                 setFocused(items.mods.search);

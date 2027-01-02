@@ -673,6 +673,39 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void plannedQuestsAreKeptAndCheckedAgainstTheStart(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        try {
+            Path config = Files.createTempDirectory("quests");
+            var plan = new QuestPlan(config);
+            var planks = plan.add("minecraft:oak_planks");
+            var table = plan.add("minecraft:crafting_table");
+            helper.assertTrue(plan.link(table, planks.id), "planks come first");
+            helper.assertFalse(plan.link(planks, table.id), "a loop was let in");
+            plan.move(planks, "First steps");
+            var read = new QuestPlan(config);
+            helper.assertTrue(read.quest(table.id).after.contains(planks.id), "the order was not kept");
+            helper.assertTrue(read.chapters().contains("First steps"), "the chapter was not kept");
+
+            var recipes = server.getRecipeManager().getRecipes();
+            var reach = new Reach(recipes, server.registryAccess(), new Machines(config), Loot.all(server),
+                helper.getLevel().potionBrewing(), read.start(), java.util.Set.of());
+            helper.assertTrue(reach.can(Items.CRAFTING_TABLE), "a tree gives a table");
+            helper.assertTrue(reach.can(Items.WOODEN_PICKAXE), "and a pickaxe");
+            helper.assertTrue(reach.can(Items.APPLE), "leaves drop apples");
+            helper.assertFalse(reach.can(Items.DIAMOND), "no diamonds from a tree and dirt");
+            var why = reach.missing(Items.DIAMOND_PICKAXE);
+            helper.assertTrue(why.size() > 1 && why.get(0) == Items.DIAMOND_PICKAXE, "no way back: " + why);
+            var without = new Reach(recipes, server.registryAccess(), new Machines(config), Loot.all(server),
+                helper.getLevel().potionBrewing(), read.start(), java.util.Set.of(Items.STICK));
+            helper.assertFalse(without.can(Items.WOODEN_PICKAXE), "a flagged item still counted");
+        } catch (java.io.IOException e) {
+            helper.fail(e.toString());
+        }
+        helper.succeed();
+    }
+
     private static boolean gives(List<Recipes.Use> rows, net.minecraft.world.item.Item in,
                                  net.minecraft.world.item.Item out) {
         return rows.stream().anyMatch(r -> r.result().is(out) && r.slots().get(0).stream().anyMatch(s -> s.is(in)));

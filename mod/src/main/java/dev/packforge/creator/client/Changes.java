@@ -39,6 +39,8 @@ final class Changes {
             "Beacon effects: click to switch one on, again for II; the totals follow"),
         new Change("gear-mines-1", CrateScreen.GEAR, 276, 120, 162, 60,
             "With a tool in hand, click Digs to see every block it gets and does not"),
+        new Change("quests-page-1", CrateScreen.QUESTS, 0, 18, ItemsTab.WIDTH, ItemsTab.HEIGHT - 18,
+            "New page: add quests, give them chapters and order, and see which cannot be done from the start"),
         new Change("search-shared-1", CrateScreen.GROUPS, 0, 0, ItemsTab.WIDTH, 18,
             "The search keeps what you typed when you change pages"),
         new Change("search-clear-2", CrateScreen.INVENTORY, ItemsTab.WIDTH - 37, 0, 37, 18,
