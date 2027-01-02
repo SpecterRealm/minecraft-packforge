@@ -37,7 +37,9 @@ final class Changes {
         new Change("items-merged-1", CrateScreen.ITEMS, 0, 18, 356, 222,
             "Items and Machines are one page, with Set machines in the left column"),
         new Change("items-makes-1", CrateScreen.ITEMS, 210, 20, 144, 218,
-            "Makes lists what a machine makes; tooltips name the mod"));
+            "Makes lists what a machine makes; tooltips name the mod"),
+        new Change("items-sieve-1", CrateScreen.ITEMS, 2, 60, 88, 132,
+            "Sieve kinds, with an orange ? where no machine is named"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

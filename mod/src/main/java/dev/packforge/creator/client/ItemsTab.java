@@ -51,7 +51,7 @@ final class ItemsTab {
     /** An item looked at, and which of its lists of recipes. */
     private record Seen(Item item, int view) {}
 
-    /** One slot over the recipes: they are told apart by machine, or, for what the item makes, by kind. */
+    /** One slot over the recipes for each kind among them; {@code icon} is empty where no machine is named. */
     private record Tab(String key, ItemStack icon, String name) {}
 
     private static final List<Seen> history = new ArrayList<>();
@@ -176,7 +176,9 @@ final class ItemsTab {
     /** Looks at an item, and remembers it for the way back. */
     void open(ItemStack stack, int list) {
         Seen next = new Seen(stack.getItem(), list);
-        if (here < 0 || !history.get(here).equals(next)) {
+        if (here >= 0 && history.get(here).item() == next.item()) {
+            history.set(here, next);
+        } else {
             history.subList(here + 1, history.size()).clear();
             history.add(next);
             here = history.size() - 1;
@@ -217,17 +219,16 @@ final class ItemsTab {
         return which == USED ? recipes.uses() : which == MAKES ? runs : recipes.makes();
     }
 
-    private String tabOf(Recipes.Use recipe) {
-        return view == MAKES ? recipe.type() : id(recipe.machine()).toString();
+    private ItemStack machineOf(String type) {
+        return jobs.stream().filter(j -> j.type().equals(type) && !j.machines().isEmpty()).findFirst()
+            .map(j -> j.machines().get(0)).orElse(ItemStack.EMPTY);
     }
 
-    /** One tab for each thing the listed recipes differ by. */
+    /** One tab for each kind of recipe listed. */
     private List<Tab> tabs() {
         Map<String, Tab> out = new LinkedHashMap<>();
         for (var recipe : list(view)) {
-            out.computeIfAbsent(tabOf(recipe), key -> view == MAKES
-                ? new Tab(key, recipe.result(), kindName(key))
-                : new Tab(key, recipe.machine(), recipe.machine().getHoverName().getString()));
+            out.computeIfAbsent(recipe.type(), key -> new Tab(key, machineOf(key), kindName(key)));
             if (out.size() == TABS) break;
         }
         return List.copyOf(out.values());
@@ -237,7 +238,7 @@ final class ItemsTab {
         var tabs = tabs();
         if (tabs.isEmpty()) return List.of();
         String key = tabs.get(Math.min(tab, tabs.size() - 1)).key();
-        return list(view).stream().filter(r -> tabOf(r).equals(key)).toList();
+        return list(view).stream().filter(r -> r.type().equals(key)).toList();
     }
 
     /** Of the items that fit a slot, the one showing now: they take turns. */
@@ -289,6 +290,25 @@ final class ItemsTab {
         }
     }
 
+    /** A machine's picture, or an orange question mark for a kind that has none yet. */
+    private void picture(GuiGraphics graphics, ItemStack machine, int sx, int sy) {
+        if (machine.isEmpty()) graphics.drawString(font, "?", sx + 6, sy + 4, 0xFF8A00, true);
+        else graphics.renderItem(machine, sx, sy);
+    }
+
+    /** A step through the items looked at, greyed out where there is none that way. */
+    private void arrow(GuiGraphics graphics, int sx, String text, int to, String way, int mouseX, int mouseY,
+                       List<Component> tip) {
+        boolean there = to >= 0 && to < history.size();
+        int sy = y + TABS_Y + 1;
+        CrateScreen.flat(graphics, font, sx, sy, 18, text, there ? mouseX : -1, there ? mouseY : -1);
+        if (!there) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 15, 0x80C6C6C6);
+        if (button(mouseX, mouseY, sx, sy, 18)) {
+            tip.add(Component.literal(there ? way + " to " + new ItemStack(history.get(to).item()).getHoverName()
+                .getString() : "Nothing to go " + way.toLowerCase(Locale.ROOT) + " to"));
+        }
+    }
+
     /** Whether the item is one of the chosen kind's machines. */
     private boolean machine(ItemStack stack) {
         Machines.Job job = job();
@@ -308,7 +328,7 @@ final class ItemsTab {
             boolean over = mouseX >= x + 4 && mouseX < x + LEFT - 4 && mouseY >= line && mouseY < line + KIND;
             boolean here = type.equals(kind);
             if (here || over) graphics.fill(x + 4, line, x + LEFT - 4, line + KIND, here ? 0xFFB676F0 : 0xFF8034C4);
-            if (job != null && !job.machines().isEmpty()) graphics.renderItem(job.machines().get(0), x + 5, line);
+            if (job != null) picture(graphics, job.machines().isEmpty() ? ItemStack.EMPTY : job.machines().get(0), x + 5, line);
             graphics.drawString(font, font.plainSubstrByWidth(name, LEFT - 27), x + (job == null ? 8 : 22), line + 4,
                 over && !here ? 0xFFFFFF : 0x202020, false);
             if (over && job != null) {
@@ -316,6 +336,9 @@ final class ItemsTab {
                 // two mods may name a kind alike
                 tip.add(Component.literal(CrateMenu.modName(ResourceLocation.parse(type).getNamespace())
                     + ", makes " + job.results().size()).withColor(0x999999));
+                if (job.machines().isEmpty()) {
+                    tip.add(Component.literal("No machine named yet").withColor(0xFF8A00));
+                }
             }
         }
         // the place under the list holds what is being asked for, or the way to name the kind's machines
@@ -379,8 +402,8 @@ final class ItemsTab {
             facts.forEach(f -> tip.add(Component.literal(f).withColor(0xAAAAAA)));
         }
 
-        CrateScreen.flat(graphics, font, right - 38, y + TABS_Y + 1, 18, "<-", mouseX, mouseY);
-        CrateScreen.flat(graphics, font, right - 18, y + TABS_Y + 1, 18, "->", mouseX, mouseY);
+        arrow(graphics, right - 38, "<-", here - 1, "Back", mouseX, mouseY, tip);
+        arrow(graphics, right - 18, "->", here + 1, "Forward", mouseX, mouseY, tip);
         for (int i = 0; i < VIEWS.length; i++) {
             int sx = left + i * 45, sy = y + VIEWS_Y;
             boolean over = mouseX >= sx && mouseX < sx + 44 && mouseY >= sy && mouseY < sy + 22;
@@ -413,13 +436,12 @@ final class ItemsTab {
                 }
                 CrateScreen.slot(graphics, sx, y + TABS_Y);
                 if (i == tab) graphics.fill(sx + 1, y + TABS_Y + 1, sx + 17, y + TABS_Y + 17, 0xFFB676F0);
-                graphics.renderItem(tabs.get(i).icon(), sx + 1, y + TABS_Y + 1);
+                picture(graphics, tabs.get(i).icon(), sx + 1, y + TABS_Y + 1);
                 if (over(mouseX, mouseY, sx, y + TABS_Y)) {
                     tip.add(Component.literal(tabs.get(i).name()));
-                    if (view != MAKES) {
-                        tip.add(Tips.mod(tabs.get(i).icon()));
-                        tip.add(Component.literal("Right-click to look this up").withColor(0x999999));
-                    }
+                    ItemStack icon = tabs.get(i).icon();
+                    tip.add(Component.literal(icon.isEmpty() ? "No machine named yet"
+                        : "Right-click to look up " + icon.getHoverName().getString()).withColor(0x999999));
                 }
             }
             way = Math.floorMod(way, ways.size());
@@ -538,8 +560,7 @@ final class ItemsTab {
                 Machines.Job job = job();
                 var tabs = tabs();
                 for (int i = 0; job != null && view == MADE && i < tabs.size(); i++) {
-                    Item tabbed = tabs.get(i).icon().getItem();
-                    if (job.machines().stream().anyMatch(m -> m.is(tabbed))) tab = i;
+                    if (tabs.get(i).key().equals(job.type())) tab = i;
                 }
             } else if (!picked.is(chosen.getItem())) {
                 removals.flag(id(chosen).toString(), id(picked).toString());
@@ -566,7 +587,7 @@ final class ItemsTab {
         var tabs = tabs();
         for (int i = 0; i < tabs.size(); i++) {
             if (!over(mouseX, mouseY, left + i * 19, y + TABS_Y)) continue;
-            if (button == 1 && view != MAKES) {
+            if (button == 1 && !tabs.get(i).icon().isEmpty()) {
                 open(tabs.get(i).icon(), MADE);
             } else {
                 tab = i;

@@ -38,11 +38,11 @@ public record Recipes(List<Use> makes, List<Use> uses) {
         List<Use> makes = new ArrayList<>(), uses = new ArrayList<>();
         for (RecipeHolder<?> holder : all) {
             var recipe = holder.value();
-            ItemStack result = recipe.getResultItem(registries);
+            ItemStack result = Reading.of(recipe, registries).result();
             boolean made = !result.isEmpty() && result.is(item);
-            boolean used = uses(recipe, stack);
+            boolean used = uses(recipe, stack, registries);
             if (!made && !used) continue;
-            Use use = use(holder, result, used && breaks(recipe, item, removed));
+            Use use = use(holder, registries, used && breaks(recipe, item, removed, registries));
             if (made) makes.add(use);
             if (used) uses.add(use);
         }
@@ -51,14 +51,15 @@ public record Recipes(List<Use> makes, List<Use> uses) {
         return new Recipes(makes, uses);
     }
 
-    private static Use use(RecipeHolder<?> holder, ItemStack result, boolean breaks) {
+    private static Use use(RecipeHolder<?> holder, HolderLookup.Provider registries, boolean breaks) {
         var recipe = holder.value();
+        Reading read = Reading.of(recipe, registries);
         var kind = BuiltInRegistries.RECIPE_TYPE.getKey(recipe.getType());
         String shape = recipe instanceof ShapedRecipe ? "Shaped"
-            : recipe instanceof CraftingRecipe ? "Shapeless" : "";
+            : recipe instanceof CraftingRecipe ? "Shapeless" : read.note();
         return new Use(holder.id().toString(), Machines.type(recipe),
-            kind == null ? "" : kind.getPath().replace('_', ' '), shape, recipe.getToastSymbol(), result,
-            layout(recipe), breaks);
+            kind == null ? "" : kind.getPath().replace('_', ' '), shape, recipe.getToastSymbol(), read.result(),
+            layout(recipe, read), breaks);
     }
 
     /** Every recipe of these kinds that makes something: what a machine of theirs can make. */
@@ -68,8 +69,7 @@ public record Recipes(List<Use> makes, List<Use> uses) {
         if (types.isEmpty()) return out;
         for (RecipeHolder<?> holder : all) {
             if (!types.contains(Machines.type(holder.value()))) continue;
-            ItemStack result = holder.value().getResultItem(registries);
-            if (!result.isEmpty()) out.add(use(holder, result, false));
+            if (!Reading.of(holder.value(), registries).result().isEmpty()) out.add(use(holder, registries, false));
         }
         out.sort(Comparator.comparing(Use::id));
         return out;
@@ -80,19 +80,21 @@ public record Recipes(List<Use> makes, List<Use> uses) {
         return List.of(recipe::isTemplateIngredient, recipe::isBaseIngredient, recipe::isAdditionIngredient);
     }
 
-    static boolean uses(net.minecraft.world.item.crafting.Recipe<?> recipe, ItemStack stack) {
+    static boolean uses(net.minecraft.world.item.crafting.Recipe<?> recipe, ItemStack stack,
+                        HolderLookup.Provider registries) {
         if (recipe instanceof SmithingRecipe smithing) return smithing(smithing).stream().anyMatch(s -> s.test(stack));
-        return recipe.getIngredients().stream().anyMatch(i -> !i.isEmpty() && i.test(stack));
+        return Reading.of(recipe, registries).inputs().stream().anyMatch(i -> !i.isEmpty() && i.test(stack));
     }
 
     /** Whether some slot that takes the item takes nothing else that is left. */
-    static boolean breaks(net.minecraft.world.item.crafting.Recipe<?> recipe, Item item, Set<Item> removed) {
+    static boolean breaks(net.minecraft.world.item.crafting.Recipe<?> recipe, Item item, Set<Item> removed,
+                          HolderLookup.Provider registries) {
         ItemStack stack = new ItemStack(item);
         if (recipe instanceof SmithingRecipe smithing) {
             return smithing(smithing).stream().filter(s -> s.test(stack)).anyMatch(slot -> BuiltInRegistries.ITEM
                 .stream().noneMatch(i -> i != item && !removed.contains(i) && slot.test(new ItemStack(i))));
         }
-        for (Ingredient ingredient : recipe.getIngredients()) {
+        for (Ingredient ingredient : Reading.of(recipe, registries).inputs()) {
             if (!ingredient.isEmpty() && ingredient.test(stack) && Arrays.stream(ingredient.getItems())
                     .allMatch(o -> o.is(item) || removed.contains(o.getItem()))) {
                 return true;
@@ -101,7 +103,7 @@ public record Recipes(List<Use> makes, List<Use> uses) {
         return false;
     }
 
-    private static List<List<ItemStack>> layout(net.minecraft.world.item.crafting.Recipe<?> recipe) {
+    private static List<List<ItemStack>> layout(net.minecraft.world.item.crafting.Recipe<?> recipe, Reading read) {
         List<List<ItemStack>> out = new ArrayList<>(java.util.Collections.nCopies(SLOTS, List.of()));
         if (recipe instanceof SmithingRecipe smithing) {
             var slots = smithing(smithing);
@@ -111,7 +113,7 @@ public record Recipes(List<Use> makes, List<Use> uses) {
             }
             return out;
         }
-        var ingredients = recipe.getIngredients();
+        var ingredients = read.inputs();
         int width = recipe instanceof ShapedRecipe shaped ? shaped.getWidth() : 3;
         for (int i = 0; i < ingredients.size(); i++) {
             int at = i / width * 3 + i % width;

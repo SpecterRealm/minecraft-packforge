@@ -13,6 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -58,12 +59,12 @@ public final class RecipeChanges {
         List<Change> out = new ArrayList<>();
         for (RecipeHolder<?> holder : originals(server)) {
             Recipe<?> recipe = holder.value();
-            if (removed.contains(recipe.getResultItem(registries).getItem())
-                    && !recipe.getResultItem(registries).isEmpty()) {
+            ItemStack result = Reading.of(recipe, registries).result();
+            if (!result.isEmpty() && removed.contains(result.getItem())) {
                 out.add(gone(holder));
                 continue;
             }
-            List<Item> used = removed.stream().filter(i -> Recipes.uses(recipe, i.getDefaultInstance())).toList();
+            List<Item> used = removed.stream().filter(i -> Recipes.uses(recipe, i.getDefaultInstance(), registries)).toList();
             if (used.isEmpty()) continue;
             var written = Recipe.CODEC.encodeStart(ops, recipe).result().orElse(null);
             JsonElement json = written == null ? null : written.deepCopy();
@@ -77,7 +78,7 @@ public final class RecipeChanges {
             Recipe<?> next = changed ? Recipe.CODEC.parse(ops, json).result().orElse(null) : null;
             if (next != null) {
                 out.add(new Change(holder.id(), new RecipeHolder<>(holder.id(), next), json.getAsJsonObject()));
-            } else if (used.stream().anyMatch(i -> Recipes.breaks(recipe, i, removed))) {
+            } else if (used.stream().anyMatch(i -> Recipes.breaks(recipe, i, removed, registries))) {
                 out.add(gone(holder));
             }
         }

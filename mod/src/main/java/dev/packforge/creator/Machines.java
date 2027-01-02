@@ -6,6 +6,7 @@ import dev.packforge.PackForge;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
@@ -21,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
+import java.util.regex.Pattern;
 
 /**
  * Which blocks run which kind of recipe. A recipe only says its kind, so the game's own kinds are listed here, and for
@@ -35,6 +38,32 @@ public final class Machines {
         "minecraft:campfire_cooking", List.of("minecraft:campfire", "minecraft:soul_campfire"),
         "minecraft:stonecutting", List.of("minecraft:stonecutter"),
         "minecraft:smithing", List.of("minecraft:smithing_table"));
+
+    /** The same for the mods the packs ship, as a pattern of item ids: a wood more or less is still a sieve. */
+    private static final Map<String, String> MODS = Map.ofEntries(
+        Map.entry("exdeorum:sieve", "exdeorum:(?!.*compressed).*_sieve"),
+        Map.entry("exdeorum:compressed_sieve", "exdeorum:.*_compressed_sieve"),
+        Map.entry("exdeorum:hammer", "exdeorum:(?!compressed_)(?!mechanical_).*_hammer"),
+        Map.entry("exdeorum:compressed_hammer", "exdeorum:compressed_.*_hammer"),
+        Map.entry("exdeorum:barrel_mixing", "exdeorum:.*_barrel"),
+        Map.entry("exdeorum:barrel_fluid_mixing", "exdeorum:.*_barrel"),
+        Map.entry("silentgear:alloy_making/metal", "silentgear:alloy_forge"),
+        Map.entry("silentgear:alloy_making/gem", "silentgear:alloy_forge"),
+        Map.entry("silentgear:pressing", "silentgear:metal_press"),
+        Map.entry("silentgear:salvaging", "silentgear:salvager"));
+
+    /** The items a pattern names, the oak or wooden one first for the picture. */
+    private static List<ItemStack> matching(String pattern) {
+        var ids = Pattern.compile(pattern);
+        // a mod may register blocks for woods that are not installed, which it leaves out of the creative tabs
+        var offered = CreativeModeTabs.searchTab().getDisplayItems().stream().map(ItemStack::getItem)
+            .collect(Collectors.toSet());
+        return BuiltInRegistries.ITEM.keySet().stream().filter(id -> ids.matcher(id.toString()).matches())
+            .filter(id -> offered.isEmpty() || offered.contains(BuiltInRegistries.ITEM.get(id)))
+            .sorted(Comparator.comparing((ResourceLocation id) -> !id.getPath().startsWith("oak_")
+                && !id.getPath().startsWith("wooden_")).thenComparing(ResourceLocation::toString))
+            .map(id -> new ItemStack(BuiltInRegistries.ITEM.get(id))).toList();
+    }
 
     /** One kind of recipe: what does it, and everything it makes. */
     public record Job(String type, List<ItemStack> machines, List<ItemStack> results) {}
@@ -70,6 +99,7 @@ public final class Machines {
             return known.stream().map(id -> new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id))))
                 .filter(s -> !s.isEmpty()).toList();
         }
+        if (MODS.containsKey(type)) return matching(MODS.get(type));
         ItemStack symbol = recipe.getToastSymbol();
         if (!symbol.isEmpty() && !symbol.is(net.minecraft.world.item.Items.CRAFTING_TABLE)) return List.of(symbol);
         Item same = type.isEmpty() ? null
@@ -98,7 +128,7 @@ public final class Machines {
         Map<String, Recipe<?>> one = new TreeMap<>();
         Map<String, Map<String, ItemStack>> made = new LinkedHashMap<>();
         for (RecipeHolder<?> holder : all) {
-            ItemStack result = holder.value().getResultItem(registries);
+            ItemStack result = Reading.of(holder.value(), registries).result();
             if (result.isEmpty()) continue;
             String type = type(holder.value());
             one.putIfAbsent(type, holder.value());
