@@ -22,8 +22,12 @@ except ImportError:  # pragma: no cover
 # outputs, item_outputs (Modern Industrialization), main_output (Mekanism sawing), item_output (Mekanism
 # reactions), output_item(s), resultItem. The first item
 # named is the primary output.
-_OUTPUT_KEYS = ("result", "results", "output", "outputs", "item_outputs", "main_output", "item_output",
-                "output_item", "output_items", "resultItem")
+OUTPUT_KEYS = ("result", "results", "output", "outputs", "item_outputs", "main_output", "item_output",
+               "output_item", "output_items", "resultItem")
+# where recipes keep their item inputs, across mods (PF-87): one slot per key, or one per entry for a list
+ONE_SLOT_KEYS = ("ingredient", "base", "addition", "template", "item_input", "input", "main_input", "extra_input",
+                 "reagent", "cast")
+LIST_SLOT_KEYS = ("ingredients", "item_inputs", "inputs", "input_items", "pedestalItems", "sources")
 # fluids, chemicals and energy are not items
 _NOT_ITEM = ("fluid", "chemical", "gas", "infuse_type", "pigment", "slurry", "energy")
 
@@ -55,7 +59,7 @@ def _first_item(v: Any) -> str | None:
 
 def _result_id(recipe: dict[str, Any]) -> str | None:
     """The primary output item id of a recipe, from whichever key its mod uses (PF-87)."""
-    for key in _OUTPUT_KEYS:
+    for key in OUTPUT_KEYS:
         if key in recipe:
             got = _first_item(recipe[key])
             if got:

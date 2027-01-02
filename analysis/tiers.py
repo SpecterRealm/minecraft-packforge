@@ -20,10 +20,10 @@ from pathlib import Path
 from typing import Any
 
 try:  # package import (python3 -m analysis) or flat import (tests)
-    from .graph import SnapshotGraph
+    from .graph import LIST_SLOT_KEYS, ONE_SLOT_KEYS, SnapshotGraph
     from .verdant import quest_scripts_dir
 except ImportError:  # pragma: no cover
-    from graph import SnapshotGraph  # type: ignore[no-redef]
+    from graph import LIST_SLOT_KEYS, ONE_SLOT_KEYS, SnapshotGraph  # type: ignore[no-redef]
     from verdant import quest_scripts_dir  # type: ignore[no-redef]
 
 INF = 10**6
@@ -171,21 +171,15 @@ def _is_ingredient(v: dict) -> bool:
     return any(k in v for k in ("item", "tag", "id", "ingredient", "ingredients", "children", "stack") + _NOT_ITEM)
 
 
-# where recipes keep their item inputs, across mods (PF-87): one slot per key, or one per entry for a list
-_ONE_SLOT = ("ingredient", "base", "addition", "template", "item_input", "input", "main_input", "extra_input",
-             "reagent", "cast")
-_LIST_SLOTS = ("ingredients", "item_inputs", "inputs", "input_items", "pedestalItems", "sources")
-
-
 def ingredient_slots(recipe: dict[str, Any]) -> list[list[str]]:
     """Each slot is a list of alternatives; every slot is required."""
     slots: list[list[str]] = []
-    for key in _ONE_SLOT:
+    for key in ONE_SLOT_KEYS:
         if key in recipe:
             alts = _alternatives(recipe[key])
             if alts:
                 slots.append(alts)
-    for key in _LIST_SLOTS:
+    for key in LIST_SLOT_KEYS:
         ing = recipe.get(key)
         if isinstance(ing, dict) and not _is_ingredient(ing):        # named slots: AE2 inscriber {top, middle, bottom}
             ing = list(ing.values())

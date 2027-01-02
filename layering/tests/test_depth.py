@@ -69,6 +69,24 @@ class DepthTests(unittest.TestCase):
         self.assertEqual(outputs({"result": "x"}), ["x"])
         self.assertEqual(outputs({"result": {"item": "y"}}), ["y"])
 
+    def test_modern_industrialization_inputs_and_outputs(self):
+        mac = {"type": "modern_industrialization:macerator", "item_inputs": [{"item": "m:stone", "amount": 1}],
+               "item_outputs": [{"item": "m:dust", "amount": 1}, {"item": "m:slag", "amount": 1, "probability": 0.5}]}
+        self.assertEqual(ingredient_slots(mac, {}), [["m:stone"]])
+        self.assertEqual(outputs(mac), ["m:dust", "m:slag"])
+        self.assertEqual(compute_depths([mac], {}, {"m:stone"})["m:dust"], 1)
+
+    def test_single_slot_keys_other_mods_use(self):
+        for key in ("item_input", "main_input"):
+            self.assertEqual(ingredient_slots({key: {"item": "a"}}, {}), [["a"]], key)
+        self.assertEqual(ingredient_slots({"input_items": [{"item": "a"}]}, {}), [["a"]])
+        self.assertEqual(ingredient_slots({"cast": [], "ingredient": {"item": "a"}}, {}), [["a"]])
+
+    def test_nested_output_shapes(self):
+        self.assertEqual(outputs({"results": [{"item": {"id": "a", "count": 4}}]}), ["a"])
+        self.assertEqual(outputs({"outputs": [{"stack": {"id": "b"}}]}), ["b"])
+        self.assertEqual(outputs({"output": {"drops": [{"id": "c"}]}}), ["c"])
+
 
 if __name__ == "__main__":
     unittest.main()

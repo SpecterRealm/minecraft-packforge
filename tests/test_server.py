@@ -42,6 +42,27 @@ class RecipeInputs(unittest.TestCase):
         self.assertEqual(server._recipe_inputs(r), [])
 
 
+class MadeBy(unittest.TestCase):
+    RECIPES = {
+        "c:cut": {"type": "create:cutting", "ingredients": [{"item": "m:log"}], "results": [{"id": "m:plank", "count": 4}]},
+        "mi:mac": {"type": "modern_industrialization:macerator", "item_inputs": [{"item": "m:log", "amount": 1}],
+                   "item_outputs": [{"item": "m:plank", "amount": 2}]},
+    }
+
+    def _pack(self):
+        ns = SimpleNamespace(recipes=self.RECIPES, tags={"item": {}}, items={}, name_of=lambda i: i)
+        server.PackData._build_indexes(ns)
+        return ns
+
+    def test_results_lists_and_item_outputs_are_made_by(self):
+        self.assertEqual(self._pack().recipes_by_result["m:plank"], ["c:cut", "mi:mac"])
+
+    def test_an_output_is_not_one_of_its_own_inputs(self):
+        r = self.RECIPES["mi:mac"]
+        self.assertEqual([i["item"] for i in server._recipe_inputs(r)], ["m:log"])
+        self.assertNotIn(("m:plank", "mi:mac"), self._pack().recipe_roles)
+
+
 class CheckRecipe(unittest.TestCase):
     def _pack(self, recipes=None, layers=None):
         recipes = recipes or {}

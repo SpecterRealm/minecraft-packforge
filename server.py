@@ -25,6 +25,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import packexport  # noqa: E402
 from quests import Book
+from analysis.graph import OUTPUT_KEYS as _OUTPUT_KEYS, _result_id as _recipe_result_id
 from layering import load_config as _layers_config, raw_items as _raw_items
 from layering import harvest as _harvest
 from layering.depth import blocker as _blocker, compute_depths as _compute_depths, recipe_index as _recipe_index, ingredient_slots as _ingredient_slots
@@ -4016,15 +4017,6 @@ class PackData:
 # Recipe helpers
 # ---------------------------------------------------------------------------
 
-def _recipe_result_id(recipe: dict) -> str | None:
-    r = recipe.get("result")
-    if isinstance(r, str):
-        return r
-    if isinstance(r, dict):
-        return r.get("id") or r.get("item")
-    return None
-
-
 def _recipe_ingredient_tags(recipe: dict) -> set[str]:
     """Item tags a recipe takes in its ingredient slots (the slots _recipe_ingredient_ids reads)."""
     tags: set[str] = set()
@@ -4073,7 +4065,8 @@ def _recipe_ingredient_ids(recipe: dict, item_tags: dict) -> list[str]:
 
 
 _NOT_INPUT_KEYS = {"result", "results", "output", "outputs", "result_amount", "chance", "chances", "category", "group",
-                   "conditions", "neoforge:conditions", "fabric:load_conditions", "experience", "cookingtime", "processing_time"}
+                   "conditions", "neoforge:conditions", "fabric:load_conditions", "experience", "cookingtime", "processing_time",
+                   *_OUTPUT_KEYS}
 
 
 def _recipe_inputs(r: dict) -> list[dict]:
@@ -4117,7 +4110,7 @@ def _recipe_amount(r: dict) -> str:
 
 
 _NOT_TOOL_KEYS = {"key", "pattern", "ingredients", "ingredient", "result", "results", "output", "outputs", "result_amount",
-                  "type", "category", "group", "conditions", "neoforge:conditions", "fabric:load_conditions"}
+                  "type", "category", "group", "conditions", "neoforge:conditions", "fabric:load_conditions", *_OUTPUT_KEYS}
 
 
 def _recipe_tool_ids(recipe: dict, item_tags: dict) -> list[tuple[str, str]]:
