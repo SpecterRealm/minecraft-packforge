@@ -31,6 +31,7 @@ public final class Reach {
 
     private final Map<Item, List<Way>> ways = new HashMap<>();
     private final Set<Item> have = new HashSet<>();
+    private final Map<Item, Integer> used = new HashMap<>();
     private final Set<Item> removed;
 
     public Reach(Collection<RecipeHolder<?>> recipes, HolderLookup.Provider registries, Machines machines,
@@ -88,6 +89,7 @@ public final class Reach {
 
     private void add(List<List<Item>> needs, Item gives, String how) {
         if (removed.contains(gives) || gives == Items.AIR) return;
+        needs.stream().flatMap(List::stream).forEach(i -> used.merge(i, 1, Integer::sum));
         ways.computeIfAbsent(gives, i -> new ArrayList<>()).add(new Way(needs, gives, how));
     }
 
@@ -120,18 +122,31 @@ public final class Reach {
             chain.add(at);
             Item next = null;
             int best = Integer.MAX_VALUE;
-            // the way with the fewest things still to get, and the first of those
+            Set<Item> open = new HashSet<>();
+            // the way with the fewest things still to get; between those, the thing the most else is made of
             for (Way way : ways.getOrDefault(at, List.of())) {
-                var lacking = way.needs().stream().filter(g -> g.stream().noneMatch(have::contains)).toList();
-                var untried = lacking.stream().flatMap(List::stream).filter(i -> !seen.contains(i)).findFirst();
-                if (untried.isPresent() && lacking.size() < best) {
-                    best = lacking.size();
-                    next = untried.get();
+                var lacking = way.needs().stream().filter(g -> g.stream().noneMatch(have::contains)).distinct().toList();
+                if (lacking.isEmpty() || lacking.size() > best) continue;
+                for (Item i : lacking.get(0)) {
+                    if (seen.contains(i) || circle(i, seen)) continue;
+                    open.add(i);
+                    if (lacking.size() < best || used.getOrDefault(i, 0) > used.getOrDefault(next, 0)) {
+                        best = lacking.size();
+                        next = i;
+                    }
                 }
             }
-            if (next == null) break;
+            // one dead end out of several says less than the thing they all make
+            if (next == null || open.size() > 1 && !ways.containsKey(next)) break;
             at = next;
         }
         return chain;
+    }
+
+    /** Whether every way to the item needs one already asked about, as unpacking a block of it does. */
+    private boolean circle(Item item, Set<Item> seen) {
+        var found = ways.getOrDefault(item, List.of());
+        return !found.isEmpty() && found.stream().allMatch(way -> way.needs().stream()
+            .anyMatch(group -> seen.containsAll(group)));
     }
 }

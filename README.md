@@ -69,6 +69,21 @@ The commands need cheats and work in any game mode, so you can play a test in su
 
 To try the tools without loading a whole pack, quit the game and run `make workshop`. It builds the mod, makes or updates the Prism instance **Pack Forge Workshop** with the mod groups turned on in `workshop/mods.toml`, and starts it. An instance with no quests gets the starter chapter in `workshop/quests`. The jars are copied from the `CP-Verdant-Dev` instance. The game opens on the workshop's own start screen; **Enter the workshop** opens its world, made the first time with the Pack Forge Workshop world type and cheats on. With cheats on, the inventory key (**E**) opens the tool in place of the inventory: your armor, off hand and items, your own storage saved with the world, quest filling, crafting and groups. **Vanilla** in the left menu opens the normal inventory, with the creative item tabs and whatever other mods add to it. A **Back to Pack Forge** button there returns. The **Gear** page (or a click on an empty armor or off hand slot) lists what fits each place from the game's own registry, puts it on, and compares its stats with what is there. The items come a page at a time, with the item's enchantments under them, and those the game does not allow together are greyed out. Beside them are the item's stats and your totals in everything worn and held. Pointing at a modifier says what it does, and those on the item are listed under the stats. The words are `enchantment.<mod>.<name>.desc` and `.short` language keys: Pack Forge has them for the game's own, and a mod's `.desc` is used when it ships one. Clicking what is already there takes it off. For a tool it says what it digs, which tier of block drops for it and what else it does, as the game answers, so a mod's tools are read the same way. Clicking that lists every block that needs a tier, and which drop for the tool. Six beacon effects can be switched on to see the totals under them; the player does not get them. Totals are green or red against a bare player. The screen follows the GUI Scale setting, and only goes below it where it would not fit the window. **Take all shown** moves what is listed, or what the search finds, into your inventory. The Creator Kit Crate block still works for a store that stands in the world.
 
+### Recipes that scripts change, and recycling
+
+The Items page marks a recipe that no data pack file has as added by a script, and still lists one that a script took
+out of the game, marked as removed. That is how KubeJS changes show. It also reads recipes that give several things
+by chance: Create's machines and Create Reclamation's Reclaimer, each with the average before the machine's own loss.
+
+The workshop's `scripts` and `recycling` groups in `workshop/mods.toml` bring in KubeJS, Create, the Reclaimer and the
+recycling script and table from the source instance.
+
+### Testing screens without the mouse
+
+Make the folder `config/packforge/drive/` in a game instance and the mod reads `in.txt` there, one command a line, to
+open screens, click, type and take screenshots, so the screens can be checked while you work in another window. The
+commands are listed in `mod/src/main/java/dev/packforge/creator/client/Drive.java`.
+
 ### The Quests page
 
 Search and click an item to plan a quest for it. Planned quests and those already in the quest book are listed by chapter; a planned one can be given a chapter and told which quests come before it. Each is marked where its item cannot be got from the **Start** list, with the steps back to what is missing. The check counts recipes whose machine can also be got, what broken blocks drop, trees from saplings, stripping and composting, and leaves out items flagged for removal. It does not count mob drops, chests, trades or fluids, so put those in the start. The plan is the pack's own `config/packforge/quests.json`; nothing is written to the quest mod yet.

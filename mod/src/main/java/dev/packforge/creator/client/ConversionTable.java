@@ -4,6 +4,8 @@ import dev.packforge.creator.Anvil;
 import dev.packforge.creator.Brewing;
 import dev.packforge.creator.Fed;
 import dev.packforge.creator.Loot;
+import dev.packforge.creator.Reading;
+import dev.packforge.creator.Scripted;
 import dev.packforge.creator.Trades;
 import dev.packforge.creator.Worked;
 import dev.packforge.creator.Recipes;
@@ -179,7 +181,8 @@ final class ConversionTable {
 
     /** A salvager gives several things back, so theirs is a list of what and how many instead of one thing. */
     private static boolean salvaging(List<Recipes.Use> rows) {
-        return !rows.isEmpty() && rows.get(0).type().equals("silentgear:salvaging");
+        return !rows.isEmpty() && (rows.get(0).type().equals("silentgear:salvaging")
+            || Reading.BY_CHANCE.contains(rows.get(0).type()));
     }
 
     /** What the mouse points at among several things given back; empty between them. */
@@ -309,6 +312,9 @@ final class ConversionTable {
                         tip.add(Component.literal(under.getCount() + " of them").withColor(0xAAAAAA));
                     }
                     // an amount of one says nothing that its explanation does not
+                    String script = Scripted.of(net.minecraft.client.Minecraft.getInstance().getSingleplayerServer())
+                        .note(row.id());
+                    if (!script.isEmpty()) tip.add(Component.literal(script).withColor(0xD9A441));
                     for (String line : row.shape().split("\n")) {
                         if (!line.equals("1") && !line.isEmpty()) tip.add(Component.literal(line).withColor(0xAAAAAA));
                     }

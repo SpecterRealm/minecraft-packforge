@@ -22,6 +22,7 @@ TITLE = "Pack Forge Workshop"
 ICON = "packforge_workshop"
 PLACED = "workshop-mods.json"  # the jars this script put in, so that turning a group off takes them out again
 GUI_SCALE = 2
+PLACED_FILES = "workshop-files.json"  # the same record for the files that come with a group
 # the same as the Verdant dev launch writes, so the two look alike side by side
 WINDOW = (1920, 1080)
 
@@ -38,6 +39,30 @@ def wanted(manifest: Path, source: Path, own: Path) -> list[Path]:
                 raise ValueError(f"group {name}: {pattern} matches {len(found)} jars in {source.name}")
             out.append(found[0])
     return out
+
+
+def files(manifest: Path, source: Path) -> list[str]:
+    """The files that go with the groups that are on, as paths in the game folder. Raises when one is missing."""
+    out = []
+    for name, group in tomllib.loads(manifest.read_text(encoding="utf-8"))["groups"].items():
+        for relative in group.get("files", []) if group["on"] else []:
+            if not (source / "minecraft" / relative).is_file():
+                raise ValueError(f"group {name}: {source.name} has no {relative}")
+            out.append(relative)
+    return out
+
+
+def copy_files(instance: Path, source: Path, wanted_now: list[str]) -> None:
+    """Puts these files in and takes out those an earlier run put in."""
+    game = instance / "minecraft"
+    record = instance / PLACED_FILES
+    before = json.loads(record.read_text(encoding="utf-8")) if record.exists() else []
+    for relative in set(before) - set(wanted_now):
+        (game / relative).unlink(missing_ok=True)
+    for relative in wanted_now:
+        (game / relative).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / "minecraft" / relative, game / relative)
+    record.write_text(json.dumps(sorted(wanted_now), indent=2) + "\n", encoding="utf-8")
 
 
 def create(instance: Path, source: Path) -> None:
@@ -157,6 +182,7 @@ def main(argv: list[str] | None = None) -> int:
         create(args.instance, args.source)
         brand(args.instance, args.instance.parent.parent / "icons")
         added, removed = sync(args.instance, jars)
+        copy_files(args.instance, args.source, files(ROOT / "workshop/mods.toml", args.source))
         capture_off(args.instance / "minecraft")
         starter_quests(args.instance / "minecraft")
         play_settings(args.instance, args.gui)

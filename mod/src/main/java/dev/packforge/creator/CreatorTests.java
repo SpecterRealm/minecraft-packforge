@@ -697,12 +697,23 @@ public final class CreatorTests {
             helper.assertFalse(reach.can(Items.DIAMOND), "no diamonds from a tree and dirt");
             var why = reach.missing(Items.DIAMOND_PICKAXE);
             helper.assertTrue(why.size() > 1 && why.get(0) == Items.DIAMOND_PICKAXE, "no way back: " + why);
+            var iron = reach.missing(Items.IRON_INGOT);
+            helper.assertFalse(iron.contains(Items.IRON_BLOCK), "a block of itself explained it: " + iron);
             var without = new Reach(recipes, server.registryAccess(), new Machines(config), Loot.all(server),
                 helper.getLevel().potionBrewing(), read.start(), java.util.Set.of(Items.STICK));
             helper.assertFalse(without.can(Items.WOODEN_PICKAXE), "a flagged item still counted");
         } catch (java.io.IOException e) {
             helper.fail(e.toString());
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void recipesNoFileHasAreToldApart(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var scripted = Scripted.of(server);
+        helper.assertTrue(scripted.note("minecraft:oak_planks").isEmpty(), "a data pack's own recipe was marked");
+        helper.assertTrue(scripted.added().stream().noneMatch(id -> id.equals("minecraft:stick")), "marked");
         helper.succeed();
     }
 
