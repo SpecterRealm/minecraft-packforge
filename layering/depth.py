@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-_LIST_OF_SLOTS = ("ingredients", "inputs")                  # each element is its own slot
-_ONE_SLOT = ("ingredient", "input", "base", "addition", "template", "material", "catalyst")   # the value is one slot
+from analysis.graph import LIST_SLOT_KEYS, ONE_SLOT_KEYS, OUTPUT_KEYS
+
+_ONE_SLOT = ONE_SLOT_KEYS + ("material", "catalyst")
+_FLUID_OUTPUT_KEYS = ("fluid_result", "fluid_results", "output_fluid", "fluid_output")
 
 
 def _slot(x: Any, item_tags: dict) -> list[str] | None:
@@ -50,7 +52,7 @@ def ingredient_slots(recipe: dict, item_tags: dict) -> list[list[str]]:
         got = _slot(x, item_tags)
         if got is not None:
             out.append(got)
-    for k in _LIST_OF_SLOTS:
+    for k in LIST_SLOT_KEYS:
         v = recipe.get(k)
         if isinstance(v, list):
             for e in v:
@@ -61,7 +63,7 @@ def ingredient_slots(recipe: dict, item_tags: dict) -> list[list[str]]:
         elif v is not None:
             add(v)
     for k in _ONE_SLOT:
-        if k in recipe:
+        if recipe.get(k) not in (None, [], {}):          # "cast": [] asks for nothing
             add(recipe[k])
     if isinstance(recipe.get("key"), dict):             # a shaped recipe: one slot per pattern letter
         for v in recipe["key"].values():
@@ -81,12 +83,14 @@ def outputs(recipe: dict) -> list[str]:
                 out.append("fluid:" + r["fluid"])
             elif isinstance(name, str):
                 out.append(name)
-            elif isinstance(r.get("result"), (dict, str)):
-                add(r["result"])
+            else:                                        # {item: {id}}, {stack: {...}}, {drops: [...]}
+                for k in ("item", "stack", "drops", "result"):
+                    if isinstance(r.get(k), (dict, list, str)):
+                        add(r[k])
         elif isinstance(r, list):
             for x in r:
                 add(x)
-    for k in ("result", "results", "output", "outputs", "fluid_result", "fluid_results", "output_fluid", "fluid_output"):
+    for k in OUTPUT_KEYS + _FLUID_OUTPUT_KEYS:
         if k in recipe:
             add(recipe[k])
     return out
