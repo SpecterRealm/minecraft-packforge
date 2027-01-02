@@ -2,6 +2,7 @@ package dev.packforge.creator.client;
 
 import dev.packforge.PackForge;
 import dev.packforge.creator.CratePackets;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.neoforged.fml.loading.FMLPaths;
@@ -29,6 +30,8 @@ import java.util.ArrayDeque;
  * key code           a GLFW key code
  * shot name          screenshots/name.png
  * wait ticks
+ * command time set day  a command, as the player, without the slash
+ * press key.use      a key binding by name, as in the controls screen's save file
  * close              close the screen
  * quit
  * </pre>
@@ -106,6 +109,14 @@ public final class Drive {
             }
             case "shot" -> Screenshot.grab(minecraft.gameDirectory, words[1] + ".png", minecraft.getMainRenderTarget(),
                 message -> {});
+            case "command" -> {
+                if (minecraft.player != null) minecraft.player.connection.sendCommand(line.substring(8));
+            }
+            case "press" -> {
+                for (var mapping : minecraft.options.keyMappings) {
+                    if (mapping.getName().equals(words[1])) KeyMapping.click(mapping.getKey());
+                }
+            }
             case "wait" -> wait = Integer.parseInt(words[1]);
             case "close" -> {
                 if (minecraft.player != null) minecraft.player.closeContainer();
