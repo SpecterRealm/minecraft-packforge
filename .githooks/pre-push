@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Runs the lint gate before every push. Turned on once per clone with `make lint-setup`.
+exec bash "$(git rev-parse --show-toplevel)/scripts/lint.sh"

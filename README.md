@@ -162,6 +162,6 @@ Prototype (scope 1 of 5). Layer numbers are a rough BFS approximation; CP-642 is
 
 ## CI
 
-`make check` runs the lint gate (Python compiles, shell parses, the page's JS parses, Woodpecker escaping) and every package's unit tests. Nothing checks the pages in a browser or the design rules yet (PF-37).
+`make check` runs the lint gate (Python compiles, shell parses, the page's JS parses, Woodpecker escaping) and every package's unit tests. `make lint-setup`, once per clone, runs the lint gate before every push. Nothing checks the pages in a browser or the design rules yet (PF-37).
 
 CI runs the same on every pull request (`.woodpecker/checks.yaml`). Releases: tag `v<semver>` on `main`. See [docs/ci.md](docs/ci.md).

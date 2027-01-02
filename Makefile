@@ -1,7 +1,7 @@
 PACK           ?= liminal
 AUTO           ?= all
 
-.PHONY: mc-fetch mc-notes mc-registries upgrade-check review library-scan serve textures lint test check instances names import export mod-build workshop mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
+.PHONY: lint-setup mc-fetch mc-notes mc-registries upgrade-check review library-scan serve textures lint test check instances names import export mod-build workshop mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
 
 serve:
 	@python3 server.py
@@ -11,6 +11,9 @@ textures:
 
 lint:
 	@bash scripts/lint.sh
+
+lint-setup:         ## once per clone: run the lint gate before every push
+	git config core.hooksPath .githooks
 
 test:
 	@bash scripts/test.sh
