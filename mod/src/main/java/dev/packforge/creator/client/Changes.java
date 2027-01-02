@@ -39,7 +39,11 @@ final class Changes {
         new Change("items-makes-1", CrateScreen.ITEMS, 210, 20, 144, 218,
             "Makes lists what a machine makes; tooltips name the mod"),
         new Change("items-sieve-1", CrateScreen.ITEMS, 2, 60, 88, 132,
-            "Sieve kinds, with an orange ? where no machine is named"));
+            "Sieve kinds, with an orange ? where no machine is named"),
+        new Change("items-loot-1", CrateScreen.ITEMS, 210, 104, 144, 100,
+            "A sieve's whole loot table, by block and mesh"),
+        new Change("items-history-1", CrateScreen.ITEMS, 0, 0, 38, 18,
+            "Back and forward moved up beside the search"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;

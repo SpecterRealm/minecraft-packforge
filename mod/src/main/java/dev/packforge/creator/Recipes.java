@@ -28,7 +28,7 @@ public record Recipes(List<Use> makes, List<Use> uses) {
      * shows the recipe as made in. {@code breaks}: with the removed items gone, a slot has nothing left that fits it.
      */
     public record Use(String id, String type, String kind, String shape, ItemStack machine, ItemStack result,
-                      List<List<ItemStack>> slots, boolean breaks) {}
+                      List<List<ItemStack>> slots, boolean breaks, double average) {}
 
     public static final int SLOTS = 9;
 
@@ -59,7 +59,7 @@ public record Recipes(List<Use> makes, List<Use> uses) {
             : recipe instanceof CraftingRecipe ? "Shapeless" : read.note();
         return new Use(holder.id().toString(), Machines.type(recipe),
             kind == null ? "" : kind.getPath().replace('_', ' '), shape, recipe.getToastSymbol(), read.result(),
-            layout(recipe, read), breaks);
+            layout(recipe, read), breaks, read.average());
     }
 
     /** Every recipe of these kinds that makes something: what a machine of theirs can make. */

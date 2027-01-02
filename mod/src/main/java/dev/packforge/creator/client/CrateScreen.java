@@ -143,6 +143,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
         // room at the end of every page's search for the button that empties it
         for (int page = INVENTORY; page <= ITEMS; page++) searchOf(page).setWidth(imageWidth - CLEAR - 2);
+        items.search.setWidth(imageWidth - CLEAR - 2 - ItemsTab.NAV);
         tab(shown);
     }
 
@@ -440,7 +441,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         if (shown != INVENTORY && over && mouseX < leftPos + imageWidth) {
             if (shown == GROUPS) groups.scroll(mouseX, scrollY);
             else if (shown == GEAR) gear.scroll(mouseX, mouseY, scrollY);
-            else items.scroll(mouseX, scrollY);
+            else items.scroll(mouseX, mouseY, scrollY);
             return true;
         }
         if (shown == INVENTORY && menu.browsing && every.over(mouseX, mouseY, leftPos, topPos)) {

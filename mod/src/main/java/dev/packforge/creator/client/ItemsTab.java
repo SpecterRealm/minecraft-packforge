@@ -8,6 +8,7 @@ import dev.packforge.creator.CrateMenu;
 import dev.packforge.creator.CratePackets;
 import dev.packforge.creator.RecipeChanges;
 import dev.packforge.creator.Gear;
+import dev.packforge.creator.Reading;
 import dev.packforge.creator.Recipes;
 import dev.packforge.creator.Removals;
 import dev.packforge.creator.Uses;
@@ -27,6 +28,7 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +47,8 @@ final class ItemsTab {
     private static final int GRID_Y = 24, PAGER_Y = 214;
     private static final int VIEWS_Y = 46, TABS_Y = 69, WAY_Y = 89, LAYOUT_Y = 108, FACTS_Y = 176;
     /** The three lists of recipes of an item: those that make it, that use it, and that it makes as a machine. */
+    /** Room left of the search box for back and forward. */
+    static final int NAV = 38;
     private static final int MADE = 0, USED = 1, MAKES = 2;
     private static final String[] VIEWS = {"Made", "Used", "Makes"};
 
@@ -73,6 +77,9 @@ final class ItemsTab {
     private List<ItemStack> found = all;
     private Recipes recipes = new Recipes(List.of(), List.of());
     private List<Recipes.Use> runs = List.of();
+    private final SieveView sieve = new SieveView();
+    /** Every recipe of a sieving kind, read when a view of it is first shown. */
+    private final Map<String, List<Recipes.Use>> tables = new HashMap<>();
     private Uses uses = new Uses(List.of(), List.of(), List.of());
     private int x, y, page, tab, way;
     private boolean picking;
@@ -94,7 +101,7 @@ final class ItemsTab {
     EditBox place(int x, int y) {
         this.x = x;
         this.y = y;
-        search.setX(x);
+        search.setX(x + NAV);
         search.setY(y + 1);
         mods.place(x + LEFT, y + 18);
         filter();
@@ -198,6 +205,7 @@ final class ItemsTab {
         view = seen.view();
         tab = 0;
         way = 0;
+        sieve.reset();
         read();
     }
 
@@ -209,6 +217,7 @@ final class ItemsTab {
             .map(key -> BuiltInRegistries.ITEM.get(ResourceLocation.parse(key))).collect(Collectors.toSet());
         recipes = Recipes.of(chosen.getItem(), recipeList(), client.level.registryAccess(), removed);
         uses = Uses.of(chosen);
+        tables.clear();
         runs = Recipes.ofKinds(jobs.stream()
                 .filter(j -> j.machines().stream().anyMatch(m -> m.is(chosen.getItem())))
                 .map(Machines.Job::type).collect(Collectors.toSet()),
@@ -284,10 +293,37 @@ final class ItemsTab {
         String text = (page + 1) + " of " + pages();
         graphics.drawString(font, text, (left + right - font.width(text)) / 2, y + PAGER_Y + 4, 0x404040, false);
 
+        arrow(graphics, x, "<-", here - 1, "Back", mouseX, mouseY, tip);
+        arrow(graphics, x + 18, "->", here + 1, "Forward", mouseX, mouseY, tip);
         details(graphics, mouseX, mouseY, tip);
         if (!tip.isEmpty()) {
             graphics.renderTooltip(font, tip.stream().flatMap(c -> font.split(c, 190).stream()).toList(), mouseX, mouseY);
         }
+    }
+
+    private boolean sieving() {
+        var ways = ways();
+        return !ways.isEmpty() && Reading.SIEVED.contains(ways.get(0).type());
+    }
+
+    /** The input blocks of the sieve recipes listed. */
+    private List<String> blocks() {
+        return ways().stream().map(SieveView::block).distinct().toList();
+    }
+
+    private List<Recipes.Use> table() {
+        return tables.computeIfAbsent(ways().get(0).type(), type -> Recipes.ofKinds(Set.of(type), recipeList(),
+            Minecraft.getInstance().level.registryAccess()));
+    }
+
+    /** A flagged item needs the foot of the panel for what to do about it. */
+    private int dropRows() { return removals.flagged(id(chosen).toString()) ? 2 : 4; }
+
+    private void pager(GuiGraphics graphics, String count, int mouseX, int mouseY) {
+        int left = x + MIDDLE + 7, right = x + WIDTH - 7;
+        CrateScreen.flat(graphics, font, left, y + WAY_Y, 20, "<", mouseX, mouseY);
+        CrateScreen.flat(graphics, font, right - 20, y + WAY_Y, 20, ">", mouseX, mouseY);
+        graphics.drawString(font, count, (left + right - font.width(count)) / 2, y + WAY_Y + 4, 0x404040, false);
     }
 
     /** A machine's picture, or an orange question mark for a kind that has none yet. */
@@ -300,7 +336,7 @@ final class ItemsTab {
     private void arrow(GuiGraphics graphics, int sx, String text, int to, String way, int mouseX, int mouseY,
                        List<Component> tip) {
         boolean there = to >= 0 && to < history.size();
-        int sy = y + TABS_Y + 1;
+        int sy = y + 1;
         CrateScreen.flat(graphics, font, sx, sy, 18, text, there ? mouseX : -1, there ? mouseY : -1);
         if (!there) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 15, 0x80C6C6C6);
         if (button(mouseX, mouseY, sx, sy, 18)) {
@@ -402,8 +438,6 @@ final class ItemsTab {
             facts.forEach(f -> tip.add(Component.literal(f).withColor(0xAAAAAA)));
         }
 
-        arrow(graphics, right - 38, "<-", here - 1, "Back", mouseX, mouseY, tip);
-        arrow(graphics, right - 18, "->", here + 1, "Forward", mouseX, mouseY, tip);
         for (int i = 0; i < VIEWS.length; i++) {
             int sx = left + i * 45, sy = y + VIEWS_Y;
             boolean over = mouseX >= sx && mouseX < sx + 44 && mouseY >= sy && mouseY < sy + 22;
@@ -444,12 +478,16 @@ final class ItemsTab {
                         : "Right-click to look up " + icon.getHoverName().getString()).withColor(0x999999));
                 }
             }
+            if (sieving()) {
+                var blocks = blocks();
+                way = Math.floorMod(way, blocks.size());
+                pager(graphics, "Block " + (way + 1) + " of " + blocks.size(), mouseX, mouseY);
+                sieve.render(graphics, font, table(), blocks.get(way), chosen.getItem(), left, y + LAYOUT_Y, dropRows(),
+                    mouseX, mouseY, tip);
+            } else {
             way = Math.floorMod(way, ways.size());
             var recipe = ways.get(way);
-            CrateScreen.flat(graphics, font, left, y + WAY_Y, 20, "<", mouseX, mouseY);
-            CrateScreen.flat(graphics, font, right - 20, y + WAY_Y, 20, ">", mouseX, mouseY);
-            String count = (way + 1) + " of " + ways.size();
-            graphics.drawString(font, count, (left + right - font.width(count)) / 2, y + WAY_Y + 4, 0x404040, false);
+            pager(graphics, (way + 1) + " of " + ways.size(), mouseX, mouseY);
 
             for (int i = 0; i < Recipes.SLOTS; i++) {
                 int sx = left + i % 3 * 18, sy = y + LAYOUT_Y + i / 3 * 18;
@@ -465,13 +503,15 @@ final class ItemsTab {
                 graphics.drawString(font, "Would break", right - font.width("Would break"), y + LAYOUT_Y + 58,
                     0x8A1C12, false);
             }
+            }
         }
 
         String key = id(chosen).toString();
         boolean flagged = removals.flagged(key);
         int line = y + FACTS_Y, end = y + (flagged ? 186 : 217);
         for (var part : font.split(Component.literal(String.join(", ", facts)), right - left)) {
-            if (line + 9 > end) break;
+            // a loot table needs the room
+            if (line + 9 > end || sieving()) break;
             graphics.drawString(font, part, left, line, 0x404040, false);
             line += 10;
         }
@@ -538,6 +578,8 @@ final class ItemsTab {
     }
 
     boolean clicked(double mouseX, double mouseY, int button) {
+        if (button(mouseX, mouseY, x, y + 1, 18)) { step(-1); return true; }
+        if (button(mouseX, mouseY, x + 18, y + 1, 18)) { step(1); return true; }
         if (mouseX < x + LEFT && mouseY < y + 198) return kindClicked(mouseX, mouseY);
         if (button(mouseX, mouseY, x + 6, y + 198, LEFT - 12)
                 || RecipeChanges.applied() && button(mouseX, mouseY, x + 6, y + 218, LEFT - 12)) {
@@ -578,8 +620,6 @@ final class ItemsTab {
     private boolean detailClicked(double mouseX, double mouseY, int button) {
         int left = x + MIDDLE + 7, right = x + WIDTH - 7;
         if (mouseX < left || mouseX >= right) return false;
-        if (button(mouseX, mouseY, right - 38, y + TABS_Y + 1, 18)) { step(-1); return true; }
-        if (button(mouseX, mouseY, right - 18, y + TABS_Y + 1, 18)) { step(1); return true; }
         if (mouseY >= y + VIEWS_Y && mouseY < y + VIEWS_Y + 22) {
             open(chosen, Math.min(MAKES, (int) ((mouseX - left) / 45)));
             return true;
@@ -592,6 +632,7 @@ final class ItemsTab {
             } else {
                 tab = i;
                 way = 0;
+                sieve.reset();
             }
             return true;
         }
@@ -599,6 +640,15 @@ final class ItemsTab {
         if (!ways.isEmpty()) {
             if (button(mouseX, mouseY, left, y + WAY_Y, 20)) { way--; return true; }
             if (button(mouseX, mouseY, right - 20, y + WAY_Y, 20)) { way++; return true; }
+            if (sieving()) {
+                var blocks = blocks();
+                var click = sieve.clicked(table(), blocks.get(Math.floorMod(way, blocks.size())), chosen.getItem(), left,
+                    y + LAYOUT_Y, dropRows(), mouseX, mouseY, button);
+                if (click != null) {
+                    if (!click.open().isEmpty()) open(click.open(), button == 1 ? USED : MADE);
+                    return true;
+                }
+            } else {
             var recipe = ways.get(Math.floorMod(way, ways.size()));
             for (int i = 0; i < Recipes.SLOTS; i++) {
                 ItemStack in = turnOf(recipe.slots().get(i));
@@ -610,6 +660,7 @@ final class ItemsTab {
             if (!recipe.result().isEmpty() && over(mouseX, mouseY, left + 90, y + LAYOUT_Y + 18)) {
                 open(recipe.result(), button == 1 ? USED : MADE);
                 return true;
+            }
             }
         }
         String key = id(chosen).toString();
@@ -630,10 +681,12 @@ final class ItemsTab {
         return true;
     }
 
-    void scroll(double mouseX, double amount) {
+    void scroll(double mouseX, double mouseY, double amount) {
         int step = -(int) Math.signum(amount);
         if (step == 0) return;
-        if (mouseX >= x + MIDDLE) way += step;
+        // over the drops the wheel turns them, above them it turns the blocks
+        if (mouseX >= x + MIDDLE && sieving() && mouseY >= y + LAYOUT_Y + 20) sieve.scroll(step);
+        else if (mouseX >= x + MIDDLE) way += step;
         else if (mouseX >= x + LEFT) turn(step);
         else kindTop += step;
     }
