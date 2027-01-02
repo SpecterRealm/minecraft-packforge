@@ -72,7 +72,7 @@ final class ItemsTab {
     private static final Set<String> modsChosen = new HashSet<>();
     /** The chosen kind of recipe, or nothing for every item. */
     private static String kind = "";
-    private static final int KINDS = 10, KIND_Y = 62, KIND = 16, SET_Y = 236, VIEW = 66;
+    private static final int KINDS = 10, KIND_Y = 62, KIND = 16, SET_Y = 236, VIEW = 63;
 
     private final Font font;
     private Removals removals = new Removals(FMLPaths.CONFIGDIR.get());

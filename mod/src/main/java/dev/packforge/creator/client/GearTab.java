@@ -36,8 +36,8 @@ import java.util.Set;
  * middle moves when a number changes, so that a second click lands where the first one did.
  */
 final class GearTab {
-    private static final int COLUMNS = 6, ROWS = 5, LEFT = 90, MIDDLE = 208, WIDTH = 356, GRID_Y = 26, LINE = 11;
-    private static final int PAGER_Y = 117, MODIFIERS_Y = 133, ENCHANT_Y = 147, LINES = (236 - ENCHANT_Y) / LINE;
+    private static final int COLUMNS = 9, ROWS = 7, LEFT = 100, MIDDLE = 272, WIDTH = ItemsTab.WIDTH, GRID_Y = 26, LINE = 11;
+    private static final int PAGER_Y = 153, MODIFIERS_Y = 169, ENCHANT_Y = 183, LINES = (296 - ENCHANT_Y) / LINE;
     private static final int[] SLOT_Y = {26, 44, 62, 80, 104, 122};
     private static Gear.Place place = Gear.Place.HEAD;
 
@@ -78,9 +78,9 @@ final class GearTab {
         search.setX(x);
         search.setY(y + 1);
         takeOff.setX(x + (LEFT - 80) / 2);
-        takeOff.setY(y + 194);
+        takeOff.setY(y + 254);
         takeAll.setX(x + (LEFT - 80) / 2);
-        takeAll.setY(y + 214);
+        takeAll.setY(y + 274);
         choose(place);
         return List.of(search, takeOff, takeAll);
     }
@@ -137,19 +137,19 @@ final class GearTab {
     void render(GuiGraphics graphics, int mouseX, int mouseY) {
         takeOff.active = !worn(place).isEmpty();
         takeAll.active = all().stream().anyMatch(s -> !s.isEmpty());
-        CrateScreen.panel(graphics, x, y + 18, LEFT, 222);
-        CrateScreen.panel(graphics, x + LEFT, y + 18, MIDDLE - LEFT, 222);
-        CrateScreen.panel(graphics, x + MIDDLE, y + 18, WIDTH - MIDDLE, 222);
+        CrateScreen.panel(graphics, x, y + 18, LEFT, ItemsTab.HEIGHT - 18);
+        CrateScreen.panel(graphics, x + LEFT, y + 18, MIDDLE - LEFT, ItemsTab.HEIGHT - 18);
+        CrateScreen.panel(graphics, x + MIDDLE, y + 18, WIDTH - MIDDLE, ItemsTab.HEIGHT - 18);
         for (Gear.Place at : Gear.Place.values()) {
             int sx = x + 7, sy = y + SLOT_Y[at.ordinal()];
             CrateScreen.slot(graphics, sx, sy);
             if (at == place) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFB676F0);
             graphics.renderItem(worn(at), sx + 1, sy + 1);
         }
-        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, x + 27, y + 26, x + 87, y + 140, 40, 0.0625f,
+        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, x + 30, y + 26, x + 96, y + 180, 48, 0.0625f,
             mouseX, mouseY, Minecraft.getInstance().player);
-        graphics.drawString(font, place.label, x + 8, y + 150, 0x404040, false);
-        graphics.drawString(font, found.size() + " to pick", x + 8, y + 162, 0x666666, false);
+        graphics.drawString(font, place.label, x + 8, y + 196, 0x404040, false);
+        graphics.drawString(font, found.size() + " to pick", x + 8, y + 208, 0x666666, false);
 
         ItemStack hovered = ItemStack.EMPTY;
         for (int i = 0; i < COLUMNS * ROWS; i++) {
@@ -258,7 +258,7 @@ final class GearTab {
     private void gives(GuiGraphics graphics, ItemStack shown, int left, int right, int from, int mouseX, int mouseY) {
         var on = Gear.enchantments(shown).entrySet().stream()
             .sorted(Comparator.comparing(e -> e.getKey().value().description().getString())).toList();
-        int line = from, last = y + 236;
+        int line = from, last = y + 296;
         List<Component> tip = null;
         for (int i = 0; i < on.size() && line + 10 <= last; i++) {
             var enchantment = on.get(i).getKey();

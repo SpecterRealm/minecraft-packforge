@@ -139,8 +139,8 @@ public final class CreatorTests {
         crate.setItem(100, new ItemStack(Items.OAK_LOG, 2));
         menu.broadcastChanges();
         helper.assertTrue(menu.stored() == 1, "stacks not counted");
-        menu.clickMenuButton(player, CrateMenu.SCROLL + 11);
-        helper.assertTrue(menu.getSlot(1).getItem().is(Items.OAK_LOG), "scrolling does not reach slot 100");
+        menu.clickMenuButton(player, CrateMenu.SCROLL + 7);
+        helper.assertTrue(menu.getSlot(9).getItem().is(Items.OAK_LOG), "scrolling does not reach slot 100");
 
         menu.layOut(player, ResourceLocation.parse("minecraft:oak_planks"), true);
         helper.assertTrue(menu.getSlot(CrateMenu.GRID).getItem().getCount() == 2 && crate.getItem(100).isEmpty(),

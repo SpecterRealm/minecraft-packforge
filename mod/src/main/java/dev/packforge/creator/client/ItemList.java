@@ -11,7 +11,7 @@ import java.util.List;
 
 /** Every item the creative menu offers, variants included, in the place of the storage slots, searched and scrolled. */
 final class ItemList {
-    private static final int COLUMNS = 9, ROWS = 6, X = 8, Y = 36;
+    private static final int COLUMNS = 13, ROWS = 9, X = 8, Y = 36;
 
     private List<ItemStack> every = List.of(), found = List.of();
     private int row;

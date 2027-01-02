@@ -17,7 +17,6 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.neoforged.fml.ModList;
@@ -31,10 +30,8 @@ import java.util.List;
  * the stores, quest filling and crafting; the Groups page sorts items.
  */
 public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
-    private static final ResourceLocation CHEST =
-        ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
-    private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 64, ENTRY = 20, CLEAR = 36;
-    private static final int PANEL_X = CHEST_WIDTH + WORN;
+    private static final int STORE_WIDTH = 248, WORN = 40, PANEL = 152, HEADER = 18, NAV = 64, ENTRY = 20, CLEAR = 36;
+    private static final int PANEL_X = STORE_WIDTH + WORN;
     // the screen and its menu, which is drawn outside it, in GUI pixels
     private static final int ROOM_WIDTH = ItemsTab.WIDTH + 2 * 34, ROOM_HEIGHT = ItemsTab.HEIGHT;
     private static final String[] PAGES = {"Inventory", "Groups", "Gear", "Items", "Vanilla"};
@@ -58,8 +55,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     public CrateScreen(CrateMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        imageWidth = PANEL_X + PANEL;
-        imageHeight = 240;
+        // every page is this size, so that changing pages moves nothing
+        imageWidth = ItemsTab.WIDTH;
+        imageHeight = ItemsTab.HEIGHT;
+        inventoryLabelX = 44;
         titleLabelY = HEADER + 6;
         inventoryLabelY = imageHeight - 94;
     }
@@ -80,13 +79,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     protected void init() {
         fit();
-        // each page sets its own size when it is shown; the widgets are laid out at the size of the smaller ones
-        imageWidth = PANEL_X + PANEL;
-        imageHeight = 240;
         super.init();
-        // every page starts at the same corner, where the largest one is centered, so that the menu does not move
-        leftPos = (width - ItemsTab.WIDTH) / 2;
-        topPos = (height - ItemsTab.HEIGHT) / 2;
         // leftPos stays the page's own edge; the page and the menu beside it are centered together
         leftPos += NAV / 2;
         if (quests == null) {
@@ -135,7 +128,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         }).bounds(x + width / 2 + 1, topPos + 94, width / 2 - 1, 18).build());
 
         takeAllShown = crate(Button.builder(Component.literal("Take all shown"), b -> press(CrateMenu.TAKE_ALL))
-            .bounds(x, topPos + 218, width, 18)
+            .bounds(x, topPos + 278, width, 18)
             .tooltip(Tooltip.create(Component.literal("Moves what is listed into your inventory"))).build());
 
         groups.place(leftPos, topPos).forEach(this::addRenderableWidget);
@@ -150,7 +143,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
         // the end of every page's search is left for the button that empties it, drawn as part of the bar
         for (int page = INVENTORY; page <= ITEMS; page++) searchOf(page).setWidth(imageWidth - CLEAR);
-        items.search.setWidth(ItemsTab.WIDTH - CLEAR - ItemsTab.NAV);
+        items.search.setWidth(imageWidth - CLEAR - ItemsTab.NAV);
         tab(shown);
     }
 
@@ -169,8 +162,6 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         String typed = searchOf(shown).getValue();
         if (!searchOf(next).getValue().equals(typed)) searchOf(next).setValue(typed);
         shown = next;
-        imageWidth = next == ITEMS ? ItemsTab.WIDTH : PANEL_X + PANEL;
-        imageHeight = next == ITEMS ? ItemsTab.HEIGHT : 240;
         menu.hidden = next != INVENTORY;
         setFocused(null);
         crateWidgets.forEach(w -> w.visible = next == INVENTORY);
@@ -193,7 +184,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         jei.set(text);
     }
 
-    private static final int EMPTY_X = 96, EMPTY_Y = 143, EMPTY_STEP = 25, EMPTY_WIDTH = 24, EMPTY_HIGH = 13;
+    private static final int EMPTY_X = 132, EMPTY_Y = 203, EMPTY_STEP = 25, EMPTY_WIDTH = 24, EMPTY_HIGH = 13;
     private static final String[] EMPTIES = {"Bar", "Bag", "All"};
     private static final String[] EMPTIES_MEAN = {"Destroys what is on the hotbar", "Destroys what is above the hotbar",
         "Destroys everything you have: hotbar, inventory, armor, off hand"};
@@ -363,18 +354,15 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             menu(graphics, mouseX, mouseY);
             return;
         }
-        graphics.blit(CHEST, leftPos, topPos + HEADER, 0, 0, CHEST_WIDTH, 6 * 18 + 17);
-        graphics.blit(CHEST, leftPos, topPos + HEADER + 6 * 18 + 17, 0, 126, CHEST_WIDTH, 96);
-        panel(graphics, leftPos + CHEST_WIDTH, topPos + HEADER, WORN, imageHeight - HEADER);
+        panel(graphics, leftPos, topPos + HEADER, STORE_WIDTH, imageHeight - HEADER);
+        panel(graphics, leftPos + STORE_WIDTH, topPos + HEADER, WORN, imageHeight - HEADER);
         panel(graphics, leftPos + PANEL_X, topPos + HEADER, PANEL, imageHeight - HEADER);
         for (Slot slot : menu.slots) {
-            if (slot.index >= CrateMenu.GRID && slot.index < CrateMenu.PLAYER || slot.index >= CrateMenu.WORN) {
-                slot(graphics, leftPos + slot.x - 1, topPos + slot.y - 1);
-            }
+            slot(graphics, leftPos + slot.x - 1, topPos + slot.y - 1);
         }
         flat(graphics, font, leftPos + 6, topPos + 19, 74, menu.browsing ? "All items" : "Storage", mouseX, mouseY);
         if (menu.browsing) every.render(graphics, font, leftPos, topPos, mouseX, mouseY);
-        graphics.drawString(font, "Empty", leftPos + 62, topPos + 146, 0x404040, false);
+        graphics.drawString(font, "Empty", leftPos + 98, topPos + 206, 0x404040, false);
         for (int i = 0; i < 3; i++) {
             int x = leftPos + EMPTY_X + i * EMPTY_STEP, y = topPos + EMPTY_Y;
             graphics.fill(x, y, x + EMPTY_WIDTH, y + EMPTY_HIGH, 0xFF000000);
@@ -383,10 +371,10 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             graphics.drawString(font, EMPTIES[i],
                 x + (EMPTY_WIDTH - font.width(EMPTIES[i])) / 2, y + 3, 0xFFFFFF, false);
         }
-        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, leftPos + CHEST_WIDTH + 3, topPos + 140,
-            leftPos + PANEL_X - 3, topPos + 232, 30, 0.0625f, mouseX, mouseY, minecraft.player);
+        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, leftPos + STORE_WIDTH + 3, topPos + 170,
+            leftPos + PANEL_X - 3, topPos + 292, 30, 0.0625f, mouseX, mouseY, minecraft.player);
         menu(graphics, mouseX, mouseY);
-        graphics.drawString(font, "v", leftPos + 284, topPos + 187, 0x404040, false);
+        graphics.drawString(font, "v", leftPos + 362, topPos + 217, 0x404040, false);
         CrateMenu.Entry picked = quests.find(pickedId);
         if (picked != null && picked.state() != Progress.State.NONE) {
             String state = switch (picked.state()) {
@@ -436,8 +424,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         String count = menu.search().isEmpty() ? menu.stored() + " stacks" : menu.listed() + " of " + menu.stored();
         if (menu.firstRow() > 0) count = "row " + (menu.firstRow() + 1) + ", " + count;
         if (menu.browsing) count = every.count() + " items";
-        graphics.drawString(font, count, CHEST_WIDTH - 8 - font.width(count), titleLabelY, 0x404040, false);
-        graphics.drawString(font, "Crafting", PANEL_X + 8, 118, 0x404040, false);
+        graphics.drawString(font, count, STORE_WIDTH - 8 - font.width(count), titleLabelY, 0x404040, false);
+        graphics.drawString(font, "Crafting", PANEL_X + 8, 148, 0x404040, false);
     }
 
     @Override
@@ -465,8 +453,8 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             every.scroll(scrollY);
             return true;
         }
-        if (shown == INVENTORY && !menu.browsing && over && mouseX < leftPos + CHEST_WIDTH
-                && mouseY < topPos + HEADER + 6 * 18 + 17) {
+        if (shown == INVENTORY && !menu.browsing && over && mouseX < leftPos + STORE_WIDTH
+                && mouseY < topPos + 36 + 9 * 18) {
             int row = menu.firstRow() - (int) Math.signum(scrollY);
             press(CrateMenu.SCROLL + Math.max(0, Math.min(CrateMenu.ROWS, row)));
             return true;

@@ -51,7 +51,7 @@ import java.util.Map;
  */
 public final class Crate {
     static final int SLOTS = 540;
-    static final int SHOWN = 54;
+    static final int COLUMNS = 13, SHOWN = COLUMNS * 9;
 
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(PackForge.ID);
     private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(PackForge.ID);

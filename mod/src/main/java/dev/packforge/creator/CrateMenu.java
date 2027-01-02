@@ -36,7 +36,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The crate's screen: six rows of the crate that scroll, a crafting grid that can draw on the whole crate, and filling
+ * The crate's screen: nine rows of the crate that scroll, a crafting grid that can draw on the whole crate, and filling
  * it for a quest.
  */
 public class CrateMenu extends AbstractContainerMenu {
@@ -49,7 +49,7 @@ public class CrateMenu extends AbstractContainerMenu {
         InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE, InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS,
         InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS};
     public static final int CLEAR = 0, TAKE_ALL = 1, EMPTY_BAR = 2, EMPTY_BAG = 3, EMPTY_ALL = 4, SCROLL = 1000;
-    public static final int ROWS = Crate.SLOTS / 9 - 6;
+    public static final int ROWS = (Crate.SLOTS + Crate.COLUMNS - 1) / Crate.COLUMNS - Crate.SHOWN / Crate.COLUMNS;
 
     /** One line of the quest list. A hand-written kit has an id that starts with {@code kit:}. */
     public record Entry(String id, String chapter, Component title, Progress.State state, List<String> items) {
@@ -84,28 +84,28 @@ public class CrateMenu extends AbstractContainerMenu {
         this.window = crate == null ? null : new Window(crate);
         Container shown = crate == null ? new SimpleContainer(Crate.SHOWN) : window;
         for (int i = 0; i < Crate.SHOWN; i++) {
-            addSlot(new Slot(shown, i, 8 + i % 9 * 18, 36 + i / 9 * 18) {
+            addSlot(new Slot(shown, i, 8 + i % Crate.COLUMNS * 18, 36 + i / Crate.COLUMNS * 18) {
                 @Override public boolean isActive() { return !hidden && !browsing; }
                 // while searching, the slots stand for scattered places in the crate
                 @Override public boolean mayPlace(ItemStack stack) { return search.isEmpty(); }
             });
         }
         for (int i = 0; i < 9; i++) {
-            addSlot(new Slot(grid, i, 260 + i % 3 * 18, 130 + i / 3 * 18) {
+            addSlot(new Slot(grid, i, 338 + i % 3 * 18, 160 + i / 3 * 18) {
                 @Override public boolean isActive() { return !hidden; }
             });
         }
-        addSlot(new ResultSlot(player, grid, result, 0, 278, 198) {
+        addSlot(new ResultSlot(player, grid, result, 0, 356, 228) {
             @Override public boolean isActive() { return !hidden; }
         });
         for (int i = 0; i < 36; i++) {
-            int x = 8 + i % 9 * 18, y = i < 27 ? 157 + i / 9 * 18 : 215;
+            int x = 44 + i % 9 * 18, y = i < 27 ? 217 + i / 9 * 18 : 275;
             addSlot(new Slot(inventory, i < 27 ? i + 9 : i - 27, x, y) {
                 @Override public boolean isActive() { return !hidden; }
             });
         }
         for (int i = 0; i < 4; i++) addSlot(worn(inventory, ARMOR[i], ARMOR_ICONS[i], 39 - i, 36 + i * 18));
-        addSlot(new Slot(inventory, Inventory.SLOT_OFFHAND, 188, 112) {
+        addSlot(new Slot(inventory, Inventory.SLOT_OFFHAND, 260, 112) {
             @Override public boolean isActive() { return !hidden; }
             @Override public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {
                 return Pair.of(InventoryMenu.BLOCK_ATLAS, InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD);
@@ -116,7 +116,7 @@ public class CrateMenu extends AbstractContainerMenu {
 
     /** An armor slot, with the game's own rules: what fits, one at a time, and a curse of binding holds. */
     private Slot worn(Inventory inventory, EquipmentSlot part, ResourceLocation icon, int index, int y) {
-        return new Slot(inventory, index, 188, y) {
+        return new Slot(inventory, index, 260, y) {
             @Override public boolean isActive() { return !hidden; }
             @Override public int getMaxStackSize() { return 1; }
             @Override public boolean mayPlace(ItemStack stack) { return stack.canEquip(part, player); }
@@ -243,7 +243,7 @@ public class CrateMenu extends AbstractContainerMenu {
                 count++;
             }
             int listed = search.isEmpty() ? used : matches.size();
-            data.set(0, Math.min(data.get(0), Math.max(0, Math.min(ROWS, (listed + 8) / 9))));
+            data.set(0, Math.min(data.get(0), Math.max(0, Math.min(ROWS, (listed + Crate.COLUMNS - 1) / Crate.COLUMNS))));
             data.set(1, count);
             data.set(2, search.isEmpty() ? count : matches.size());
             if (++ticks % 40 == 0) tellStates();
@@ -560,7 +560,7 @@ public class CrateMenu extends AbstractContainerMenu {
     @Override
     public boolean stillValid(Player by) { return crate == null || crate.stillValid(by); }
 
-    /** The six rows shown, as a container. */
+    /** The nine rows shown, as a container. */
     private final class Window implements Container {
         private final Crate.Contents of;
 
@@ -568,8 +568,9 @@ public class CrateMenu extends AbstractContainerMenu {
 
         /** The crate slot behind a screen slot, or -1 for none. */
         private int at(int slot) {
-            int place = data.get(0) * 9 + slot;
-            if (search.isEmpty()) return place;
+            int place = data.get(0) * Crate.COLUMNS + slot;
+            // the last row runs past the end of the crate
+            if (search.isEmpty()) return place < Crate.SLOTS ? place : -1;
             return place < matches.size() ? matches.get(place) : -1;
         }
 

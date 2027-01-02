@@ -27,7 +27,8 @@ import java.util.Set;
 
 /** Putting items into groups for the item list, and going through the groups there are. */
 final class GroupTab {
-    private static final int COLUMNS = 11, ROWS = 9, IN_COLUMNS = 7, IN_ROWS = 4, GRID_Y = 36, IN_Y = 95, SPLIT = 216, WIDTH = 356;
+    private static final int COLUMNS = 15, ROWS = 12, IN_COLUMNS = 8, IN_ROWS = 7, GRID_Y = 36, IN_Y = 95, SPLIT = 286, IN_X = 291,
+        WIDTH = ItemsTab.WIDTH;
 
     private final Groups groups = new Groups(FMLPaths.CONFIGDIR.get());
     private final Font font;
@@ -71,30 +72,30 @@ final class GroupTab {
         list = new GroupList(font);
         search = new EditBox(font, 0, 0, WIDTH, 16, Component.literal("Search items"));
         search.setHint(Component.literal("Search items, e.g. stairs"));
-        name = new EditBox(font, 0, 0, 130, 16, Component.literal("Group name"));
+        name = new EditBox(font, 0, 0, 144, 16, Component.literal("Group name"));
         name.setHint(Component.literal("Group name"));
         name.setMaxLength(40);
         name.setResponder(text -> {
             if (viewing != null && !text.equals(viewing.name())) unsaved = true;
         });
-        choose = Button.builder(Component.empty(), b -> list.show(known, done)).size(130, 18).build();
-        fresh = Button.builder(Component.literal("New group"), b -> chosen(null)).size(60, 16).build();
+        choose = Button.builder(Component.empty(), b -> list.show(known, done)).size(144, 18).build();
+        fresh = Button.builder(Component.literal("New group"), b -> chosen(null)).size(70, 16).build();
         show = Button.builder(Component.empty(), b -> {
             view = View.values()[(view.ordinal() + 1) % View.values().length];
             filter();
-        }).size(202, 18).build();
-        completed = Button.builder(Component.empty(), b -> toggleCompleted()).size(68, 16).build();
-        save = Button.builder(Component.literal("Save"), b -> save(Set.of())).size(64, 18).build();
-        delete = Button.builder(Component.literal("Delete"), b -> delete()).size(64, 18).build();
+        }).size(272, 18).build();
+        completed = Button.builder(Component.empty(), b -> toggleCompleted()).size(70, 16).build();
+        save = Button.builder(Component.literal("Save"), b -> save(Set.of())).size(70, 18).build();
+        delete = Button.builder(Component.literal("Delete"), b -> delete()).size(70, 18).build();
         addAll = Button.builder(Component.literal("Add all shown"), b -> {
             int before = items.size();
             found.forEach(s -> items.add(AllGroups.id(s)));
             changed("Added " + (items.size() - before) + ", not saved");
-        }).size(100, 18).build();
-        pickAll = Button.builder(Component.literal("Pick shown"), b -> pickShown()).size(100, 18).build();
-        remove = Button.builder(Component.empty(), b -> removePicked()).size(64, 18).build();
-        split = Button.builder(Component.literal("Split off"), b -> split()).size(64, 18).build();
-        showHere = Button.builder(Component.empty(), b -> showHere()).size(130, 16).build();
+        }).size(135, 18).build();
+        pickAll = Button.builder(Component.literal("Pick shown"), b -> pickShown()).size(135, 18).build();
+        remove = Button.builder(Component.empty(), b -> removePicked()).size(70, 18).build();
+        split = Button.builder(Component.literal("Split off"), b -> split()).size(70, 18).build();
+        showHere = Button.builder(Component.empty(), b -> showHere()).size(144, 16).build();
         widgets.addAll(List.of(search, show, addAll, choose, name, completed, save, delete, pickAll, remove, split,
             showHere, fresh));
         reload();
@@ -104,8 +105,8 @@ final class GroupTab {
     List<AbstractWidget> place(int x, int y) {
         this.x = x;
         this.y = y;
-        int[][] at = {{0, 1}, {7, 199}, {7, 218}, {221, 22}, {221, 43}, {221, 62}, {221, 207}, {287, 207}, {110, 218},
-            {221, 187}, {287, 187}, {221, 169}, {291, 62}};
+        int[][] at = {{0, 1}, {7, 253}, {7, 272}, {IN_X, 22}, {IN_X, 43}, {IN_X, 62}, {IN_X, 261},
+            {IN_X + 74, 261}, {144, 272}, {IN_X, 241}, {IN_X + 74, 241}, {IN_X, 223}, {IN_X + 74, 62}};
         for (int i = 0; i < widgets.size(); i++) {
             widgets.get(i).setX(x + at[i][0]);
             widgets.get(i).setY(y + at[i][1]);
@@ -165,7 +166,7 @@ final class GroupTab {
 
     private void refresh() {
         choose.setMessage(Component.literal(font.plainSubstrByWidth(
-            viewing == null ? "Pick a group" : viewing.name(), 110) + " ▼"));
+            viewing == null ? "Pick a group" : viewing.name(), 124) + " ▼"));
         boolean marked = viewing != null && done.contains(viewing.id());
         completed.setMessage(Component.literal((marked ? "[✔] " : "[  ] ") + "Done"));
         completed.active = viewing != null;
@@ -345,13 +346,13 @@ final class GroupTab {
     }
 
     void render(GuiGraphics graphics, int mouseX, int mouseY) {
-        CrateScreen.panel(graphics, x, y + 18, SPLIT, 222);
-        CrateScreen.panel(graphics, x + SPLIT, y + 18, WIDTH - SPLIT, 222);
+        CrateScreen.panel(graphics, x, y + 18, SPLIT, ItemsTab.HEIGHT - 18);
+        CrateScreen.panel(graphics, x + SPLIT, y + 18, WIDTH - SPLIT, ItemsTab.HEIGHT - 18);
         String count = found.size() + (hidden > 0 ? ", " + hidden + " in groups" : "");
         graphics.drawString(font, "Items", x + 8, y + 24, 0x404040, false);
         graphics.drawString(font, count, x + SPLIT - 8 - font.width(count), y + 24, 0x404040, false);
-        graphics.drawString(font, "In group: " + items.size() + (picked.isEmpty() ? "" : ", " + picked.size() + " picked"), x + 223, y + 83, 0x404040, false);
-        graphics.drawString(font, font.plainSubstrByWidth(message, 132), x + 223, y + 228, 0x404040, false);
+        graphics.drawString(font, "In group: " + items.size() + (picked.isEmpty() ? "" : ", " + picked.size() + " picked"), x + IN_X + 2, y + 83, 0x404040, false);
+        graphics.drawString(font, font.plainSubstrByWidth(message, 142), x + IN_X + 2, y + 282, 0x404040, false);
         ItemStack hovered = ItemStack.EMPTY;
         for (int i = 0; i < COLUMNS * ROWS; i++) {
             int sx = x + 7 + i % COLUMNS * 18, sy = y + GRID_Y - 1 + i / COLUMNS * 18, at = top * COLUMNS + i;
@@ -366,7 +367,7 @@ final class GroupTab {
         }
         List<ItemStack> in = inGroup();
         for (int i = 0; i < IN_COLUMNS * IN_ROWS; i++) {
-            int sx = x + 223 + i % IN_COLUMNS * 18, sy = y + IN_Y - 1 + i / IN_COLUMNS * 18, at = inTop * IN_COLUMNS + i;
+            int sx = x + IN_X + i % IN_COLUMNS * 18, sy = y + IN_Y - 1 + i / IN_COLUMNS * 18, at = inTop * IN_COLUMNS + i;
             CrateScreen.slot(graphics, sx, sy);
             if (at >= in.size()) continue;
             if (picked.contains(AllGroups.id(in.get(at)))) {
@@ -410,7 +411,7 @@ final class GroupTab {
             int at = (top + row) * COLUMNS + column;
             return at < found.size() ? AllGroups.id(found.get(at)) : null;
         }
-        column = (int) Math.floor((mouseX - x - 223) / 18);
+        column = (int) Math.floor((mouseX - x - IN_X) / 18);
         row = (int) Math.floor((mouseY - y - IN_Y + 1) / 18);
         if (column >= 0 && column < IN_COLUMNS && row >= 0 && row < IN_ROWS) {
             int at = (inTop + row) * IN_COLUMNS + column;
