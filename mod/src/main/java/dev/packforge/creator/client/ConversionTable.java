@@ -3,6 +3,9 @@ package dev.packforge.creator.client;
 import dev.packforge.creator.Anvil;
 import dev.packforge.creator.Brewing;
 import dev.packforge.creator.Fed;
+import dev.packforge.creator.Loot;
+import dev.packforge.creator.Trades;
+import dev.packforge.creator.Worked;
 import dev.packforge.creator.Recipes;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.Items;
@@ -37,6 +40,7 @@ final class ConversionTable {
     /** Everything that fits the place last clicked, laid over the rows; empty when none is open. */
     private List<ItemStack> choices = List.of();
     private int choice;
+    private List<Recipes.Use> unsorted, sorted;
 
     private static final int NAMED = 39, WIDE = 23;
 
@@ -50,7 +54,9 @@ final class ConversionTable {
 
     /** Whether the rows are brews or anvil work: a thing, what is added to it, and what that gives. */
     private static boolean added(List<Recipes.Use> rows) {
-        return brewing(rows) || !rows.isEmpty() && rows.get(0).type().equals(Anvil.TYPE);
+        return brewing(rows) || !rows.isEmpty() && (rows.get(0).type().equals(Anvil.TYPE)
+            || rows.get(0).type().equals("silentgear:tool_action") || rows.get(0).type().equals(Trades.TYPE)
+            || rows.get(0).type().equals(Loot.TYPE) || Worked.TYPES.contains(rows.get(0).type()));
     }
 
     /** Rows that stand for many things going in: brews, anvil work, and what the composter and a fire take. */
@@ -124,7 +130,16 @@ final class ConversionTable {
     }
 
     /** By what goes in, then by what comes out; a brew by what it makes, which is what one looks for. */
-    private static List<Recipes.Use> rows(List<Recipes.Use> all) {
+    private List<Recipes.Use> rows(List<Recipes.Use> all) {
+        // loot alone is thousands of rows, too many to sort again every frame
+        if (all != unsorted) {
+            unsorted = all;
+            sorted = sorted(all);
+        }
+        return sorted;
+    }
+
+    private static List<Recipes.Use> sorted(List<Recipes.Use> all) {
         if (brewing(all)) {
             return all.stream().sorted(Comparator.comparing((Recipes.Use r) -> r.result().getHoverName().getString(),
                 String.CASE_INSENSITIVE_ORDER).thenComparing(Recipes.Use::id)).toList();
@@ -189,6 +204,7 @@ final class ConversionTable {
 
     private static void cell(GuiGraphics graphics, Font font, ItemStack stack, int x, int y, int width, boolean chosen) {
         graphics.renderItem(stack, x + 1, y);
+        graphics.renderItemDecorations(font, stack, x + 1, y);
         var lines = font.split(stack.getHoverName(), width - 20);
         int shown = Math.min(2, lines.size());
         for (int i = 0; i < shown; i++) {
@@ -207,7 +223,7 @@ final class ConversionTable {
         boolean heat = !rows.isEmpty() && rows.get(0).type().equals("exdeorum:crucible_heat_source");
         graphics.drawString(font, heat ? "Heat source" : brewing(rows) ? "Bottle" : "Goes in", x + 1, top + HEADS_Y, 0x8034C4, false);
         graphics.drawString(font, heat ? "Warms" : salvaging(rows) ? "You get back" : added(rows) ? "You get" : "Comes out", x + IN + ARROW + 1, top + HEADS_Y, 0x8034C4, false);
-        if (added(rows)) graphics.drawString(font, "Add", x + IN - 20, top + HEADS_Y, 0x8034C4, false);
+        if (added(rows) && rows.stream().anyMatch(r -> !with(r).isEmpty())) graphics.drawString(font, "Add", x + IN - 20, top + HEADS_Y, 0x8034C4, false);
         if (!salvaging(rows) && !added(rows)) graphics.drawString(font, "How much", left + BAR - 4 - font.width("How much"), top + HEADS_Y, 0x8034C4, false);
         for (int at = first; at < Math.min(rows.size(), first + ROWS); at++) {
             var row = rows.get(at);
@@ -220,7 +236,7 @@ final class ConversionTable {
                     if (looked(second, chosen)) graphics.fill(x + IN - 19, y, x + IN - 1, y + 17, 0xFFB676F0);
                     graphics.renderItem(second, x + IN - 18, y);
                     int fit = row.slots().get(1).size();
-                    if (fit > 1) graphics.renderItemDecorations(font, second, x + IN - 18, y, String.valueOf(fit));
+                    graphics.renderItemDecorations(font, second, x + IN - 18, y, fit > 1 ? String.valueOf(fit) : null);
                 }
                 if (in(row).size() > 1) {
                     ItemStack goes = showing(in(row), chosen);

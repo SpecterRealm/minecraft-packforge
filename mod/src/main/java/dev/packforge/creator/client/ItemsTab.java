@@ -6,6 +6,9 @@ import java.util.Collection;
 import dev.packforge.creator.Anvil;
 import dev.packforge.creator.Brewing;
 import dev.packforge.creator.Enchanting;
+import dev.packforge.creator.Loot;
+import dev.packforge.creator.Trades;
+import dev.packforge.creator.Worked;
 import dev.packforge.creator.Fed;
 import dev.packforge.creator.Machines;
 import dev.packforge.creator.CrateMenu;
@@ -156,6 +159,9 @@ final class ItemsTab {
         jobs.add(Anvil.job(level.potionBrewing()));
         jobs.addAll(Fed.jobs(level.potionBrewing()));
         jobs.add(Enchanting.job());
+        jobs.addAll(Worked.jobs(level.potionBrewing(), level.registryAccess()));
+        jobs.add(Trades.job(level));
+        jobs.add(Loot.job(Minecraft.getInstance().getSingleplayerServer()));
         jobs.sort(Comparator.comparing((Machines.Job j) -> kindName(j.type()), String.CASE_INSENSITIVE_ORDER)
             .thenComparing(Machines.Job::type));
     }
@@ -187,7 +193,12 @@ final class ItemsTab {
         Map.entry(Anvil.TYPE, "Anvil"),
         Map.entry(Fed.COMPOST, "Composter"),
         Map.entry(Fed.FUEL, "Fuel"),
-        Map.entry(Enchanting.TYPE, "Enchanting"));
+        Map.entry(Enchanting.TYPE, "Enchanting"),
+        Map.entry(Worked.SCRAPING, "Axe scraping"),
+        Map.entry(Worked.STRIPPING, "Axe stripping"),
+        Map.entry("silentgear:tool_action", "Tool actions"),
+        Map.entry(Trades.TYPE, "Villager trades"),
+        Map.entry(Loot.TYPE, "Loot"));
 
     private static String kindName(String type) {
         String named = SHORT.get(type);
@@ -282,10 +293,26 @@ final class ItemsTab {
         if (kinds.contains(Fed.FUEL)) runs.addAll(fuel);
         brews.addAll(fuel);
         if (kinds.contains(Enchanting.TYPE)) runs.add(Enchanting.use());
+        List<String> worked = new ArrayList<>(Worked.TYPES);
+        worked.add(Trades.TYPE);
+        worked.add(Loot.TYPE);
+        for (String type : worked) {
+            var rows = read(type);
+            if (kinds.contains(type)) runs.addAll(rows);
+            brews.addAll(rows);
+        }
         recipes = recipes.with(
             brews.stream().filter(r -> r.result().is(chosen.getItem())).toList(),
             brews.stream().filter(r -> r.slots().stream().anyMatch(f -> f.stream().anyMatch(i -> i.is(chosen.getItem()))))
                 .toList());
+    }
+
+    /** The rows of a kind that is read from the game and not from its recipes. */
+    private static List<Recipes.Use> read(String type) {
+        var client = Minecraft.getInstance();
+        if (type.equals(Trades.TYPE)) return Trades.all(client.level);
+        if (type.equals(Loot.TYPE)) return Loot.all(client.getSingleplayerServer());
+        return Worked.of(type, client.level.potionBrewing(), client.level.registryAccess());
     }
 
     private List<Recipes.Use> list(int which) {
@@ -392,6 +419,7 @@ final class ItemsTab {
             : type.equals(Anvil.TYPE) ? Anvil.all(level.potionBrewing())
             : type.equals(Fed.COMPOST) ? Fed.compost(level.potionBrewing())
             : type.equals(Fed.FUEL) ? Fed.fuel(level.potionBrewing())
+            : Worked.TYPES.contains(type) || type.equals(Trades.TYPE) || type.equals(Loot.TYPE) ? read(type)
             : Recipes.ofKinds(Set.of(type), recipeList(), level.registryAccess()));
     }
 

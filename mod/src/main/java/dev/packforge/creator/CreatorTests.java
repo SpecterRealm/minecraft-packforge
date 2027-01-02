@@ -631,6 +631,36 @@ public final class CreatorTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void workThatIsNoRecipeIsReadFromTheGame(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var brewing = level.potionBrewing();
+        var registries = level.registryAccess();
+        helper.assertTrue(gives(Worked.of(Worked.STRIPPING, brewing, registries), Items.OAK_LOG,
+            Items.STRIPPED_OAK_LOG), "an axe strips a log");
+        helper.assertTrue(gives(Worked.of(Worked.WAXING, brewing, registries), Items.COPPER_BLOCK,
+            Items.WAXED_COPPER_BLOCK), "honeycomb waxes copper");
+        helper.assertTrue(gives(Worked.of(Worked.SCRAPING, brewing, registries), Items.EXPOSED_COPPER,
+            Items.COPPER_BLOCK), "an axe scrapes it back");
+        helper.assertTrue(gives(Worked.of(Worked.LOOM, brewing, registries), Items.CREEPER_BANNER_PATTERN,
+            Items.WHITE_BANNER), "a pattern item makes a banner");
+        helper.assertTrue(Worked.of(Worked.GRINDSTONE, brewing, registries).size() == 3, "three things it does");
+        helper.assertTrue(Worked.of(Worked.CARTOGRAPHY, brewing, registries).size() == 3, "three things it does");
+        helper.assertTrue(gives(Trades.all(level), Items.PAPER, Items.EMERALD), "a librarian buys paper");
+        var job = Trades.job(level);
+        helper.assertTrue(job.machines().stream().anyMatch(s -> s.is(Items.LECTERN)), "no lectern for librarians");
+        var loot = Loot.all(level.getServer());
+        helper.assertTrue(loot.stream().anyMatch(r -> r.result().is(Items.ROTTEN_FLESH)), "zombies drop flesh");
+        helper.assertTrue(loot.stream().anyMatch(r -> r.result().is(Items.SADDLE)), "chests hold saddles");
+        helper.assertTrue(!gives(loot, Items.OAK_PLANKS, Items.OAK_PLANKS), "a block that only drops itself");
+        helper.succeed();
+    }
+
+    private static boolean gives(List<Recipes.Use> rows, net.minecraft.world.item.Item in,
+                                 net.minecraft.world.item.Item out) {
+        return rows.stream().anyMatch(r -> r.result().is(out) && r.slots().get(0).stream().anyMatch(s -> s.is(in)));
+    }
+
     private static boolean has(List<ItemStack> list, net.minecraft.world.item.Item item, int count) {
         return list.stream().anyMatch(s -> s.is(item) && s.getCount() == count);
     }

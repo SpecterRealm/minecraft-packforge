@@ -57,7 +57,8 @@ public final class Machines {
         Map.entry("silentgear:alloy_making/metal", "silentgear:alloy_forge"),
         Map.entry("silentgear:alloy_making/gem", "silentgear:alloy_forge"),
         Map.entry("silentgear:pressing", "silentgear:metal_press"),
-        Map.entry("silentgear:salvaging", "silentgear:salvager"));
+        Map.entry("silentgear:salvaging", "silentgear:salvager"),
+        Map.entry("silentgear:tool_action", "silentgear:(.*_)?(hammer|knife)"));
 
     /** The items a pattern names, the oak or wooden one first for the picture. */
     private static List<ItemStack> matching(String pattern) {

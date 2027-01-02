@@ -48,7 +48,8 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
         "exdeorum:crook", "exdeorum:barrel_compost", "exdeorum:barrel_mixing", "exdeorum:barrel_fluid_mixing",
         "exdeorum:barrel_fluid_transformation", "exdeorum:water_crucible", "exdeorum:lava_crucible",
         "exdeorum:crucible_heat_source", "silentgear:salvaging", Brewing.TYPE, Anvil.TYPE,
-        Fed.COMPOST, Fed.FUEL, Enchanting.TYPE);
+        Fed.COMPOST, Fed.FUEL, Enchanting.TYPE, "silentgear:tool_action", Trades.TYPE, Loot.TYPE, Worked.GRINDSTONE,
+        Worked.LOOM, Worked.CARTOGRAPHY, Worked.STRIPPING, Worked.WAXING, Worked.SCRAPING);
     private static final Map<Recipe<?>, Reading> READ = new WeakHashMap<>();
 
     public static synchronized Reading of(Recipe<?> recipe, HolderLookup.Provider registries) {
@@ -78,6 +79,7 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
         return switch (type) {
             case "silentgear:salvaging" -> block == null ? nothing : salvaged(json, block, ops);
             case "exdeorum:crook" -> crook(json, result);
+            case "silentgear:tool_action" -> worked(json, block, result, ops);
             // a barrel is full, and gives its dirt, at a volume of 1000
             case "exdeorum:barrel_compost" -> one(block, new ItemStack(Items.DIRT),
                 per(json.get("volume").getAsInt(), "dirt"));
@@ -140,6 +142,15 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
         if (worn) back.add(named(Items.KNOWLEDGE_BOOK, Component.literal("The parts it was made of")));
         else worn = Arrays.stream(in.getItems()).anyMatch(ItemStack::isDamageableItem);
         return new Reading(List.of(in), back.get(0), worn ? "A worn one may give back less" : "", 1, List.copyOf(back));
+    }
+
+    /** Silent Gear's work with a tool in hand: a thing on the ground or an anvil, hit until it changes. */
+    private static Reading worked(JsonObject json, Ingredient in, ItemStack result, RegistryOps<JsonElement> ops) {
+        var tool = Ingredient.CODEC.parse(ops, json.get("tool")).result();
+        if (in == null || tool.isEmpty()) return new Reading(List.of(), ItemStack.EMPTY, "", 0);
+        int wear = json.has("damage_to_tool") ? json.get("damage_to_tool").getAsInt() : 0;
+        return new Reading(List.of(in, tool.get()), result,
+            result.getCount() + "\nWears the tool by " + wear, result.getCount());
     }
 
     private static Reading crook(JsonObject json, ItemStack result) {

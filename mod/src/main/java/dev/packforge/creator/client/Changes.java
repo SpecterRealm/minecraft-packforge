@@ -50,6 +50,15 @@ final class Changes {
         kind("kind-enchanting-1", "minecraft:enchanting",
             "What if: pick the item and the blocks, and see each offer's levels and odds"),
         kind("kind-fuel-1", "minecraft:fuel", "What burns, by how many items it smelts"),
+        kind("kind-grindstone-1", "minecraft:grindstone", "Repair two into one, or take enchantments off"),
+        kind("kind-loom-1", "minecraft:loom", "Each banner pattern and what it takes, shown in black"),
+        kind("kind-cartography-1", "minecraft:cartography", "Zoom, copy and lock a map"),
+        kind("kind-stripping-1", "minecraft:stripping", "What an axe strips; pick any axe to see it too"),
+        kind("kind-waxing-1", "minecraft:waxing", "What honeycomb waxes"),
+        kind("kind-scraping-1", "minecraft:scraping", "What an axe scrapes: wax and weathering"),
+        kind("kind-trading-1", "packforge:trading", "What villagers offer, by job and level"),
+        kind("kind-loot-1", "packforge:loot", "Where things drop from; hover for the chest or mob"),
+        kind("kind-tool-action-1", "silentgear:tool_action", "What Silent Gear's hammer and knife make"),
         new Change("items-history-1", CrateScreen.ITEMS, 0, 0, 38, 18,
             "Back and forward moved up beside the search"));
 
