@@ -10,6 +10,9 @@ public interface Exporter {
     /** Whether "auto=all" runs this one. Slow or risky exporters return false and run only when asked (or enabled in the settings). */
     default boolean auto() { return true; }
 
+    /** False where the mod this reads is not installed: the exporter is then left out, not waited for. */
+    default boolean present() { return true; }
+
     /** True once the data this exporter reads exists (for example, JEI has finished loading). */
     boolean ready();
 

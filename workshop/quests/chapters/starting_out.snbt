@@ -1,0 +1,74 @@
+{
+	filename: "starting_out"
+	group: ""
+	id: "1A00000000000001"
+	images: [ ]
+	order_index: 0
+	quest_links: [ ]
+	quests: [
+		{
+			id: "2A00000000000001"
+			tasks: [
+				{ count: 4L, id: "3A00000000000100", item: { count: 1, id: "minecraft:oak_log" }, type: "item" }
+			]
+			x: 0.0d
+			y: 0.0d
+		}
+		{
+			dependencies: ["2A00000000000001"]
+			id: "2A00000000000002"
+			tasks: [
+				{ count: 1L, id: "3A00000000000200", item: { count: 1, id: "minecraft:crafting_table" }, type: "item" }
+			]
+			x: 1.5d
+			y: 0.0d
+		}
+		{
+			dependencies: ["2A00000000000002"]
+			id: "2A00000000000003"
+			tasks: [
+				{ count: 1L, id: "3A00000000000300", item: { count: 1, id: "minecraft:stone_pickaxe" }, type: "item" }
+				{ count: 1L, id: "3A00000000000301", item: { count: 1, id: "minecraft:stone_axe" }, type: "item" }
+			]
+			x: 3.0d
+			y: 0.0d
+		}
+		{
+			dependencies: ["2A00000000000003"]
+			id: "2A00000000000004"
+			tasks: [
+				{ count: 1L, id: "3A00000000000400", item: { count: 1, id: "minecraft:furnace" }, type: "item" }
+			]
+			x: 4.5d
+			y: 0.0d
+		}
+		{
+			dependencies: ["2A00000000000004"]
+			id: "2A00000000000005"
+			tasks: [
+				{ count: 3L, id: "3A00000000000500", item: { count: 1, id: "minecraft:iron_ingot" }, type: "item" }
+			]
+			x: 6.0d
+			y: 0.0d
+		}
+		{
+			dependencies: ["2A00000000000005"]
+			id: "2A00000000000006"
+			tasks: [
+				{ count: 2L, id: "3A00000000000600", item: { count: 1, id: "minecraft:chest" }, type: "item" }
+			]
+			x: 7.5d
+			y: 0.0d
+		}
+		{
+			dependencies: ["2A00000000000006"]
+			id: "2A00000000000007"
+			tasks: [
+				{ count: 8L, id: "3A00000000000700", item: { count: 1, id: "minecraft:oak_stairs" }, type: "item" }
+				{ count: 8L, id: "3A00000000000701", item: { count: 1, id: "minecraft:stone_stairs" }, type: "item" }
+			]
+			x: 9.0d
+			y: 0.0d
+		}
+	]
+}

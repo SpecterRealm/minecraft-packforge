@@ -1,0 +1,34 @@
+# The workshop: a small Prism instance for trying the creator tools. Turn a group on or off, then `make workshop`.
+# The Pack Forge mod is always in. A mod is named by a pattern for its jar, copied from the source instance.
+
+[groups.viewer]
+on = true
+mods = ["jei-*.jar", "mezz*config*.jar", "collapsible_groups-*.jar"]
+
+[groups.building]
+on = true
+mods = ["mcw-mcwstairs-*.jar", "mcw-bridges-*.jar"]
+
+[groups.more-building]
+on = false
+mods = [
+  "mcw-doors-*.jar", "mcw-furniture-*.jar", "mcw-lights-*.jar", "mcw-mcwfences-*.jar", "mcw-mcwpaths-*.jar",
+  "mcw-mcwwindows-*.jar", "mcw-paintings-*.jar", "mcw-roofs-*.jar", "mcw-trapdoors-*.jar",
+]
+
+[groups.quests]
+on = true
+mods = ["architectury-*.jar", "ftb-library-*.jar", "ftb-quests-*.jar", "ftb-teams-*.jar"]
+
+[groups.gear]
+on = true
+mods = ["silent-gear-*.jar", "silent-lib-*.jar"]
+
+# Off shows the game's own enchanting table; on, Apothic's.
+[groups.enchanting]
+on = true
+mods = ["ApothicEnchanting-*.jar", "ApothicAttributes-*.jar", "Placebo-*.jar", "Patchouli-*.jar"]
+
+[groups.sieving]
+on = true
+mods = ["exdeorum-*.jar"]

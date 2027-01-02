@@ -16,7 +16,9 @@ import java.lang.reflect.Field;
  */
 public class GeneratorsExporter implements Exporter {
     @Override public String id() { return "generators"; }
-    @Override public boolean ready() { return ModList.get().isLoaded("cobblegengalore"); }
+    @Override public boolean present() { return ModList.get().isLoaded("cobblegengalore"); }
+
+    @Override public boolean ready() { return present(); }
 
     @Override
     public JsonElement export() throws Exception {

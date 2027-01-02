@@ -15,6 +15,8 @@ public class BlocksExporter implements Exporter, Compact {
     public JsonElement export() {
         JsonArray list = new JsonArray();
         for (Block b : BuiltInRegistries.BLOCK) {
+            // Pack Forge's own blocks are not part of the pack being read
+            if (BuiltInRegistries.BLOCK.getKey(b).getNamespace().equals(dev.packforge.PackForge.ID)) continue;
             JsonObject o = new JsonObject();
             o.addProperty("id", BuiltInRegistries.BLOCK.getKey(b).toString());
             try {

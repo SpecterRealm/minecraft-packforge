@@ -52,7 +52,9 @@ public final class Exporters {
     /** Kept so the JEI plugin can announce itself; the client tick does the work. */
     public static void autoRun() { }
 
-    public static List<String> ids() { return List.copyOf(ALL.keySet()); }
+    public static List<String> ids() {
+        return ALL.values().stream().filter(Exporter::present).map(Exporter::id).toList();
+    }
 
     public static Path outDir() {
         String p = dev.packforge.Config.get("out", "");
@@ -82,11 +84,13 @@ public final class Exporters {
         }
     }
 
-    /** The exporters the settings ask for: "all", or a comma list; only those registered on this side. */
+    /** The exporters the settings ask for: "all", or a comma list; only those {@link #ids} has. */
     public static List<String> wanted() {
         String auto = dev.packforge.Config.get("auto", "").trim();
         if (auto.isBlank()) return List.of();
-        return auto.equalsIgnoreCase("all") ? ALL.values().stream().filter(Exporter::auto).map(Exporter::id).toList() : java.util.Arrays.stream(auto.split(",")).map(String::trim).filter(ALL::containsKey).toList();
+        List<String> here = ids();
+        return auto.equalsIgnoreCase("all") ? here.stream().filter(id -> ALL.get(id).auto()).toList()
+            : java.util.Arrays.stream(auto.split(",")).map(String::trim).filter(here::contains).toList();
     }
 
     public static boolean has(String id) { return ALL.containsKey(id); }

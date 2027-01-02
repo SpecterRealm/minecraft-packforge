@@ -1,7 +1,7 @@
 PACK           ?= liminal
 AUTO           ?= all
 
-.PHONY: mc-fetch mc-notes mc-registries upgrade-check review library-scan serve textures lint test check instances names import export mod-build mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
+.PHONY: mc-fetch mc-notes mc-registries upgrade-check review library-scan serve textures lint test check instances names import export mod-build workshop mod-install mod-collect mod-remove headless-setup headless-mods headless-run headless-series headless-summary headless-overnight
 
 serve:
 	@python3 server.py
@@ -53,6 +53,10 @@ mod-build:
 
 mod-install:        ## copy the jar into the pack's dev instance (EXIT=1 quits the game when the dump is done)
 	@python3 mod/modctl.py install --pack "$(PACK)" --auto "$(AUTO)" $(if $(EXIT),--exit,)
+
+workshop: mod-build   ## small instance for trying the creator tools, mods as in workshop/mods.toml; then start it; GUI=3 tries another GUI scale
+	@python3 scripts/workshop.py $(if $(GUI),--gui $(GUI))
+	@"/Applications/Prism Launcher.app/Contents/MacOS/prismlauncher" --launch PackForge-Workshop --show-window &
 
 mod-collect:
 	@python3 mod/modctl.py collect --pack "$(PACK)"

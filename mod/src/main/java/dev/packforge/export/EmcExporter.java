@@ -13,7 +13,9 @@ import java.lang.reflect.Method;
 public class EmcExporter implements Exporter {
     @Override public String id() { return "emc"; }
 
-    @Override public boolean ready() { return ModList.get().isLoaded("projecte"); }
+    @Override public boolean present() { return ModList.get().isLoaded("projecte"); }
+
+    @Override public boolean ready() { return present(); }
 
     @Override
     public JsonElement export() throws Exception {
