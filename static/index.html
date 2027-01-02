@@ -2038,7 +2038,8 @@ async function rbSave(asNew,force){
 }
 async function rbDelete(){
   if(!confirm('Delete '+_rb.recipeId+'? A recipe the pack ships with can be restored from its item page.')) return;
-  try { await _post('/api/recipe/delete',{id:_rb.recipeId}); _rbNote='Deleted '+_rb.recipeId+'.'; _rb=null; rbNew(); }
+  try { const r=await _post('/api/recipe/delete',{id:_rb.recipeId}), n=(r.impact||{}).lost_count;
+    _rbNote='Deleted '+_rb.recipeId+'.'+(n?' '+n+' item'+(n>1?'s':'')+' can no longer be made.':''); _rb=null; rbNew(); }
   catch(err){ _rb.err=err.message; _rbRender(); }
 }
 async function rbRevert(){
@@ -2047,8 +2048,17 @@ async function rbRevert(){
 }
 // Edit, Retire and Restore on a recipe card (the Minecraft item page)
 function editRecipe(btn,id){ location.hash='recipe/'+encodeURIComponent(id); }
-function _afterEdit(){ const b=document.getElementById('th-rec'); if(b&&_thRec){ b.dataset.id=''; thRecipes(_thRec.id); } }
-async function retireRecipe(id){ try { await _post('/api/recipe/delete',{id}); _afterEdit(); } catch(err){ alert(err.message); } }
+function _afterEdit(warn){ const b=document.getElementById('th-rec'); if(b&&_thRec){ b.dataset.id=''; thRecipes(_thRec.id,warn); } }
+async function retireRecipe(id){
+  const mine=(((_thRec&&_thRec.cache[id]||{})._view)||{}).edited==='add';   // one of yours is gone for good, no Restore
+  try { const r=await _post('/api/recipe/delete',{id}); _afterEdit({id,mine,impact:r.impact}); } catch(err){ alert(err.message); } }
+function _thRecWarnHtml(w){
+  const I=w&&w.impact; if(!I||!I.lost_count) return '';
+  return '<div class="rb-msg bad">'+_ic('status-fail',14)+'<span><b>'+I.lost_count+' item'+(I.lost_count>1?'s':'')+' can no longer be made</b> after retiring '+esc(w.id)+'.</span>'+
+    (w.mine?'':'<button class="rb-btn sm" onclick="restoreRecipe(\''+esc(w.id)+'\')">Restore</button>')+'</div>'+
+    '<div class="rb-list">'+I.lost.map(x=>'<div class="rb-row" onclick="location.hash=\'mc/t/item/\'+encodeURIComponent(\''+esc(x.item)+'\')">'+_craftImg(x.item,20)+'<span>'+esc(x.name||x.item)+'</span></div>').join('')+
+    (I.lost_count>I.lost.length?'<div class="rb-dim">and '+(I.lost_count-I.lost.length)+' more</div>':'')+'</div>';
+}
 async function restoreRecipe(id){ try { await _post('/api/recipe/revert',{id}); _afterEdit(); } catch(err){ alert(err.message); } }
 
 // The item panel on the right: items, or tags ("any of")
@@ -3428,11 +3438,11 @@ async function catMods(q){ const box=document.getElementById('cat-mods'); if(!bo
   box.innerHTML=its.length?'<div class="cat-group"><div class="cat-gh">From mods in your pack <span class="mf-note">'+(d.total>60?'first 60 of '+fmtN(d.total)+' matches, mods and Minecraft':its.length)+'</span></div><div class="th-grid even">'+
     its.map(it=>_tile('item',it.id,{name:it.name,extra:it.mod||''})).join('')+'</div></div>':''; }
 let _thRec=null;
-async function thRecipes(id){
+async function thRecipes(id,warn){
   const box=document.getElementById('th-rec'); if(!box||box.dataset.id===id) return; box.dataset.id=id;
   const [mk,us,it]=await Promise.all([...['make','use'].map(sd=>api('/api/recipegroups?id='+encodeURIComponent(id)+'&side='+sd)),
     api('/api/item/'+encodeURIComponent(id)).catch(()=>({}))]);
-  _thRec={id,data:{make:mk,use:us},side:mk.total||(it.deleted_recipes||[]).length?'make':'use',mod:'',q:'',page:0,cache:{},retired:it.deleted_recipes||[]};
+  _thRec={id,data:{make:mk,use:us},side:mk.total||(it.deleted_recipes||[]).length?'make':'use',mod:'',q:'',page:0,cache:{},retired:it.deleted_recipes||[],warn};
   thRecDraw();
 }
 function thRecSet(k,v){ _thRec[k]=v; if(k!=='page') _thRec.page=0; if(k==='side'){ _thRec.q=''; _thRec.mod=''; } thRecDraw(); }
@@ -3459,7 +3469,7 @@ async function thRecDraw(){
   const page=cards.slice(r.page*PER,(r.page+1)*PER);
   await Promise.all(page.filter(c=>c.s&&!(c.s.id in r.cache)).map(c=>api('/api/recipe/'+encodeURIComponent(c.s.id)).then(v=>r.cache[c.s.id]=v).catch(()=>r.cache[c.s.id]=null)));
   box.className='';
-  box.innerHTML='<div class="pill-wrap" style="margin:8px 0">'+[['make','How to make it',r.data.make.total],['use','What it is used in',r.data.use.total]].map(s=>'<a class="pill-btn'+(r.side===s[0]?' sel':'')+'" style="--c:#8fbf60" onclick="thRecSet(\'side\',\''+s[0]+'\')">'+s[1]+' <span class="mf-note">'+s[2]+'</span></a>').join('')+'</div>'+
+  box.innerHTML=_thRecWarnHtml(r.warn)+'<div class="pill-wrap" style="margin:8px 0">'+[['make','How to make it',r.data.make.total],['use','What it is used in',r.data.use.total]].map(s=>'<a class="pill-btn'+(r.side===s[0]?' sel':'')+'" style="--c:#8fbf60" onclick="thRecSet(\'side\',\''+s[0]+'\')">'+s[1]+' <span class="mf-note">'+s[2]+'</span></a>').join('')+'</div>'+
     (allMods.length>1?'<div class="pill-wrap" style="margin:4px 0 10px"><span class="mf-note">From:</span> '+['',...allMods].map(m=>'<a class="mc-pg'+(r.mod===m?' on':'')+'" onclick="thRecSet(\'mod\',\''+esc(m)+'\')">'+(m?esc(names[m]||m):'All')+'</a>').join('')+'</div>':'')+
     '<div class="th-rec-bar">'+(d.total>4?'<input class="mf-find" id="th-rec-q" style="max-width:320px" placeholder="Find by machine, input or result…" value="'+esc(r.q||'')+'" oninput="_thRec.q=this.value;_thRec.page=0;clearTimeout(window._thQT);window._thQT=setTimeout(()=>{thRecDraw().then(()=>{const e=document.getElementById(\'th-rec-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}})},250)">':'<span></span>')+
       '<span class="th-pager"><span class="mf-note">'+(cards.length?(r.page*PER+1)+'–'+Math.min(cards.length,(r.page+1)*PER)+' of '+cards.length:'0')+(d.groups.length?' cards · '+d.total+' recipes':'')+'</span>'+
