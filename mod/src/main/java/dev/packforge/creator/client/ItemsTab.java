@@ -165,7 +165,8 @@ final class ItemsTab {
         "exdeorum:barrel_mixing", "Item mixing",
         "exdeorum:barrel_fluid_mixing", "Fluid mixing",
         "exdeorum:barrel_fluid_transformation", "Fluid change",
-        "exdeorum:crucible_heat_source", "Heat sources");
+        "exdeorum:crucible_heat_source", "Heat sources",
+        "silentgear:salvaging", "Salvaging");
 
     private static String kindName(String type) {
         String named = SHORT.get(type);

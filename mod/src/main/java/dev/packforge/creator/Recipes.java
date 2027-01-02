@@ -28,7 +28,7 @@ public record Recipes(List<Use> makes, List<Use> uses) {
      * shows the recipe as made in. {@code breaks}: with the removed items gone, a slot has nothing left that fits it.
      */
     public record Use(String id, String type, String kind, String shape, ItemStack machine, ItemStack result,
-                      List<List<ItemStack>> slots, boolean breaks, double average) {}
+                      List<List<ItemStack>> slots, boolean breaks, double average, List<ItemStack> results) {}
 
     public static final int SLOTS = 9;
 
@@ -38,8 +38,7 @@ public record Recipes(List<Use> makes, List<Use> uses) {
         List<Use> makes = new ArrayList<>(), uses = new ArrayList<>();
         for (RecipeHolder<?> holder : all) {
             var recipe = holder.value();
-            ItemStack result = Reading.of(recipe, registries).result();
-            boolean made = !result.isEmpty() && result.is(item);
+            boolean made = Reading.of(recipe, registries).results().stream().anyMatch(r -> r.is(item));
             boolean used = uses(recipe, stack, registries);
             if (!made && !used) continue;
             Use use = use(holder, registries, used && breaks(recipe, item, removed, registries));
@@ -59,7 +58,7 @@ public record Recipes(List<Use> makes, List<Use> uses) {
             : recipe instanceof CraftingRecipe ? "Shapeless" : read.note();
         return new Use(holder.id().toString(), Machines.type(recipe),
             kind == null ? "" : kind.getPath().replace('_', ' '), shape, recipe.getToastSymbol(), read.result(),
-            layout(recipe, read), breaks, read.average());
+            layout(recipe, read), breaks, read.average(), read.results());
     }
 
     /** Every recipe of these kinds that makes something: what a machine of theirs can make. */

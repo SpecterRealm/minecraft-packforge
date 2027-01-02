@@ -135,13 +135,18 @@ public final class Machines {
         Map<String, Recipe<?>> one = new TreeMap<>();
         Map<String, Map<String, ItemStack>> made = new LinkedHashMap<>();
         for (RecipeHolder<?> holder : all) {
-            ItemStack result = Reading.of(holder.value(), registries).result();
-            if (result.isEmpty()) continue;
+            List<ItemStack> results = Reading.of(holder.value(), registries).results();
+            if (results.isEmpty()) continue;
             String type = type(holder.value());
             one.putIfAbsent(type, holder.value());
             // variants of one item, such as potions, are listed each
-            made.computeIfAbsent(type, t -> new TreeMap<>()).putIfAbsent(
-                BuiltInRegistries.ITEM.getKey(result.getItem()) + " " + result.getComponentsPatch(), result);
+            var listed = made.computeIfAbsent(type, t -> new TreeMap<>());
+            for (ItemStack result : results) {
+                // the book that stands for a piece's own parts is nothing the machine makes
+                if (result.is(net.minecraft.world.item.Items.KNOWLEDGE_BOOK)) continue;
+                listed.putIfAbsent(
+                    BuiltInRegistries.ITEM.getKey(result.getItem()) + " " + result.getComponentsPatch(), result);
+            }
         }
         return one.entrySet().stream()
             .map(e -> new Job(e.getKey(), of(e.getValue()), List.copyOf(made.get(e.getKey()).values())))

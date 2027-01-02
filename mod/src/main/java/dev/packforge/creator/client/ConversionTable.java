@@ -79,12 +79,28 @@ final class ConversionTable {
         return chance < 0 ? note.replace(" each time", "") : note.substring(0, chance);
     }
 
+    private static boolean gives(Recipes.Use recipe, ItemStack item) {
+        return recipe.results().stream().anyMatch(r -> r.is(item.getItem()));
+    }
+
+    /** A salvager gives several things back, so theirs is a list of what and how many instead of one thing. */
+    private static boolean salvaging(List<Recipes.Use> rows) {
+        return !rows.isEmpty() && rows.get(0).type().equals("silentgear:salvaging");
+    }
+
+    /** What the mouse points at among several things given back; empty between them. */
+    private static ItemStack back(Recipes.Use recipe, double across) {
+        if (recipe.results().size() == 1) return recipe.result();
+        int at = (int) Math.floor(across / ROW);
+        return at >= 0 && at < recipe.results().size() ? recipe.results().get(at) : ItemStack.EMPTY;
+    }
+
     /** Scrolls so that the item looked at is in view. */
     void find(List<Recipes.Use> all, ItemStack item) {
         var rows = rows(all);
         for (int i = rows.size() - 1; i >= 0; i--) {
             var row = rows.get(i);
-            if (row.result().is(item.getItem()) || with(row).is(item.getItem())
+            if (gives(row, item) || with(row).is(item.getItem())
                     || in(row).stream().anyMatch(s -> s.is(item.getItem()))) {
                 first = Math.max(0, Math.min(i, rows.size() - ROWS));
             }
@@ -110,8 +126,8 @@ final class ConversionTable {
         // a heat source goes into nothing: it stands under what makes the lava
         boolean heat = !rows.isEmpty() && rows.get(0).type().equals("exdeorum:crucible_heat_source");
         graphics.drawString(font, heat ? "Heat source" : "Goes in", x + 1, top + HEADS_Y, 0x8034C4, false);
-        graphics.drawString(font, heat ? "Warms" : "Comes out", x + IN + ARROW + 1, top + HEADS_Y, 0x8034C4, false);
-        graphics.drawString(font, "How much", left + BAR - 4 - font.width("How much"), top + HEADS_Y, 0x8034C4, false);
+        graphics.drawString(font, heat ? "Warms" : salvaging(rows) ? "You get back" : "Comes out", x + IN + ARROW + 1, top + HEADS_Y, 0x8034C4, false);
+        if (!salvaging(rows)) graphics.drawString(font, "How much", left + BAR - 4 - font.width("How much"), top + HEADS_Y, 0x8034C4, false);
         for (int at = first; at < Math.min(rows.size(), first + ROWS); at++) {
             var row = rows.get(at);
             int y = top + ROWS_Y + (at - first) * ROW;
@@ -143,18 +159,39 @@ final class ConversionTable {
                 }
             }
             graphics.drawString(font, ">", x + IN + 3, y + 5, 0x808080, false);
-            cell(graphics, font, row.result(), x + IN + ARROW, y, OUT, row.result().is(chosen.getItem()));
-            String many = many(row);
+            int out = x + IN + ARROW;
+            if (row.results().size() > 1) {
+                for (int i = 0; i < row.results().size(); i++) {
+                    ItemStack one = row.results().get(i);
+                    if (one.is(chosen.getItem())) graphics.fill(out + i * ROW, y, out + i * ROW + 18, y + 17, 0xFFB676F0);
+                    graphics.renderItem(one, out + i * ROW + 1, y);
+                    graphics.renderItemDecorations(font, one, out + i * ROW + 1, y);
+                }
+            } else {
+                int count = row.result().getCount();
+                if (salvaging(rows) && count > 1) {
+                    graphics.renderItem(row.result(), out + 1, y);
+                    graphics.drawString(font, count + " x " + row.result().getHoverName().getString(), out + 21, y + 5,
+                        row.result().is(chosen.getItem()) ? 0x2F6FD0 : 0x202020, false);
+                } else {
+                    cell(graphics, font, row.result(), out, y, OUT, row.result().is(chosen.getItem()));
+                }
+            }
+            String many = salvaging(rows) ? "" : many(row);
             graphics.drawString(font, many, left + BAR - 4 - font.width(many), y + 5, 0x202020, false);
             if (mouseY >= y && mouseY < y + ROW && mouseX >= x && mouseX < left + BAR - 2) {
                 if (mouseX < x + IN) {
                     ItemStack under = !second.isEmpty() && mouseX >= x + IN - 20 ? second : going(row, mouseX - x);
                     if (!under.isEmpty()) tip.addAll(Tips.item(under));
-                } else {
-                    tip.addAll(Tips.item(row.result()));
+                } else if (!back(row, mouseX - out).isEmpty()) {
+                    ItemStack under = back(row, mouseX - out);
+                    tip.addAll(Tips.item(under));
+                    if (salvaging(rows) && under.getCount() > 1) {
+                        tip.add(Component.literal(under.getCount() + " of them").withColor(0xAAAAAA));
+                    }
                     // an amount of one says nothing that its explanation does not
                     for (String line : row.shape().split("\n")) {
-                        if (!line.equals("1")) tip.add(Component.literal(line).withColor(0xAAAAAA));
+                        if (!line.equals("1") && !line.isEmpty()) tip.add(Component.literal(line).withColor(0xAAAAAA));
                     }
                 }
             }
@@ -178,7 +215,7 @@ final class ConversionTable {
         int at = first + (int) ((mouseY - top - ROWS_Y) / ROW), x = left + 4;
         if (at >= rows.size() || mouseX < x || mouseX >= left + BAR - 2) return ItemStack.EMPTY;
         var row = rows.get(at);
-        if (mouseX >= x + IN) return row.result();
+        if (mouseX >= x + IN) return back(row, mouseX - x - IN - ARROW);
         return !with(row).isEmpty() && mouseX >= x + IN - 20 ? with(row) : going(row, mouseX - x);
     }
 }

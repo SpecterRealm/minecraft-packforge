@@ -8,6 +8,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
@@ -18,6 +19,7 @@ import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.level.block.Blocks;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,9 +29,15 @@ import java.util.WeakHashMap;
  * What goes into a recipe and what comes out. The game's methods say so for most; a mod that leaves them empty is read
  * from the recipe as its data pack file writes it, which needs nothing of the mod's own code. {@code note} says what the
  * layout cannot, such as a chance; empty where there is nothing to add. {@code average} is how many a go gives, all
- * goes counted, and zero where the recipe gives its result as written.
+ * goes counted, and zero where the recipe gives its result as written. {@code results} is everything that comes out,
+ * {@code result} the first of them.
  */
-public record Reading(List<Ingredient> inputs, ItemStack result, String note, double average) {
+public record Reading(List<Ingredient> inputs, ItemStack result, String note, double average,
+                      List<ItemStack> results) {
+    Reading(List<Ingredient> inputs, ItemStack result, String note, double average) {
+        this(inputs, result, note, average, result.isEmpty() ? List.of() : List.of(result));
+    }
+
     /** Ex Deorum's sieves: a block and a mesh in, by chance one thing out. */
     public static final Set<String> SIEVED = Set.of("exdeorum:sieve", "exdeorum:compressed_sieve");
     /**
@@ -39,7 +47,7 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
     public static final Set<String> CONVERTED = Set.of("exdeorum:hammer", "exdeorum:compressed_hammer",
         "exdeorum:crook", "exdeorum:barrel_compost", "exdeorum:barrel_mixing", "exdeorum:barrel_fluid_mixing",
         "exdeorum:barrel_fluid_transformation", "exdeorum:water_crucible", "exdeorum:lava_crucible",
-        "exdeorum:crucible_heat_source");
+        "exdeorum:crucible_heat_source", "silentgear:salvaging");
     private static final Map<Recipe<?>, Reading> READ = new WeakHashMap<>();
 
     public static synchronized Reading of(Recipe<?> recipe, HolderLookup.Provider registries) {
@@ -67,6 +75,7 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
             return new Reading(List.of(block, mesh.get()), result, amount(json), average(json));
         }
         return switch (type) {
+            case "silentgear:salvaging" -> block == null ? nothing : salvaged(json, block, ops);
             case "exdeorum:crook" -> crook(json, result);
             // a barrel is full, and gives its dirt, at a volume of 1000
             case "exdeorum:barrel_compost" -> one(block, new ItemStack(Items.DIRT),
@@ -113,6 +122,23 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
         var fluid = BuiltInRegistries.FLUID.get(ResourceLocation.parse(id));
         Item bucket = fluid.getBucket() == Items.AIR ? Items.BUCKET : fluid.getBucket();
         return named(bucket, fluid.getFluidType().getDescription());
+    }
+
+    /**
+     * Silent Gear's salvager gives several things back. For its own gear the recipe lists none, as they are whatever
+     * parts that piece was built with; a book under that name stands for them.
+     */
+    private static Reading salvaged(JsonObject json, Ingredient in, RegistryOps<JsonElement> ops) {
+        List<ItemStack> back = new ArrayList<>();
+        if (json.has("results")) {
+            for (var one : json.getAsJsonArray("results")) {
+                ItemStack.CODEC.parse(ops, one).result().ifPresent(back::add);
+            }
+        }
+        boolean worn = back.isEmpty();
+        if (worn) back.add(named(Items.KNOWLEDGE_BOOK, Component.literal("The parts it was made of")));
+        else worn = Arrays.stream(in.getItems()).anyMatch(ItemStack::isDamageableItem);
+        return new Reading(List.of(in), back.get(0), worn ? "A worn one may give back less" : "", 1, List.copyOf(back));
     }
 
     private static Reading crook(JsonObject json, ItemStack result) {

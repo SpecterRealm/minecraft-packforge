@@ -13,7 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
@@ -59,8 +58,7 @@ public final class RecipeChanges {
         List<Change> out = new ArrayList<>();
         for (RecipeHolder<?> holder : originals(server)) {
             Recipe<?> recipe = holder.value();
-            ItemStack result = Reading.of(recipe, registries).result();
-            if (!result.isEmpty() && removed.contains(result.getItem())) {
+            if (Reading.of(recipe, registries).results().stream().anyMatch(r -> removed.contains(r.getItem()))) {
                 out.add(gone(holder));
                 continue;
             }
