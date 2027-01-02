@@ -3,6 +3,7 @@ package dev.packforge.creator.client;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import java.util.stream.Stream;
 import java.util.Collection;
+import dev.packforge.creator.Brewing;
 import dev.packforge.creator.Machines;
 import dev.packforge.creator.CrateMenu;
 import dev.packforge.creator.CratePackets;
@@ -142,8 +143,10 @@ final class ItemsTab {
     }
 
     private void readJobs() {
-        jobs = new Machines(FMLPaths.CONFIGDIR.get()).jobs(recipeList(),
-            Minecraft.getInstance().level.registryAccess());
+        var level = Minecraft.getInstance().level;
+        jobs = new ArrayList<>(new Machines(FMLPaths.CONFIGDIR.get()).jobs(recipeList(), level.registryAccess()));
+        jobs.add(Brewing.job(level.potionBrewing()));
+        jobs.sort(Comparator.comparing(Machines.Job::type));
     }
 
     private Machines.Job job() {
@@ -166,7 +169,8 @@ final class ItemsTab {
         "exdeorum:barrel_fluid_mixing", "Fluid mixing",
         "exdeorum:barrel_fluid_transformation", "Fluid change",
         "exdeorum:crucible_heat_source", "Heat sources",
-        "silentgear:salvaging", "Salvaging");
+        "silentgear:salvaging", "Salvaging",
+        Brewing.TYPE, "Brewing");
 
     private static String kindName(String type) {
         String named = SHORT.get(type);
@@ -243,10 +247,16 @@ final class ItemsTab {
         recipes = Recipes.of(chosen.getItem(), recipeList(), client.level.registryAccess(), removed);
         uses = Uses.of(chosen);
         tables.clear();
-        runs = Recipes.ofKinds(jobs.stream()
-                .filter(j -> j.machines().stream().anyMatch(m -> m.is(chosen.getItem())))
-                .map(Machines.Job::type).collect(Collectors.toSet()),
-            recipeList(), client.level.registryAccess());
+        var kinds = jobs.stream().filter(j -> j.machines().stream().anyMatch(m -> m.is(chosen.getItem())))
+            .map(Machines.Job::type).collect(Collectors.toSet());
+        runs = new ArrayList<>(Recipes.ofKinds(kinds, recipeList(), client.level.registryAccess()));
+        // brewing is in no recipe list, so it joins what was found in them
+        var brews = Brewing.all(client.level.potionBrewing());
+        if (kinds.contains(Brewing.TYPE)) runs.addAll(brews);
+        recipes = recipes.with(
+            brews.stream().filter(r -> r.result().is(chosen.getItem())).toList(),
+            brews.stream().filter(r -> r.slots().stream().anyMatch(f -> f.stream().anyMatch(i -> i.is(chosen.getItem()))))
+                .toList());
     }
 
     private List<Recipes.Use> list(int which) {
@@ -347,8 +357,10 @@ final class ItemsTab {
     }
 
     private List<Recipes.Use> table() {
-        return tables.computeIfAbsent(ways().get(0).type(), type -> Recipes.ofKinds(Set.of(type), recipeList(),
-            Minecraft.getInstance().level.registryAccess()));
+        var level = Minecraft.getInstance().level;
+        return tables.computeIfAbsent(ways().get(0).type(), type -> type.equals(Brewing.TYPE)
+            ? Brewing.all(level.potionBrewing())
+            : Recipes.ofKinds(Set.of(type), recipeList(), level.registryAccess()));
     }
 
     boolean dragged(double mouseY) {

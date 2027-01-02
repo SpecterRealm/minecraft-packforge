@@ -32,6 +32,14 @@ public record Recipes(List<Use> makes, List<Use> uses) {
 
     public static final int SLOTS = 9;
 
+    /** These, and more that no recipe lists. */
+    public Recipes with(List<Use> moreMakes, List<Use> moreUses) {
+        List<Use> made = new ArrayList<>(makes), used = new ArrayList<>(uses);
+        made.addAll(moreMakes);
+        used.addAll(moreUses);
+        return new Recipes(made, used);
+    }
+
     public static Recipes of(Item item, Collection<RecipeHolder<?>> all, HolderLookup.Provider registries,
                              Set<Item> removed) {
         ItemStack stack = new ItemStack(item);

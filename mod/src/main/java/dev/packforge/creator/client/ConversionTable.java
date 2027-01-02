@@ -1,6 +1,9 @@
 package dev.packforge.creator.client;
 
+import dev.packforge.creator.Brewing;
 import dev.packforge.creator.Recipes;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.Items;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
@@ -24,7 +27,36 @@ final class ConversionTable {
     private int first, most;
     private boolean dragging;
 
+    /** The potion last clicked: potions are one item, so they are told apart by what is in them. */
+    private ItemStack potion = ItemStack.EMPTY;
+
+    private static boolean potion(ItemStack stack) {
+        return stack.has(DataComponents.POTION_CONTENTS);
+    }
+
+    private boolean looked(ItemStack stack, ItemStack chosen) {
+        return potion(stack) ? ItemStack.isSameItemSameComponents(stack, potion) : stack.is(chosen.getItem());
+    }
+
+    /** Marks the potion and scrolls to how it is made. */
+    void pick(List<Recipes.Use> all, ItemStack stack) {
+        if (!potion(stack)) return;
+        potion = stack.copy();
+        var rows = rows(all);
+        for (int i = 0; i < rows.size(); i++) {
+            if (ItemStack.isSameItemSameComponents(rows.get(i).result(), potion)) {
+                first = Math.max(0, Math.min(i, rows.size() - ROWS));
+                return;
+            }
+        }
+    }
+
+    private static boolean brewing(List<Recipes.Use> rows) {
+        return !rows.isEmpty() && rows.get(0).type().equals(Brewing.TYPE);
+    }
+
     void reset() {
+        potion = ItemStack.EMPTY;
         first = 0;
         dragging = false;
     }
@@ -49,8 +81,12 @@ final class ConversionTable {
         return in(recipe).isEmpty() ? "" : in(recipe).get(0).getHoverName().getString();
     }
 
-    /** By what goes in, then by what comes out. */
+    /** By what goes in, then by what comes out; a brew by what it makes, which is what one looks for. */
     private static List<Recipes.Use> rows(List<Recipes.Use> all) {
+        if (brewing(all)) {
+            return all.stream().sorted(Comparator.comparing((Recipes.Use r) -> r.result().getHoverName().getString(),
+                String.CASE_INSENSITIVE_ORDER).thenComparing(Recipes.Use::id)).toList();
+        }
         return all.stream().sorted(Comparator.comparing(ConversionTable::name, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(r -> r.result().getHoverName().getString()).thenComparing(Recipes.Use::id)).toList();
     }
@@ -97,6 +133,7 @@ final class ConversionTable {
 
     /** Scrolls so that the item looked at is in view. */
     void find(List<Recipes.Use> all, ItemStack item) {
+        if (brewing(all) && item.is(Items.POTION)) return;
         var rows = rows(all);
         for (int i = rows.size() - 1; i >= 0; i--) {
             var row = rows.get(i);
@@ -125,9 +162,10 @@ final class ConversionTable {
         int x = left + 4;
         // a heat source goes into nothing: it stands under what makes the lava
         boolean heat = !rows.isEmpty() && rows.get(0).type().equals("exdeorum:crucible_heat_source");
-        graphics.drawString(font, heat ? "Heat source" : "Goes in", x + 1, top + HEADS_Y, 0x8034C4, false);
-        graphics.drawString(font, heat ? "Warms" : salvaging(rows) ? "You get back" : "Comes out", x + IN + ARROW + 1, top + HEADS_Y, 0x8034C4, false);
-        if (!salvaging(rows)) graphics.drawString(font, "How much", left + BAR - 4 - font.width("How much"), top + HEADS_Y, 0x8034C4, false);
+        graphics.drawString(font, heat ? "Heat source" : brewing(rows) ? "Bottle" : "Goes in", x + 1, top + HEADS_Y, 0x8034C4, false);
+        graphics.drawString(font, heat ? "Warms" : salvaging(rows) ? "You get back" : brewing(rows) ? "You get" : "Comes out", x + IN + ARROW + 1, top + HEADS_Y, 0x8034C4, false);
+        if (brewing(rows)) graphics.drawString(font, "Add", x + IN - 20, top + HEADS_Y, 0x8034C4, false);
+        if (!salvaging(rows) && !brewing(rows)) graphics.drawString(font, "How much", left + BAR - 4 - font.width("How much"), top + HEADS_Y, 0x8034C4, false);
         for (int at = first; at < Math.min(rows.size(), first + ROWS); at++) {
             var row = rows.get(at);
             int y = top + ROWS_Y + (at - first) * ROW;
@@ -135,9 +173,9 @@ final class ConversionTable {
             ItemStack second = with(row);
             if (!second.isEmpty()) {
                 graphics.drawString(font, "+", x + IN - 26, y + 5, 0x606060, false);
-                if (second.is(chosen.getItem())) graphics.fill(x + IN - 19, y, x + IN - 1, y + 17, 0xFFB676F0);
+                if (looked(second, chosen)) graphics.fill(x + IN - 19, y, x + IN - 1, y + 17, 0xFFB676F0);
                 graphics.renderItem(second, x + IN - 18, y);
-                cell(graphics, font, in(row).get(0), x, y, IN - 28, in(row).get(0).is(chosen.getItem()));
+                cell(graphics, font, in(row).get(0), x, y, IN - 28, looked(in(row).get(0), chosen));
             } else if (beside(row)) {
                 for (int i = 0; i < in(row).size(); i++) {
                     if (in(row).get(i).is(chosen.getItem())) {
@@ -174,10 +212,12 @@ final class ConversionTable {
                     graphics.drawString(font, count + " x " + row.result().getHoverName().getString(), out + 21, y + 5,
                         row.result().is(chosen.getItem()) ? 0x2F6FD0 : 0x202020, false);
                 } else {
-                    cell(graphics, font, row.result(), out, y, OUT, row.result().is(chosen.getItem()));
+                    // a brew has no amount to leave room for
+                    cell(graphics, font, row.result(), out, y, brewing(rows) ? left + BAR - 2 - out : OUT,
+                        looked(row.result(), chosen));
                 }
             }
-            String many = salvaging(rows) ? "" : many(row);
+            String many = salvaging(rows) || brewing(rows) ? "" : many(row);
             graphics.drawString(font, many, left + BAR - 4 - font.width(many), y + 5, 0x202020, false);
             if (mouseY >= y && mouseY < y + ROW && mouseX >= x && mouseX < left + BAR - 2) {
                 if (mouseX < x + IN) {
@@ -215,6 +255,13 @@ final class ConversionTable {
         int at = first + (int) ((mouseY - top - ROWS_Y) / ROW), x = left + 4;
         if (at >= rows.size() || mouseX < x || mouseX >= left + BAR - 2) return ItemStack.EMPTY;
         var row = rows.get(at);
+        ItemStack hit = mouseX >= x + IN ? back(row, mouseX - x - IN - ARROW)
+            : !with(row).isEmpty() && mouseX >= x + IN - 20 ? with(row) : going(row, mouseX - x);
+        // a potion stays in this table: the click goes to how it is made
+        if (potion(hit)) {
+            pick(all, hit);
+            return ItemStack.EMPTY;
+        }
         if (mouseX >= x + IN) return back(row, mouseX - x - IN - ARROW);
         return !with(row).isEmpty() && mouseX >= x + IN - 20 ? with(row) : going(row, mouseX - x);
     }
