@@ -84,28 +84,28 @@ public class CrateMenu extends AbstractContainerMenu {
         this.window = crate == null ? null : new Window(crate);
         Container shown = crate == null ? new SimpleContainer(Crate.SHOWN) : window;
         for (int i = 0; i < Crate.SHOWN; i++) {
-            addSlot(new Slot(shown, i, 8 + i % Crate.COLUMNS * 18, 36 + i / Crate.COLUMNS * 18) {
+            addSlot(new Slot(shown, i, 7 + i % Crate.COLUMNS * 18, 42 + i / Crate.COLUMNS * 18) {
                 @Override public boolean isActive() { return !hidden && !browsing; }
                 // while searching, the slots stand for scattered places in the crate
                 @Override public boolean mayPlace(ItemStack stack) { return search.isEmpty(); }
             });
         }
         for (int i = 0; i < 9; i++) {
-            addSlot(new Slot(grid, i, 338 + i % 3 * 18, 160 + i / 3 * 18) {
+            addSlot(new Slot(grid, i, 337 + i % 3 * 18, 160 + i / 3 * 18) {
                 @Override public boolean isActive() { return !hidden; }
             });
         }
-        addSlot(new ResultSlot(player, grid, result, 0, 356, 228) {
+        addSlot(new ResultSlot(player, grid, result, 0, 355, 228) {
             @Override public boolean isActive() { return !hidden; }
         });
         for (int i = 0; i < 36; i++) {
-            int x = 44 + i % 9 * 18, y = i < 27 ? 217 + i / 9 * 18 : 275;
+            int x = 43 + i % 9 * 18, y = i < 27 ? 221 + i / 9 * 18 : 277;
             addSlot(new Slot(inventory, i < 27 ? i + 9 : i - 27, x, y) {
                 @Override public boolean isActive() { return !hidden; }
             });
         }
-        for (int i = 0; i < 4; i++) addSlot(worn(inventory, ARMOR[i], ARMOR_ICONS[i], 39 - i, 36 + i * 18));
-        addSlot(new Slot(inventory, Inventory.SLOT_OFFHAND, 260, 112) {
+        for (int i = 0; i < 4; i++) addSlot(worn(inventory, ARMOR[i], ARMOR_ICONS[i], 39 - i, 25 + i * 18));
+        addSlot(new Slot(inventory, Inventory.SLOT_OFFHAND, 258, 101) {
             @Override public boolean isActive() { return !hidden; }
             @Override public Pair<ResourceLocation, ResourceLocation> getNoItemIcon() {
                 return Pair.of(InventoryMenu.BLOCK_ATLAS, InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD);
@@ -116,7 +116,7 @@ public class CrateMenu extends AbstractContainerMenu {
 
     /** An armor slot, with the game's own rules: what fits, one at a time, and a curse of binding holds. */
     private Slot worn(Inventory inventory, EquipmentSlot part, ResourceLocation icon, int index, int y) {
-        return new Slot(inventory, index, 260, y) {
+        return new Slot(inventory, index, 258, y) {
             @Override public boolean isActive() { return !hidden; }
             @Override public int getMaxStackSize() { return 1; }
             @Override public boolean mayPlace(ItemStack stack) { return stack.canEquip(part, player); }

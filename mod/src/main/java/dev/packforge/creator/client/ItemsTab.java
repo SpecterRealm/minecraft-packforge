@@ -49,8 +49,8 @@ import java.util.stream.Collectors;
  */
 final class ItemsTab {
     static final int WIDTH = 440, HEIGHT = 300;
-    private static final int COLUMNS = 6, ROWS = 13, LEFT = 124, MIDDLE = 242, TABS = 9;
-    private static final int GRID_Y = 24, PAGER_Y = 274, APPLY_Y = 258, UNDO_Y = 278;
+    private static final int COLUMNS = 6, ROWS = 13, LEFT = 124, MIDDLE = 244, TABS = 9;
+    private static final int GRID_Y = 24, PAGER_Y = 278, APPLY_Y = 258, UNDO_Y = 278;
     private static final int VIEWS_Y = 46, TABS_Y = 69, WAY_Y = 89, LAYOUT_Y = 108, FACTS_Y = 176;
     /** The three lists of recipes of an item: those that make it, that use it, and that it makes as a machine. */
     /** Room left of the search box for back and forward. */
@@ -72,7 +72,7 @@ final class ItemsTab {
     private static final Set<String> modsChosen = new HashSet<>();
     /** The chosen kind of recipe, or nothing for every item. */
     private static String kind = "";
-    private static final int KINDS = 10, KIND_Y = 62, KIND = 16, SET_Y = 236, VIEW = 63;
+    private static final int KINDS = 12, KIND_Y = 62, KIND = 16, SET_Y = 258, HALF = (LEFT - 13) / 2;
 
     private final Font font;
     private Removals removals = new Removals(FMLPaths.CONFIGDIR.get());
@@ -332,15 +332,15 @@ final class ItemsTab {
             CrateScreen.panel(graphics, x + MIDDLE, y + 18, WIDTH - MIDDLE, HEIGHT - 18);
             kinds(graphics, mouseX, mouseY, tip);
             boolean applied = RecipeChanges.applied();
-            CrateScreen.flat(graphics, font, x + 6, y + APPLY_Y, LEFT - 12, applied ? "Apply again" : "Apply to game",
+            CrateScreen.flat(graphics, font, x + 6, y + UNDO_Y, applied ? HALF : LEFT - 12, applied ? "Reapply" : "Apply to game",
                 mouseX, mouseY);
-            if (applied) CrateScreen.flat(graphics, font, x + 6, y + UNDO_Y, LEFT - 12, "Undo", mouseX, mouseY);
-            if (button(mouseX, mouseY, x + 6, y + APPLY_Y, LEFT - 12)) {
+            if (applied) CrateScreen.flat(graphics, font, x + LEFT - 6 - HALF, y + UNDO_Y, HALF, "Undo", mouseX, mouseY);
+            if (button(mouseX, mouseY, x + 6, y + UNDO_Y, applied ? HALF : LEFT - 12)) {
                 tip.add(Component.literal("Takes the flagged items out of the recipes, in game and as files in "
                     + "config/packforge/export/recipes"));
             }
             for (int i = 0; i < COLUMNS * ROWS; i++) {
-                int sx = x + LEFT + 5 + i % COLUMNS * 18, sy = y + GRID_Y + i / COLUMNS * 18, at = page * COLUMNS * ROWS + i;
+                int sx = x + LEFT + 6 + i % COLUMNS * 18, sy = y + GRID_Y + i / COLUMNS * 18, at = page * COLUMNS * ROWS + i;
                 CrateScreen.slot(graphics, sx, sy);
                 if (at >= found.size()) continue;
                 ItemStack stack = found.get(at);
@@ -356,7 +356,7 @@ final class ItemsTab {
                     }
                 }
             }
-            int left = x + LEFT + 5, right = x + MIDDLE - 5;
+            int left = x + LEFT + 6, right = x + MIDDLE - 6;
             CrateScreen.flat(graphics, font, left, y + PAGER_Y, 20, "<", mouseX, mouseY);
             CrateScreen.flat(graphics, font, right - 20, y + PAGER_Y, 20, ">", mouseX, mouseY);
             String text = (page + 1) + " of " + pages();
@@ -415,31 +415,31 @@ final class ItemsTab {
         CrateScreen.panel(graphics, left, top, SieveTable.WIDTH, SieveTable.HEIGHT);
         var tabs = tabs();
         for (int i = 0; i < tabs.size(); i++) {
-            int sx = left + 5 + i * 19;
-            CrateScreen.slot(graphics, sx, top + 4);
-            if (i == tab) graphics.fill(sx + 1, top + 5, sx + 17, top + 21, 0xFFB676F0);
-            picture(graphics, tabs.get(i).icon(), sx + 1, top + 5);
-            if (over(mouseX, mouseY, sx, top + 4)) tip.add(Component.literal(tabs.get(i).name()));
+            int sx = left + 6 + i * 19;
+            CrateScreen.slot(graphics, sx, top + 6);
+            if (i == tab) graphics.fill(sx + 1, top + 7, sx + 17, top + 23, 0xFFB676F0);
+            picture(graphics, tabs.get(i).icon(), sx + 1, top + 7);
+            if (over(mouseX, mouseY, sx, top + 6)) tip.add(Component.literal(tabs.get(i).name()));
         }
-        CrateScreen.flat(graphics, font, left + WIDTH - 20, top + 5, 16, "X", mouseX, mouseY);
+        CrateScreen.flat(graphics, font, left + WIDTH - 22, top + 6, 16, "X", mouseX, mouseY);
         if (Enchanting.TYPE.equals(openTable())) {
-            graphics.drawString(font, "Enchanting: what if", left + 9 + tabs.size() * 19, top + 9, 0x404040, false);
+            graphics.drawString(font, "Enchanting: what if", left + 10 + tabs.size() * 19, top + 11, 0x404040, false);
             enchant.render(graphics, font, left, top, mouseX, mouseY, tip);
             return;
         }
         if (converting()) {
             // one machine's kinds share its picture, so the open one is named
-            graphics.drawString(font, tabs.get(Math.min(tab, tabs.size() - 1)).name(), left + 9 + tabs.size() * 19,
-                top + 9, 0x404040, false);
+            graphics.drawString(font, tabs.get(Math.min(tab, tabs.size() - 1)).name(), left + 10 + tabs.size() * 19,
+                top + 11, 0x404040, false);
             conversions.render(graphics, font, ways(), chosen, left, top, mouseX, mouseY, tip);
             return;
         }
         var blocks = blocks();
         way = Math.floorMod(way, blocks.size());
-        CrateScreen.flat(graphics, font, left + WIDTH - 190, top + 5, 20, "<", mouseX, mouseY);
+        CrateScreen.flat(graphics, font, left + WIDTH - 192, top + 6, 20, "<", mouseX, mouseY);
         String count = "Block " + (way + 1) + " of " + blocks.size();
-        graphics.drawString(font, count, left + WIDTH - 109 - font.width(count) / 2, top + 9, 0x404040, false);
-        CrateScreen.flat(graphics, font, left + WIDTH - 48, top + 5, 20, ">", mouseX, mouseY);
+        graphics.drawString(font, count, left + WIDTH - 111 - font.width(count) / 2, top + 11, 0x404040, false);
+        CrateScreen.flat(graphics, font, left + WIDTH - 50, top + 6, 20, ">", mouseX, mouseY);
         sieve.render(graphics, font, table(), blocks.get(way), chosen.getItem(), left, top, mouseX, mouseY, tip);
     }
 
@@ -447,14 +447,14 @@ final class ItemsTab {
         int left = x, top = y + 18;
         var tabs = tabs();
         for (int i = 0; i < tabs.size(); i++) {
-            if (!over(mouseX, mouseY, left + 5 + i * 19, top + 4)) continue;
+            if (!over(mouseX, mouseY, left + 6 + i * 19, top + 6)) continue;
             tab = i;
             way = 0;
             sieve.reset();
             conversions.reset();
             return true;
         }
-        if (button(mouseX, mouseY, left + WIDTH - 20, top + 5, 16)) { closed = true; jei.restore(); return true; }
+        if (button(mouseX, mouseY, left + WIDTH - 22, top + 6, 16)) { closed = true; jei.restore(); return true; }
         if (Enchanting.TYPE.equals(openTable())) {
             enchant.clicked(left, top, mouseX, mouseY);
             return true;
@@ -464,8 +464,8 @@ final class ItemsTab {
             if (!found.isEmpty()) open(found, button == 1 ? USED : MADE);
             return true;
         }
-        if (button(mouseX, mouseY, left + WIDTH - 190, top + 5, 20)) { way--; sieve.reset(); return true; }
-        if (button(mouseX, mouseY, left + WIDTH - 48, top + 5, 20)) { way++; sieve.reset(); return true; }
+        if (button(mouseX, mouseY, left + WIDTH - 192, top + 6, 20)) { way--; sieve.reset(); return true; }
+        if (button(mouseX, mouseY, left + WIDTH - 50, top + 6, 20)) { way++; sieve.reset(); return true; }
         var blocks = blocks();
         ItemStack picked = sieve.clicked(table(), blocks.get(Math.floorMod(way, blocks.size())), left, top, mouseX,
             mouseY, button);
@@ -474,7 +474,7 @@ final class ItemsTab {
     }
 
     private void pager(GuiGraphics graphics, String count, int mouseX, int mouseY) {
-        int left = x + MIDDLE + 7, right = x + WIDTH - 7;
+        int left = x + MIDDLE + 6, right = x + WIDTH - 6;
         CrateScreen.flat(graphics, font, left, y + WAY_Y, 20, "<", mouseX, mouseY);
         CrateScreen.flat(graphics, font, right - 20, y + WAY_Y, 20, ">", mouseX, mouseY);
         graphics.drawString(font, count, (left + right - font.width(count)) / 2, y + WAY_Y + 4, 0x404040, false);
@@ -515,15 +515,15 @@ final class ItemsTab {
             var job = kindTop + i == 0 ? null : jobs.get(kindTop + i - 1);
             String type = job == null ? "" : job.type(), name = job == null ? "Every item" : kindName(type);
             int line = y + KIND_Y + i * KIND;
-            boolean over = mouseX >= x + 4 && mouseX < x + LEFT - 4 && mouseY >= line && mouseY < line + KIND;
+            boolean over = mouseX >= x + 6 && mouseX < x + LEFT - 6 && mouseY >= line && mouseY < line + KIND;
             boolean here = type.equals(kind);
-            if (here || over) graphics.fill(x + 4, line, x + LEFT - 4, line + KIND, here ? 0xFFB676F0 : 0xFF8034C4);
-            if (job != null) picture(graphics, job.machines().isEmpty() ? ItemStack.EMPTY : job.machines().get(0), x + 5, line);
-            graphics.drawString(font, font.plainSubstrByWidth(name, LEFT - 27), x + (job == null ? 8 : 22), line + 4,
+            if (here || over) graphics.fill(x + 6, line, x + LEFT - 6, line + KIND, here ? 0xFFB676F0 : 0xFF8034C4);
+            if (job != null) picture(graphics, job.machines().isEmpty() ? ItemStack.EMPTY : job.machines().get(0), x + 7, line);
+            graphics.drawString(font, font.plainSubstrByWidth(name, LEFT - 31), x + (job == null ? 9 : 24), line + 4,
                 over && !here ? 0xFFFFFF : 0x202020, false);
             if (job != null && Changes.openKind(type)) {
-                Changes.outline(graphics, x + 4, line, x + LEFT - 5, line + KIND - 1);
-                Changes.dot(graphics, x + LEFT - 11, line + 5);
+                Changes.outline(graphics, x + 6, line, x + LEFT - 7, line + KIND - 1);
+                Changes.dot(graphics, x + LEFT - 13, line + 5);
             }
             if (over && job != null) {
                 tip.add(Component.literal(name));
@@ -597,7 +597,7 @@ final class ItemsTab {
     }
 
     private void details(GuiGraphics graphics, int mouseX, int mouseY, List<Component> tip) {
-        int left = x + MIDDLE + 7, right = x + WIDTH - 7;
+        int left = x + MIDDLE + 6, right = x + WIDTH - 6;
         if (chosen.isEmpty()) {
             graphics.drawString(font, "Click an item", left, y + 24, 0x404040, false);
             graphics.drawString(font, "Left: how it is made", left, y + 40, 0x666666, false);
@@ -613,15 +613,17 @@ final class ItemsTab {
         }
 
         for (int i = 0; i < VIEWS.length; i++) {
-            int sx = left + i * VIEW, sy = y + VIEWS_Y;
-            boolean over = mouseX >= sx && mouseX < sx + VIEW - 1 && mouseY >= sy && mouseY < sy + 22;
-            graphics.fill(sx, sy, sx + VIEW - 1, sy + 22, 0xFF000000);
-            graphics.fill(sx + 1, sy + 1, sx + VIEW - 2, sy + 21, over ? 0xFF8034C4 : 0xFF6F6F6F);
+            // the three share the width of the panel to the pixel
+            int sx = left + i * (right - left + 1) / 3, sy = y + VIEWS_Y;
+            int wide = (i + 1) * (right - left + 1) / 3 - i * (right - left + 1) / 3;
+            boolean over = mouseX >= sx && mouseX < sx + wide - 1 && mouseY >= sy && mouseY < sy + 22;
+            graphics.fill(sx, sy, sx + wide - 1, sy + 22, 0xFF000000);
+            graphics.fill(sx + 1, sy + 1, sx + wide - 2, sy + 21, over ? 0xFF8034C4 : 0xFF6F6F6F);
             // a purple line under the list in view
-            if (i == view) graphics.fill(sx, sy + 20, sx + VIEW - 1, sy + 22, 0xFFB676F0);
+            if (i == view) graphics.fill(sx, sy + 20, sx + wide - 1, sy + 22, 0xFFB676F0);
             String count = String.valueOf(list(i).size());
-            graphics.drawString(font, VIEWS[i], sx + (VIEW - font.width(VIEWS[i])) / 2, sy + 3, 0xFFFFFF, false);
-            graphics.drawString(font, count, sx + (VIEW - font.width(count)) / 2, sy + 12, 0xFFFFFF, false);
+            graphics.drawString(font, VIEWS[i], sx + (wide - font.width(VIEWS[i])) / 2, sy + 3, 0xFFFFFF, false);
+            graphics.drawString(font, count, sx + (wide - font.width(count)) / 2, sy + 12, 0xFFFFFF, false);
             if (over) {
                 tip.add(Component.literal(i == MADE ? "Recipes that make it"
                     : i == USED ? "Recipes it goes into" : "Recipes it makes as a machine"));
@@ -750,13 +752,13 @@ final class ItemsTab {
         if (button(mouseX, mouseY, x, y + 1, 18)) { step(-1); return true; }
         if (button(mouseX, mouseY, x + 18, y + 1, 18)) { step(1); return true; }
         if (tabled() && mouseY >= y + 18) return lootClicked(mouseX, mouseY, button);
-        if (mouseX < x + LEFT && mouseY < y + APPLY_Y) return kindClicked(mouseX, mouseY);
-        if (button(mouseX, mouseY, x + 6, y + APPLY_Y, LEFT - 12)
-                || RecipeChanges.applied() && button(mouseX, mouseY, x + 6, y + UNDO_Y, LEFT - 12)) {
-            PacketDistributor.sendToServer(new CratePackets.Apply(mouseY < y + UNDO_Y));
+        if (mouseX < x + LEFT && mouseY < y + UNDO_Y) return kindClicked(mouseX, mouseY);
+        boolean undo = RecipeChanges.applied() && button(mouseX, mouseY, x + LEFT - 6 - HALF, y + UNDO_Y, HALF);
+        if (undo || button(mouseX, mouseY, x + 6, y + UNDO_Y, RecipeChanges.applied() ? HALF : LEFT - 12)) {
+            PacketDistributor.sendToServer(new CratePackets.Apply(!undo));
             return true;
         }
-        int left = x + LEFT + 5, right = x + MIDDLE - 5;
+        int left = x + LEFT + 6, right = x + MIDDLE - 6;
         if (button(mouseX, mouseY, left, y + PAGER_Y, 20)) { turn(-1); return true; }
         if (button(mouseX, mouseY, right - 20, y + PAGER_Y, 20)) { turn(1); return true; }
         int column = (int) Math.floor((mouseX - left) / 18), row = (int) Math.floor((mouseY - y - GRID_Y) / 18);
@@ -788,10 +790,10 @@ final class ItemsTab {
     }
 
     private boolean detailClicked(double mouseX, double mouseY, int button) {
-        int left = x + MIDDLE + 7, right = x + WIDTH - 7;
+        int left = x + MIDDLE + 6, right = x + WIDTH - 6;
         if (mouseX < left || mouseX >= right) return false;
         if (mouseY >= y + VIEWS_Y && mouseY < y + VIEWS_Y + 22) {
-            open(chosen, Math.min(MAKES, (int) ((mouseX - left) / VIEW)));
+            open(chosen, Math.min(MAKES, (int) ((mouseX - left) * 3 / (right - left + 1))));
             return true;
         }
         var tabs = tabs();

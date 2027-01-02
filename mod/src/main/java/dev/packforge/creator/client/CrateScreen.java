@@ -30,7 +30,7 @@ import java.util.List;
  * the stores, quest filling and crafting; the Groups page sorts items.
  */
 public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
-    private static final int STORE_WIDTH = 248, WORN = 40, PANEL = 152, HEADER = 18, NAV = 64, ENTRY = 20, CLEAR = 36;
+    private static final int STORE_WIDTH = 246, WORN = 40, PANEL = 154, HEADER = 18, NAV = 64, ENTRY = 20, CLEAR = 36;
     private static final int PANEL_X = STORE_WIDTH + WORN;
     // the screen and its menu, which is drawn outside it, in GUI pixels
     private static final int ROOM_WIDTH = ItemsTab.WIDTH + 2 * 34, ROOM_HEIGHT = ItemsTab.HEIGHT;
@@ -58,9 +58,9 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         // every page is this size, so that changing pages moves nothing
         imageWidth = ItemsTab.WIDTH;
         imageHeight = ItemsTab.HEIGHT;
-        inventoryLabelX = 44;
-        titleLabelY = HEADER + 6;
-        inventoryLabelY = imageHeight - 94;
+        inventoryLabelX = 43;
+        titleLabelY = HEADER + 10;
+        inventoryLabelY = 208;
     }
 
     /**
@@ -100,7 +100,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         search.setResponder(this::searched);
         every.search(typed);
 
-        pick = crate(Button.builder(Component.empty(), b -> quests.show()).bounds(x, topPos + 22, width, 18).build());
+        pick = crate(Button.builder(Component.empty(), b -> quests.show()).bounds(x, topPos + 24, width, 18).build());
         crate(CycleButton.<Kits.Mode>builder(m -> Component.literal(switch (m) {
                 case FINISH -> "Finish quest";
                 case CRAFT -> "Craft quest";
@@ -112,23 +112,23 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
                 case CRAFT -> "Raw materials and machines to make them";
                 case CATCH_UP -> "What earlier quests asked for, plus raw materials for this one";
             })))
-            .create(x, topPos + 54, width, 18, Component.literal("Fill"), (button, value) -> mode = value));
+            .create(x, topPos + 56, width, 18, Component.literal("Fill"), (button, value) -> mode = value));
         fill = crate(Button.builder(Component.literal("Fill"), b -> PacketDistributor.sendToServer(
                 new CratePackets.Fill(menu.containerId, pickedId, mode.ordinal())))
-            .bounds(x, topPos + 74, width / 2 - 1, 18)
+            .bounds(x, topPos + 76, width / 2 - 1, 18)
             .tooltip(Tooltip.create(Component.literal("Empties the storage first. Needs cheats."))).build());
         crate(Button.builder(Component.literal("Clear"), b -> press(CrateMenu.CLEAR))
-            .bounds(x + width / 2 + 1, topPos + 74, width / 2 - 1, 18).build());
+            .bounds(x + width / 2 + 1, topPos + 76, width / 2 - 1, 18).build());
         book = crate(Button.builder(Component.literal("In book"), b -> openBook())
-            .bounds(x, topPos + 94, width / 2 - 1, 18)
+            .bounds(x, topPos + 96, width / 2 - 1, 18)
             .tooltip(Tooltip.create(Component.literal("Show this quest in the quest book"))).build());
         next = crate(Button.builder(Component.literal("Next open"), b -> {
             CrateMenu.Entry found = quests.next(pickedId);
             if (found != null) pickedId = found.id();
-        }).bounds(x + width / 2 + 1, topPos + 94, width / 2 - 1, 18).build());
+        }).bounds(x + width / 2 + 1, topPos + 96, width / 2 - 1, 18).build());
 
         takeAllShown = crate(Button.builder(Component.literal("Take all shown"), b -> press(CrateMenu.TAKE_ALL))
-            .bounds(x, topPos + 278, width, 18)
+            .bounds(x, topPos + 276, width, 18)
             .tooltip(Tooltip.create(Component.literal("Moves what is listed into your inventory"))).build());
 
         groups.place(leftPos, topPos).forEach(this::addRenderableWidget);
@@ -184,7 +184,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         jei.set(text);
     }
 
-    private static final int EMPTY_X = 132, EMPTY_Y = 203, EMPTY_STEP = 25, EMPTY_WIDTH = 24, EMPTY_HIGH = 13;
+    private static final int EMPTY_X = 130, EMPTY_Y = 205, EMPTY_STEP = 25, EMPTY_WIDTH = 24, EMPTY_HIGH = 13;
     private static final String[] EMPTIES = {"Bar", "Bag", "All"};
     private static final String[] EMPTIES_MEAN = {"Destroys what is on the hotbar", "Destroys what is above the hotbar",
         "Destroys everything you have: hotbar, inventory, armor, off hand"};
@@ -197,7 +197,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     }
 
     private boolean overSwitch(double mouseX, double mouseY) {
-        double across = mouseX - leftPos - 6, down = mouseY - topPos - 19;
+        double across = mouseX - leftPos - 6, down = mouseY - topPos - 24;
         return across >= 0 && across < 74 && down >= 0 && down < 16;
     }
 
@@ -360,9 +360,9 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         for (Slot slot : menu.slots) {
             slot(graphics, leftPos + slot.x - 1, topPos + slot.y - 1);
         }
-        flat(graphics, font, leftPos + 6, topPos + 19, 74, menu.browsing ? "All items" : "Storage", mouseX, mouseY);
+        flat(graphics, font, leftPos + 6, topPos + 24, 74, menu.browsing ? "All items" : "Storage", mouseX, mouseY);
         if (menu.browsing) every.render(graphics, font, leftPos, topPos, mouseX, mouseY);
-        graphics.drawString(font, "Empty", leftPos + 98, topPos + 206, 0x404040, false);
+        graphics.drawString(font, "Empty", leftPos + 96, topPos + 208, 0x404040, false);
         for (int i = 0; i < 3; i++) {
             int x = leftPos + EMPTY_X + i * EMPTY_STEP, y = topPos + EMPTY_Y;
             graphics.fill(x, y, x + EMPTY_WIDTH, y + EMPTY_HIGH, 0xFF000000);
@@ -374,7 +374,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, leftPos + STORE_WIDTH + 3, topPos + 170,
             leftPos + PANEL_X - 3, topPos + 292, 30, 0.0625f, mouseX, mouseY, minecraft.player);
         menu(graphics, mouseX, mouseY);
-        graphics.drawString(font, "v", leftPos + 362, topPos + 217, 0x404040, false);
+        graphics.drawString(font, "v", leftPos + 361, topPos + 217, 0x404040, false);
         CrateMenu.Entry picked = quests.find(pickedId);
         if (picked != null && picked.state() != Progress.State.NONE) {
             String state = switch (picked.state()) {
@@ -382,7 +382,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
                 case OPEN -> "Open now";
                 default -> "Locked";
             };
-            graphics.drawString(font, state, leftPos + PANEL_X + 8, topPos + 43, QuestList.color(picked.state()),
+            graphics.drawString(font, state, leftPos + PANEL_X + 8, topPos + 45, QuestList.color(picked.state()),
                 false);
         }
     }
@@ -424,7 +424,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         String count = menu.search().isEmpty() ? menu.stored() + " stacks" : menu.listed() + " of " + menu.stored();
         if (menu.firstRow() > 0) count = "row " + (menu.firstRow() + 1) + ", " + count;
         if (menu.browsing) count = every.count() + " items";
-        graphics.drawString(font, count, STORE_WIDTH - 8 - font.width(count), titleLabelY, 0x404040, false);
+        graphics.drawString(font, count, STORE_WIDTH - 6 - font.width(count), titleLabelY, 0x404040, false);
         graphics.drawString(font, "Crafting", PANEL_X + 8, 148, 0x404040, false);
     }
 
@@ -454,7 +454,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             return true;
         }
         if (shown == INVENTORY && !menu.browsing && over && mouseX < leftPos + STORE_WIDTH
-                && mouseY < topPos + 36 + 9 * 18) {
+                && mouseY < topPos + 42 + 9 * 18) {
             int row = menu.firstRow() - (int) Math.signum(scrollY);
             press(CrateMenu.SCROLL + Math.max(0, Math.min(CrateMenu.ROWS, row)));
             return true;

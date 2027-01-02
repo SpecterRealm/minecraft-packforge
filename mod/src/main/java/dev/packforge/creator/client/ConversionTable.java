@@ -22,7 +22,7 @@ import java.util.function.Consumer;
  */
 final class ConversionTable {
     private static final int IN = 180, OUT = 150, ARROW = 14, HEADS_Y = 28, ROWS_Y = 40, ROW = 18, ROWS = 13;
-    private static final int BAR = SieveTable.WIDTH - 9, TRACK = ROWS * ROW;
+    private static final int BAR = SieveTable.WIDTH - 12, TRACK = ROWS * ROW;
 
     /** Up to this many things that can go in stand side by side; more take turns under one name. */
     private static final int BESIDE = 6;
@@ -202,7 +202,7 @@ final class ConversionTable {
         var rows = rows(all);
         most = Math.max(0, rows.size() - ROWS);
         first = Math.min(first, most);
-        int x = left + 4;
+        int x = left + 6;
         // a heat source goes into nothing: it stands under what makes the lava
         boolean heat = !rows.isEmpty() && rows.get(0).type().equals("exdeorum:crucible_heat_source");
         graphics.drawString(font, heat ? "Heat source" : brewing(rows) ? "Bottle" : "Goes in", x + 1, top + HEADS_Y, 0x8034C4, false);

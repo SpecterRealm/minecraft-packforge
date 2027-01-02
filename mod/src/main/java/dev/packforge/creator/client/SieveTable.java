@@ -23,14 +23,14 @@ final class SieveTable {
     static final int WIDTH = ItemsTab.WIDTH, HEIGHT = ItemsTab.HEIGHT - 18;
     private static final List<String> MESHES = List.of("string_mesh", "flint_mesh", "iron_mesh", "golden_mesh",
         "diamond_mesh", "netherite_mesh");
-    private static final int NAMES = 174, CELL = 42, HEADS_Y = 24, ROWS_Y = 44, ROW = 18, ROWS = 12;
+    private static final int NAMES = 170, CELL = 42, HEADS_Y = 26, ROWS_Y = 46, ROW = 18, ROWS = 12;
 
     /** One drop: what each mesh gives of it, on average, and the words for each. */
     private record Row(ItemStack drop, Map<Item, Double> average, Map<Item, String> said) {
         double best() { return average.values().stream().mapToDouble(d -> d).max().orElse(0); }
     }
 
-    private static final int BAR = WIDTH - 9, TRACK = ROWS * ROW, BLUE = 0xFF2F6FD0;
+    private static final int BAR = WIDTH - 12, TRACK = ROWS * ROW, BLUE = 0xFF2F6FD0;
 
     private Item sorted;
     /** The drop at the top of what is in view, and the furthest it can go. */
@@ -89,7 +89,7 @@ final class SieveTable {
 
     private static List<Item> meshes(List<Recipes.Use> of) {
         return of.stream().map(SieveTable::mesh).distinct().sorted(Comparator.comparingInt(SieveTable::strength))
-            .limit((WIDTH - 8 - NAMES) / CELL).toList();
+            .limit((WIDTH - 12 - NAMES) / CELL).toList();
     }
 
     private List<Row> rows(List<Recipes.Use> of) {
@@ -150,7 +150,7 @@ final class SieveTable {
         first = Math.min(first, most);
         int end = Math.min(rows.size(), first + ROWS);
 
-        int x = left + 4, heads = top + HEADS_Y;
+        int x = left + 6, heads = top + HEADS_Y;
         ItemStack in = turnOf(of.get(0).slots().get(0));
         CrateScreen.slot(graphics, x, heads);
         graphics.renderItem(in, x + 1, heads + 1);
@@ -214,7 +214,7 @@ final class SieveTable {
         if (of.isEmpty()) return ItemStack.EMPTY;
         var meshes = meshes(of);
         var rows = rows(of);
-        int x = left + 4, heads = top + HEADS_Y;
+        int x = left + 6, heads = top + HEADS_Y;
         if (mouseY >= heads && mouseY < heads + 18) {
             if (mouseX >= x && mouseX < x + NAMES - 2) return turnOf(of.get(0).slots().get(0));
             int i = (int) Math.floor((mouseX - x - NAMES) / CELL);

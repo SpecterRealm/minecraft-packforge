@@ -16,6 +16,8 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
@@ -36,9 +38,9 @@ import java.util.Set;
  * middle moves when a number changes, so that a second click lands where the first one did.
  */
 final class GearTab {
-    private static final int COLUMNS = 9, ROWS = 7, LEFT = 100, MIDDLE = 272, WIDTH = ItemsTab.WIDTH, GRID_Y = 26, LINE = 11;
-    private static final int PAGER_Y = 153, MODIFIERS_Y = 169, ENCHANT_Y = 183, LINES = (296 - ENCHANT_Y) / LINE;
-    private static final int[] SLOT_Y = {26, 44, 62, 80, 104, 122};
+    private static final int COLUMNS = 9, ROWS = 7, LEFT = 100, MIDDLE = 274, WIDTH = ItemsTab.WIDTH, GRID_Y = 26, LINE = 11;
+    private static final int PAGER_Y = 153, MODIFIERS_Y = 169, ENCHANT_Y = 183, LINES = (294 - ENCHANT_Y) / LINE;
+    private static final int[] SLOT_Y = {24, 42, 60, 78, 102, 120};
     private static Gear.Place place = Gear.Place.HEAD;
 
     static final Map<String, String> SHORT = Map.of("Knockback held %", "Knockback %",
@@ -65,9 +67,9 @@ final class GearTab {
             for (Gear.Place at : Gear.Place.values()) {
                 if (!worn(at).isEmpty()) equip(at, "");
             }
-        }).size(80, 18).tooltip(net.minecraft.client.gui.components.Tooltip.create(
+        }).size(LEFT - 12, 18).tooltip(net.minecraft.client.gui.components.Tooltip.create(
             Component.literal("Moves everything worn and held into your inventory"))).build();
-        takeOff = Button.builder(Component.literal("Take off"), b -> equip(place, "")).size(80, 18)
+        takeOff = Button.builder(Component.literal("Take off"), b -> equip(place, "")).size(LEFT - 12, 18)
             .tooltip(net.minecraft.client.gui.components.Tooltip.create(
                 Component.literal("Moves what is there into your inventory"))).build();
     }
@@ -77,10 +79,10 @@ final class GearTab {
         this.y = y;
         search.setX(x);
         search.setY(y + 1);
-        takeOff.setX(x + (LEFT - 80) / 2);
-        takeOff.setY(y + 254);
-        takeAll.setX(x + (LEFT - 80) / 2);
-        takeAll.setY(y + 274);
+        takeOff.setX(x + 6);
+        takeOff.setY(y + 256);
+        takeAll.setX(x + 6);
+        takeAll.setY(y + 276);
         choose(place);
         return List.of(search, takeOff, takeAll);
     }
@@ -141,19 +143,20 @@ final class GearTab {
         CrateScreen.panel(graphics, x + LEFT, y + 18, MIDDLE - LEFT, ItemsTab.HEIGHT - 18);
         CrateScreen.panel(graphics, x + MIDDLE, y + 18, WIDTH - MIDDLE, ItemsTab.HEIGHT - 18);
         for (Gear.Place at : Gear.Place.values()) {
-            int sx = x + 7, sy = y + SLOT_Y[at.ordinal()];
+            int sx = x + 6, sy = y + SLOT_Y[at.ordinal()];
             CrateScreen.slot(graphics, sx, sy);
             if (at == place) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFB676F0);
-            graphics.renderItem(worn(at), sx + 1, sy + 1);
+            if (worn(at).isEmpty()) shadow(graphics, at, sx + 1, sy + 1);
+            else graphics.renderItem(worn(at), sx + 1, sy + 1);
         }
         InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, x + 30, y + 26, x + 96, y + 180, 48, 0.0625f,
             mouseX, mouseY, Minecraft.getInstance().player);
-        graphics.drawString(font, place.label, x + 8, y + 196, 0x404040, false);
-        graphics.drawString(font, found.size() + " to pick", x + 8, y + 208, 0x666666, false);
+        graphics.drawString(font, place.label, x + 6, y + 196, 0x404040, false);
+        graphics.drawString(font, found.size() + " to pick", x + 6, y + 208, 0x666666, false);
 
         ItemStack hovered = ItemStack.EMPTY;
         for (int i = 0; i < COLUMNS * ROWS; i++) {
-            int sx = x + LEFT + 5 + i % COLUMNS * 18, sy = y + GRID_Y - 2 + i / COLUMNS * 18, at = page * COLUMNS * ROWS + i;
+            int sx = x + LEFT + 6 + i % COLUMNS * 18, sy = y + GRID_Y - 2 + i / COLUMNS * 18, at = page * COLUMNS * ROWS + i;
             CrateScreen.slot(graphics, sx, sy);
             if (at >= found.size()) continue;
             ItemStack stack = found.get(at);
@@ -162,7 +165,7 @@ final class GearTab {
             if (over(mouseX, mouseY, sx, sy)) hovered = stack;
         }
         for (Gear.Place at : Gear.Place.values()) {
-            if (over(mouseX, mouseY, x + 7, y + SLOT_Y[at.ordinal()]) && !worn(at).isEmpty()) {
+            if (over(mouseX, mouseY, x + 6, y + SLOT_Y[at.ordinal()]) && !worn(at).isEmpty()) {
                 List<Component> lines = new ArrayList<>(Screen.getTooltipFromItem(Minecraft.getInstance(), worn(at)));
                 lines.add(Tips.mod(worn(at)));
                 graphics.renderComponentTooltip(font, lines, mouseX, mouseY);
@@ -173,6 +176,19 @@ final class GearTab {
         stats(graphics, hovered, mouseX, mouseY);
     }
 
+    /** The game's faint outline of what an empty place is for. */
+    private static void shadow(GuiGraphics graphics, Gear.Place at, int x, int y) {
+        ResourceLocation outline = switch (at) {
+            case HEAD -> InventoryMenu.EMPTY_ARMOR_SLOT_HELMET;
+            case CHEST -> InventoryMenu.EMPTY_ARMOR_SLOT_CHESTPLATE;
+            case LEGS -> InventoryMenu.EMPTY_ARMOR_SLOT_LEGGINGS;
+            case FEET -> InventoryMenu.EMPTY_ARMOR_SLOT_BOOTS;
+            case HAND -> ResourceLocation.withDefaultNamespace("item/empty_slot_pickaxe");
+            case OFF_HAND -> InventoryMenu.EMPTY_ARMOR_SLOT_SHIELD;
+        };
+        graphics.blit(x, y, 0, 16, 16, Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(outline));
+    }
+
     /**
      * The item's stats beside the player's totals. A total is green where it is better than a bare player's and red
      * where it is worse. With the mouse on a choice, both columns show it in place of what is there, and the colors say
@@ -180,7 +196,7 @@ final class GearTab {
      */
     private void stats(GuiGraphics graphics, ItemStack hovered, int mouseX, int mouseY) {
         ItemStack now = worn(place), shown = hovered.isEmpty() ? now : hovered;
-        int left = x + MIDDLE + 7, right = x + WIDTH - 7, item = right - 34, line = y + 24;
+        int left = x + MIDDLE + 6, right = x + WIDTH - 6, item = right - 34, line = y + 24;
         String name = shown.isEmpty() ? "Nothing here" : shown.getHoverName().getString();
         graphics.drawString(font, font.plainSubstrByWidth(name, right - left), left, line, 0x202020, false);
         line += 10;
@@ -258,7 +274,7 @@ final class GearTab {
     private void gives(GuiGraphics graphics, ItemStack shown, int left, int right, int from, int mouseX, int mouseY) {
         var on = Gear.enchantments(shown).entrySet().stream()
             .sorted(Comparator.comparing(e -> e.getKey().value().description().getString())).toList();
-        int line = from, last = y + 296;
+        int line = from, last = y + 294;
         List<Component> tip = null;
         for (int i = 0; i < on.size() && line + 10 <= last; i++) {
             var enchantment = on.get(i).getKey();
@@ -299,7 +315,7 @@ final class GearTab {
 
     /** The two buttons that turn the pages of the items. */
     private void pager(GuiGraphics graphics, int mouseX, int mouseY) {
-        int left = x + LEFT + 5, right = x + MIDDLE - 5, up = y + PAGER_Y;
+        int left = x + LEFT + 6, right = x + MIDDLE - 6, up = y + PAGER_Y;
         for (int side : new int[] {left, right - 20}) {
             boolean over = pages() > 1 && mouseX >= side && mouseX < side + 20 && mouseY >= up && mouseY < up + 13;
             graphics.fill(side, up, side + 20, up + 13, 0xFF000000);
@@ -358,7 +374,7 @@ final class GearTab {
     }
 
     private void modifiers(GuiGraphics graphics, int mouseX, int mouseY) {
-        int left = x + LEFT + 5, right = x + MIDDLE - 5, from = y + MODIFIERS_Y;
+        int left = x + LEFT + 6, right = x + MIDDLE - 6, from = y + MODIFIERS_Y;
         graphics.fill(left, from, right, from + 1, 0xFF8B8B8B);
         graphics.drawString(font, "Modifiers", left, from + 4, 0x202020, false);
         fits = enchantments();
@@ -423,12 +439,12 @@ final class GearTab {
 
     boolean clicked(double mouseX, double mouseY, int button) {
         for (Gear.Place at : Gear.Place.values()) {
-            if (over(mouseX, mouseY, x + 7, y + SLOT_Y[at.ordinal()])) {
+            if (over(mouseX, mouseY, x + 6, y + SLOT_Y[at.ordinal()])) {
                 choose(at);
                 return true;
             }
         }
-        int left = x + LEFT + 5, right = x + MIDDLE - 5;
+        int left = x + LEFT + 6, right = x + MIDDLE - 6;
         if (mouseX < left || mouseX >= right) return false;
         if (mouseY >= y + PAGER_Y && mouseY < y + PAGER_Y + 13) {
             if (mouseX < left + 20) turn(-1);
