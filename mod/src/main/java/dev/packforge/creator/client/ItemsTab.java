@@ -5,6 +5,7 @@ import java.util.stream.Stream;
 import java.util.Collection;
 import dev.packforge.creator.Anvil;
 import dev.packforge.creator.Brewing;
+import dev.packforge.creator.Enchanting;
 import dev.packforge.creator.Fed;
 import dev.packforge.creator.Machines;
 import dev.packforge.creator.CrateMenu;
@@ -83,6 +84,7 @@ final class ItemsTab {
     private Recipes recipes = new Recipes(List.of(), List.of());
     private List<Recipes.Use> runs = List.of();
     private final SieveTable sieve = new SieveTable();
+    private final EnchantTable enchant = new EnchantTable();
     /** JEI's search box, which follows a potion clicked in the brewing table. */
     JeiSearch jei = new JeiSearch();
     private final ConversionTable conversions = new ConversionTable(name -> jei.set(name));
@@ -153,6 +155,7 @@ final class ItemsTab {
         jobs.add(Brewing.job(level.potionBrewing()));
         jobs.add(Anvil.job(level.potionBrewing()));
         jobs.addAll(Fed.jobs(level.potionBrewing()));
+        jobs.add(Enchanting.job());
         jobs.sort(Comparator.comparing((Machines.Job j) -> kindName(j.type()), String.CASE_INSENSITIVE_ORDER)
             .thenComparing(Machines.Job::type));
     }
@@ -183,7 +186,8 @@ final class ItemsTab {
         Map.entry(Brewing.TYPE, "Brewing"),
         Map.entry(Anvil.TYPE, "Anvil"),
         Map.entry(Fed.COMPOST, "Composter"),
-        Map.entry(Fed.FUEL, "Fuel"));
+        Map.entry(Fed.FUEL, "Fuel"),
+        Map.entry(Enchanting.TYPE, "Enchanting"));
 
     private static String kindName(String type) {
         String named = SHORT.get(type);
@@ -235,6 +239,7 @@ final class ItemsTab {
     }
 
     private void show(Seen seen) {
+        enchant.offer(chosen);
         chosen = new ItemStack(seen.item());
         view = seen.view();
         tab = 0;
@@ -276,6 +281,7 @@ final class ItemsTab {
         var fuel = Fed.fuel(client.level.potionBrewing());
         if (kinds.contains(Fed.FUEL)) runs.addAll(fuel);
         brews.addAll(fuel);
+        if (kinds.contains(Enchanting.TYPE)) runs.add(Enchanting.use());
         recipes = recipes.with(
             brews.stream().filter(r -> r.result().is(chosen.getItem())).toList(),
             brews.stream().filter(r -> r.slots().stream().anyMatch(f -> f.stream().anyMatch(i -> i.is(chosen.getItem()))))
@@ -416,6 +422,11 @@ final class ItemsTab {
             if (over(mouseX, mouseY, sx, top + 4)) tip.add(Component.literal(tabs.get(i).name()));
         }
         CrateScreen.flat(graphics, font, left + WIDTH - 20, top + 5, 16, "X", mouseX, mouseY);
+        if (Enchanting.TYPE.equals(openTable())) {
+            graphics.drawString(font, "Enchanting: what if", left + 9 + tabs.size() * 19, top + 9, 0x404040, false);
+            enchant.render(graphics, font, left, top, mouseX, mouseY, tip);
+            return;
+        }
         if (converting()) {
             // one machine's kinds share its picture, so the open one is named
             graphics.drawString(font, tabs.get(Math.min(tab, tabs.size() - 1)).name(), left + 9 + tabs.size() * 19,
@@ -444,6 +455,10 @@ final class ItemsTab {
             return true;
         }
         if (button(mouseX, mouseY, left + WIDTH - 20, top + 5, 16)) { closed = true; jei.restore(); return true; }
+        if (Enchanting.TYPE.equals(openTable())) {
+            enchant.clicked(left, top, mouseX, mouseY);
+            return true;
+        }
         if (converting()) {
             ItemStack found = conversions.clicked(ways(), left, top, mouseX, mouseY);
             if (!found.isEmpty()) open(found, button == 1 ? USED : MADE);
@@ -569,7 +584,15 @@ final class ItemsTab {
         filter();
         // choosing a kind shows its first machine
         Machines.Job job = job();
-        if (job != null && !job.machines().isEmpty()) open(job.machines().get(0), MADE);
+        if (job != null && !job.machines().isEmpty()) {
+            // a kind with something to look at opens on its own table
+            boolean marked = Changes.openKind(job.type());
+            open(job.machines().get(0), marked ? MAKES : MADE);
+            var tabs = tabs();
+            for (int i = 0; marked && i < tabs.size(); i++) {
+                if (tabs.get(i).key().equals(job.type())) tab = i;
+            }
+        }
         return true;
     }
 
@@ -828,7 +851,8 @@ final class ItemsTab {
     void scroll(double mouseX, double mouseY, double amount) {
         int step = -(int) Math.signum(amount);
         if (step == 0) return;
-        if (tabled() && converting()) conversions.scroll(step);
+        if (Enchanting.TYPE.equals(openTable())) enchant.scroll(mouseX, step);
+        else if (tabled() && converting()) conversions.scroll(step);
         else if (tabled()) sieve.scroll(step);
         else if (mouseX >= x + MIDDLE) way += step;
         else if (mouseX >= x + LEFT) turn(step);

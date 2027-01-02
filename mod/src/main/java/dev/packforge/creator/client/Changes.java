@@ -47,6 +47,8 @@ final class Changes {
             "A bigger page; the list of kinds is alphabetical; kinds to look at are marked orange"),
         kind("kind-anvil-1", "minecraft:anvil", "What mends what, and what the anvil does with any item"),
         kind("kind-brewing-3", "minecraft:brewing", "One row for each potion; click the ingredients to see them all"),
+        kind("kind-enchanting-1", "minecraft:enchanting",
+            "What if: pick the item and the blocks, and see each offer's levels and odds"),
         kind("kind-fuel-1", "minecraft:fuel", "What burns, by how many items it smelts"),
         new Change("items-history-1", CrateScreen.ITEMS, 0, 0, 38, 18,
             "Back and forward moved up beside the search"));

@@ -24,6 +24,11 @@ mods = ["architectury-*.jar", "ftb-library-*.jar", "ftb-quests-*.jar", "ftb-team
 on = true
 mods = ["silent-gear-*.jar", "silent-lib-*.jar"]
 
+# Off shows the game's own enchanting table; on, Apothic's.
+[groups.enchanting]
+on = true
+mods = ["ApothicEnchanting-*.jar", "ApothicAttributes-*.jar", "Placebo-*.jar", "Patchouli-*.jar"]
+
 [groups.sieving]
 on = true
 mods = ["exdeorum-*.jar"]

@@ -48,7 +48,7 @@ public record Reading(List<Ingredient> inputs, ItemStack result, String note, do
         "exdeorum:crook", "exdeorum:barrel_compost", "exdeorum:barrel_mixing", "exdeorum:barrel_fluid_mixing",
         "exdeorum:barrel_fluid_transformation", "exdeorum:water_crucible", "exdeorum:lava_crucible",
         "exdeorum:crucible_heat_source", "silentgear:salvaging", Brewing.TYPE, Anvil.TYPE,
-        Fed.COMPOST, Fed.FUEL);
+        Fed.COMPOST, Fed.FUEL, Enchanting.TYPE);
     private static final Map<Recipe<?>, Reading> READ = new WeakHashMap<>();
 
     public static synchronized Reading of(Recipe<?> recipe, HolderLookup.Provider registries) {

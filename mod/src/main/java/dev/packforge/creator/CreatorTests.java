@@ -67,6 +67,27 @@ public final class CreatorTests {
     }
 
     @GameTest(template = "empty")
+    public static void enchantingOddsComeFromTheTable(GameTestHelper helper) {
+        var player = FakePlayerFactory.getMinecraft(helper.getLevel());
+        var result = Enchanting.work(player, new ItemStack(Items.DIAMOND_SWORD),
+            java.util.Map.of(Blocks.BOOKSHELF, 15));
+        var bottom = result.offers().get(2);
+        helper.assertTrue(bottom.high() > 0 && !bottom.chances().isEmpty(), "nothing offered: " + result);
+        // Apothic asks for other levels than the game's own table
+        if (!Enchanting.apothic()) {
+            helper.assertTrue(bottom.low() == 30 && bottom.high() == 30, "15 shelves ask for 30: " + bottom);
+        }
+        helper.assertTrue(bottom.chances().stream().anyMatch(c -> c.name().getString().startsWith("Sharpness")),
+            "a sword may get Sharpness");
+        helper.assertTrue(Enchanting.blocks(helper.getLevel(), player.blockPosition()).contains(Blocks.BOOKSHELF),
+            "no bookshelf to set");
+        com.mojang.logging.LogUtils.getLogger().info("[PACKFORGE] enchanting apothic={} blocks={} {} levels {}-{} {}",
+            Enchanting.apothic(), Enchanting.blocks(helper.getLevel(), player.blockPosition()).size(), result.facts(),
+            bottom.low(), bottom.high(), bottom.chances().size());
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void kitGivesMaterials(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         var registries = level.registryAccess();
