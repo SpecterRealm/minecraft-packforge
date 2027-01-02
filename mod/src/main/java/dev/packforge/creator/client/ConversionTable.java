@@ -2,6 +2,7 @@ package dev.packforge.creator.client;
 
 import dev.packforge.creator.Anvil;
 import dev.packforge.creator.Brewing;
+import dev.packforge.creator.Fed;
 import dev.packforge.creator.Recipes;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.Items;
@@ -50,6 +51,16 @@ final class ConversionTable {
     /** Whether the rows are brews or anvil work: a thing, what is added to it, and what that gives. */
     private static boolean added(List<Recipes.Use> rows) {
         return brewing(rows) || !rows.isEmpty() && rows.get(0).type().equals(Anvil.TYPE);
+    }
+
+    /** Rows that stand for many things going in: brews, anvil work, and what the composter and a fire take. */
+    private static boolean grouped(List<Recipes.Use> rows) {
+        return added(rows) || fed(rows);
+    }
+
+    private static boolean fed(List<Recipes.Use> rows) {
+        return !rows.isEmpty()
+            && (rows.get(0).type().equals(Fed.COMPOST) || rows.get(0).type().equals(Fed.FUEL));
     }
 
     /** The one looked at where it is among them, else each in turn. */
@@ -118,6 +129,7 @@ final class ConversionTable {
             return all.stream().sorted(Comparator.comparing((Recipes.Use r) -> r.result().getHoverName().getString(),
                 String.CASE_INSENSITIVE_ORDER).thenComparing(Recipes.Use::id)).toList();
         }
+        if (fed(all)) return all.stream().sorted(Comparator.comparing(Recipes.Use::id)).toList();
         return all.stream().sorted(Comparator.comparing(ConversionTable::name, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(r -> r.result().getHoverName().getString()).thenComparing(Recipes.Use::id)).toList();
     }
@@ -201,8 +213,8 @@ final class ConversionTable {
             var row = rows.get(at);
             int y = top + ROWS_Y + (at - first) * ROW;
             if (at % 2 == 1) graphics.fill(x, y, left + BAR - 2, y + 17, 0x18000000);
-            ItemStack second = added(rows) && !with(row).isEmpty() ? showing(row.slots().get(1), chosen) : with(row);
-            if (added(rows)) {
+            ItemStack second = grouped(rows) && !with(row).isEmpty() ? showing(row.slots().get(1), chosen) : with(row);
+            if (grouped(rows)) {
                 if (!second.isEmpty()) {
                     graphics.drawString(font, "+", x + IN - 26, y + 5, 0x606060, false);
                     if (looked(second, chosen)) graphics.fill(x + IN - 19, y, x + IN - 1, y + 17, 0xFFB676F0);
@@ -267,7 +279,7 @@ final class ConversionTable {
             String many = salvaging(rows) || added(rows) ? "" : many(row);
             graphics.drawString(font, many, left + BAR - 4 - font.width(many), y + 5, 0x202020, false);
             if (choices.isEmpty() && mouseY >= y && mouseY < y + ROW && mouseX >= x && mouseX < left + BAR - 2) {
-                List<ItemStack> many2 = added(rows) ? several(row, mouseX - x) : List.of();
+                List<ItemStack> many2 = grouped(rows) ? several(row, mouseX - x) : List.of();
                 if (!many2.isEmpty()) {
                     tip.add(Component.literal("Any of " + many2.size()));
                     tip.add(Component.literal("Click to see them all").withColor(0xAAAAAA));
@@ -355,7 +367,7 @@ final class ConversionTable {
         int at = first + (int) ((mouseY - top - ROWS_Y) / ROW), x = left + 4;
         if (at >= rows.size() || mouseX < x || mouseX >= left + BAR - 2) return ItemStack.EMPTY;
         var row = rows.get(at);
-        if (added(rows) && !several(row, mouseX - x).isEmpty()) {
+        if (grouped(rows) && !several(row, mouseX - x).isEmpty()) {
             choices = several(row, mouseX - x);
             choice = 0;
             return ItemStack.EMPTY;

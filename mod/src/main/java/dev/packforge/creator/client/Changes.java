@@ -42,8 +42,8 @@ final class Changes {
             "Sieve kinds, with an orange ? where no machine is named"),
         new Change("items-loot-4", CrateScreen.ITEMS, 0, 18, 356, 222,
             "Drops by name, the best column outlined in blue, a scroll bar, whole block names"),
-        new Change("items-loot-tools-5", CrateScreen.ITEMS, 2, 20, 352, 218,
-            "Brewing has one row per potion, click its ingredients; a potion searches JEI; the anvil"),
+        new Change("items-loot-tools-6", CrateScreen.ITEMS, 2, 20, 352, 218,
+            "Brewing has one row per potion, click its ingredients; a potion searches JEI; the anvil, composter and fuel"),
         new Change("items-history-1", CrateScreen.ITEMS, 0, 0, 38, 18,
             "Back and forward moved up beside the search"));
 

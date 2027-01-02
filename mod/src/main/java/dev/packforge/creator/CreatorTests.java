@@ -52,6 +52,21 @@ public final class CreatorTests {
     }
 
     @GameTest(template = "empty")
+    public static void compostAndFuelAreReadFromTheGame(GameTestHelper helper) {
+        var loaded = helper.getLevel().potionBrewing();
+        helper.assertTrue(row(Fed.compost(loaded), Items.WHEAT_SEEDS).startsWith("30% chance"), "seeds at 30%");
+        helper.assertTrue(row(Fed.fuel(loaded), Items.COAL).startsWith("8 items"), "coal smelts 8");
+        helper.assertTrue(row(Fed.fuel(loaded), Items.STICK).startsWith("0.5 items"), "a stick smelts half");
+        helper.succeed();
+    }
+
+    /** What the row that takes the item says, or nothing. */
+    private static String row(List<Recipes.Use> rows, net.minecraft.world.item.Item item) {
+        return rows.stream().filter(r -> r.slots().get(0).stream().anyMatch(s -> s.is(item)))
+            .map(Recipes.Use::shape).findFirst().orElse("");
+    }
+
+    @GameTest(template = "empty")
     public static void kitGivesMaterials(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         var registries = level.registryAccess();

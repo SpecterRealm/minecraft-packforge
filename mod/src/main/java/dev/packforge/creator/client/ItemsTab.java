@@ -5,6 +5,7 @@ import java.util.stream.Stream;
 import java.util.Collection;
 import dev.packforge.creator.Anvil;
 import dev.packforge.creator.Brewing;
+import dev.packforge.creator.Fed;
 import dev.packforge.creator.Machines;
 import dev.packforge.creator.CrateMenu;
 import dev.packforge.creator.CratePackets;
@@ -150,6 +151,7 @@ final class ItemsTab {
         jobs = new ArrayList<>(new Machines(FMLPaths.CONFIGDIR.get()).jobs(recipeList(), level.registryAccess()));
         jobs.add(Brewing.job(level.potionBrewing()));
         jobs.add(Anvil.job(level.potionBrewing()));
+        jobs.addAll(Fed.jobs(level.potionBrewing()));
         jobs.sort(Comparator.comparing(Machines.Job::type));
     }
 
@@ -166,15 +168,18 @@ final class ItemsTab {
     }
 
     /** Kinds whose own names are too long for the list, or cut down to the same words there. */
-    private static final Map<String, String> SHORT = Map.of(
-        "minecraft:campfire_cooking", "Campfire",
-        "exdeorum:barrel_compost", "Compost",
-        "exdeorum:barrel_mixing", "Item mixing",
-        "exdeorum:barrel_fluid_mixing", "Fluid mixing",
-        "exdeorum:barrel_fluid_transformation", "Fluid change",
-        "exdeorum:crucible_heat_source", "Heat sources",
-        "silentgear:salvaging", "Salvaging",
-        Brewing.TYPE, "Brewing", Anvil.TYPE, "Anvil");
+    private static final Map<String, String> SHORT = Map.ofEntries(
+        Map.entry("minecraft:campfire_cooking", "Campfire"),
+        Map.entry("exdeorum:barrel_compost", "Compost"),
+        Map.entry("exdeorum:barrel_mixing", "Item mixing"),
+        Map.entry("exdeorum:barrel_fluid_mixing", "Fluid mixing"),
+        Map.entry("exdeorum:barrel_fluid_transformation", "Fluid change"),
+        Map.entry("exdeorum:crucible_heat_source", "Heat sources"),
+        Map.entry("silentgear:salvaging", "Salvaging"),
+        Map.entry(Brewing.TYPE, "Brewing"),
+        Map.entry(Anvil.TYPE, "Anvil"),
+        Map.entry(Fed.COMPOST, "Composter"),
+        Map.entry(Fed.FUEL, "Fuel"));
 
     private static String kindName(String type) {
         String named = SHORT.get(type);
@@ -261,6 +266,12 @@ final class ItemsTab {
         var anvil = Anvil.all(client.level.potionBrewing());
         if (kinds.contains(Anvil.TYPE)) runs.addAll(anvil);
         brews.addAll(anvil);
+        var compost = Fed.compost(client.level.potionBrewing());
+        if (kinds.contains(Fed.COMPOST)) runs.addAll(compost);
+        brews.addAll(compost);
+        var fuel = Fed.fuel(client.level.potionBrewing());
+        if (kinds.contains(Fed.FUEL)) runs.addAll(fuel);
+        brews.addAll(fuel);
         recipes = recipes.with(
             brews.stream().filter(r -> r.result().is(chosen.getItem())).toList(),
             brews.stream().filter(r -> r.slots().stream().anyMatch(f -> f.stream().anyMatch(i -> i.is(chosen.getItem()))))
@@ -369,6 +380,8 @@ final class ItemsTab {
         return tables.computeIfAbsent(ways().get(0).type(), type -> type.equals(Brewing.TYPE)
             ? Brewing.all(level.potionBrewing())
             : type.equals(Anvil.TYPE) ? Anvil.all(level.potionBrewing())
+            : type.equals(Fed.COMPOST) ? Fed.compost(level.potionBrewing())
+            : type.equals(Fed.FUEL) ? Fed.fuel(level.potionBrewing())
             : Recipes.ofKinds(Set.of(type), recipeList(), level.registryAccess()));
     }
 
