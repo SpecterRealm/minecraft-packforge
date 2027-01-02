@@ -33,7 +33,7 @@ import java.util.List;
 public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     private static final ResourceLocation CHEST =
         ResourceLocation.withDefaultNamespace("textures/gui/container/generic_54.png");
-    private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 64, ENTRY = 20, CLEAR = 16;
+    private static final int CHEST_WIDTH = 176, WORN = 40, PANEL = 140, HEADER = 18, NAV = 64, ENTRY = 20, CLEAR = 36;
     private static final int PANEL_X = CHEST_WIDTH + WORN;
     // the screen and its menu, which is drawn outside it, in GUI pixels
     private static final int ROOM_WIDTH = 424, ROOM_HEIGHT = 240;
@@ -141,9 +141,9 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         addRenderableWidget(items.place(leftPos, topPos));
         menu.search(typed);
         PacketDistributor.sendToServer(new CratePackets.Search(menu.containerId, typed));
-        // room at the end of every page's search for the button that empties it
-        for (int page = INVENTORY; page <= ITEMS; page++) searchOf(page).setWidth(imageWidth - CLEAR - 2);
-        items.search.setWidth(imageWidth - CLEAR - 2 - ItemsTab.NAV);
+        // the end of every page's search is left for the button that empties it, drawn as part of the bar
+        for (int page = INVENTORY; page <= ITEMS; page++) searchOf(page).setWidth(imageWidth - CLEAR);
+        items.search.setWidth(imageWidth - CLEAR - ItemsTab.NAV);
         tab(shown);
     }
 
@@ -240,7 +240,18 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
 
     private boolean overClear(double mouseX, double mouseY) {
         double across = mouseX - leftPos - imageWidth + CLEAR, down = mouseY - topPos - 1;
-        return across >= 0 && across < CLEAR && down >= 0 && down < CLEAR;
+        return across >= 0 && across < CLEAR && down >= 0 && down < HEADER - 2;
+    }
+
+    /** "Clear", inside the end of the search bar: the bar's frame is carried on around it. */
+    private void clearButton(GuiGraphics graphics, int mouseX, int mouseY) {
+        int from = leftPos + imageWidth - CLEAR - 1, to = leftPos + imageWidth, y = topPos + 1;
+        graphics.fill(from, y, to, y + HEADER - 2, searchOf(shown).isFocused() ? 0xFFFFFFFF : 0xFFA0A0A0);
+        graphics.fill(from, y + 1, to - 1, y + HEADER - 3, 0xFF000000);
+        boolean over = overClear(mouseX, mouseY);
+        graphics.fill(from + 2, y + 2, to - 2, y + HEADER - 4, over ? 0xFF8034C4 : 0xFF6F6F6F);
+        graphics.drawString(font, "Clear", from + 2 + (CLEAR - 3 - font.width("Clear")) / 2, y + 4,
+            searchOf(shown).getValue().isEmpty() && !over ? 0xC0C0C0 : 0xFFFFFF, false);
     }
 
     /** The pages, listed down the left side. The one in view is light and runs into the page beside it. */
@@ -308,11 +319,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
         // while the quest list is open, nothing under it reacts to the mouse
         boolean covered = quests.open || groups.list.open || items.mods.open;
         super.render(graphics, covered ? -1 : mouseX, covered ? -1 : mouseY, partial);
-        flat(graphics, font, leftPos + imageWidth - CLEAR, topPos + 1, CLEAR, "X", covered ? -1 : mouseX,
-            covered ? -1 : mouseY);
-        if (!covered && overClear(mouseX, mouseY)) {
-            graphics.renderTooltip(font, Component.literal("Clear the search"), mouseX, mouseY);
-        }
+        clearButton(graphics, covered ? -1 : mouseX, covered ? -1 : mouseY);
         if (groups.list.open) {
             graphics.pose().pushPose();
             graphics.pose().translate(0, 0, 400);
@@ -538,12 +545,14 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         groups.released();
+        items.released();
         return quests.open || groups.list.open || items.mods.open || super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (shown == GROUPS && groups.dragged(mouseX, mouseY)) return true;
+        if (shown == ITEMS && items.dragged(mouseY)) return true;
         return quests.open || groups.list.open || items.mods.open || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
     }
 

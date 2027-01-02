@@ -333,6 +333,10 @@ final class ItemsTab {
             Minecraft.getInstance().level.registryAccess()));
     }
 
+    boolean dragged(double mouseY) { return tabled() && sieve.dragged(y + 18, mouseY); }
+
+    void released() { sieve.released(); }
+
     boolean tabled() { return !chosen.isEmpty() && !closed && !picking && !naming && sieving(); }
 
     /** The table's own head: the kinds of sieve, the block, and a way out; the table below it. */

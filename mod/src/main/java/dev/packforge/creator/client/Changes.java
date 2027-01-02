@@ -28,8 +28,8 @@ final class Changes {
             "Point at a modifier to read what it does; what cannot go together is greyed out"),
         new Change("search-shared-1", CrateScreen.GROUPS, 0, 0, 356, 18,
             "The search keeps what you typed when you change pages"),
-        new Change("search-clear-inventory-1", CrateScreen.INVENTORY, 338, 0, 18, 18,
-            "One click empties the search, on every page"),
+        new Change("search-clear-2", CrateScreen.INVENTORY, 319, 0, 37, 18,
+            "Clear is inside the search bar; X now only means close"),
         new Change("inventory-all-items-1", CrateScreen.INVENTORY, 0, 18, 176, 126,
             "Storage or every item; take from it as from the creative menu"),
         new Change("inventory-empty-1", CrateScreen.INVENTORY, 59, 142, 114, 15,
@@ -40,8 +40,8 @@ final class Changes {
             "Makes lists what a machine makes; tooltips name the mod"),
         new Change("items-sieve-1", CrateScreen.ITEMS, 2, 60, 88, 132,
             "Sieve kinds, with an orange ? where no machine is named"),
-        new Change("items-loot-3", CrateScreen.ITEMS, 0, 18, 356, 222,
-            "A sieve's loot table: every drop against every mesh, best in green"),
+        new Change("items-loot-4", CrateScreen.ITEMS, 0, 18, 356, 222,
+            "Drops by name, the best column outlined in blue, a scroll bar, whole block names"),
         new Change("items-history-1", CrateScreen.ITEMS, 0, 0, 38, 18,
             "Back and forward moved up beside the search"));
 
