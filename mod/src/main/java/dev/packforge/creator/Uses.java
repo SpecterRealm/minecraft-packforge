@@ -33,7 +33,10 @@ public record Uses(List<String> digs, List<Tier> tiers, List<String> actions) {
     public static Uses of(ItemStack stack) {
         List<String> digs = new ArrayList<>();
         for (var kind : KINDS) {
-            if (blocks(kind.getValue()).stream().anyMatch(b -> stack.getDestroySpeed(b.defaultBlockState()) > 1)) {
+            // by blocks of this kind alone: one that takes a pickaxe or an axe says nothing about which the tool is
+            if (blocks(kind.getValue()).stream().filter(b -> KINDS.stream()
+                    .filter(k -> b.defaultBlockState().is(k.getValue())).count() == 1)
+                    .anyMatch(b -> stack.getDestroySpeed(b.defaultBlockState()) > 1)) {
                 digs.add(kind.getKey());
             }
         }

@@ -7,6 +7,7 @@ import dev.packforge.creator.Anvil;
 import dev.packforge.creator.Brewing;
 import dev.packforge.creator.Enchanting;
 import dev.packforge.creator.Loot;
+import dev.packforge.creator.Scripted;
 import dev.packforge.creator.Trades;
 import dev.packforge.creator.Worked;
 import dev.packforge.creator.Fed;
@@ -146,6 +147,8 @@ final class ItemsTab {
         page = Math.min(kept, pages() - 1);
     }
 
+    private static Scripted scripted() { return Scripted.of(Minecraft.getInstance().getSingleplayerServer()); }
+
     private static Collection<RecipeHolder<?>> recipeList() {
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
@@ -276,6 +279,9 @@ final class ItemsTab {
             .map(key -> BuiltInRegistries.ITEM.get(ResourceLocation.parse(key))).collect(Collectors.toSet());
         recipes = Recipes.of(chosen.getItem(), recipeList(), client.level.registryAccess(), removed);
         uses = Uses.of(chosen);
+        // what scripts took out is still listed, and marked, so that their work can be seen
+        var gone = Recipes.of(chosen.getItem(), scripted().removed(), client.level.registryAccess(), removed);
+        recipes = recipes.with(gone.makes(), gone.uses());
         tables.clear();
         var kinds = jobs.stream().filter(j -> j.machines().stream().anyMatch(m -> m.is(chosen.getItem())))
             .map(Machines.Job::type).collect(Collectors.toSet());
@@ -403,7 +409,8 @@ final class ItemsTab {
 
     private boolean converting() {
         var ways = ways();
-        return !ways.isEmpty() && Reading.CONVERTED.contains(ways.get(0).type());
+        return !ways.isEmpty() && (Reading.CONVERTED.contains(ways.get(0).type())
+            || Reading.BY_CHANCE.contains(ways.get(0).type()));
     }
 
     /** The input blocks of the sieve recipes listed. */
@@ -630,6 +637,11 @@ final class ItemsTab {
             graphics.drawString(font, "Click an item", left, y + 24, 0x404040, false);
             graphics.drawString(font, "Left: how it is made", left, y + 40, 0x666666, false);
             graphics.drawString(font, "Right: what uses it", left, y + 50, 0x666666, false);
+            var scripted = scripted();
+            if (!scripted.added().isEmpty() || !scripted.removed().isEmpty()) {
+                graphics.drawString(font, "Scripts add " + scripted.added().size(), left, y + 70, 0x8A5A00, false);
+                graphics.drawString(font, "and remove " + scripted.removed().size(), left, y + 80, 0x8A5A00, false);
+            }
             return;
         }
         text(graphics, chosen.getHoverName().getString(), left, right, y + 24, 0x202020);
@@ -697,8 +709,11 @@ final class ItemsTab {
             graphics.drawString(font, "->", left + 66, y + LAYOUT_Y + 23, 0x404040, false);
             CrateScreen.slot(graphics, left + 90, y + LAYOUT_Y + 18);
             item(graphics, recipe.result(), left + 90, y + LAYOUT_Y + 18, mouseX, mouseY, tip);
-            graphics.drawString(font, recipe.shape().isEmpty() ? capital(recipe.kind()) : recipe.shape(), left,
-                y + LAYOUT_Y + 58, 0x666666, false);
+            // a script's hand in the recipe matters more here than its shape
+            String script = scripted().note(recipe.id());
+            graphics.drawString(font, !script.isEmpty() ? script
+                : recipe.shape().isEmpty() ? capital(recipe.kind()) : recipe.shape(), left, y + LAYOUT_Y + 58,
+                script.isEmpty() ? 0x666666 : script.startsWith("Removed") ? 0x8A1C12 : 0x8A5A00, false);
             if (view == USED && recipe.breaks()) {
                 graphics.drawString(font, "Would break", right - font.width("Would break"), y + LAYOUT_Y + 58,
                     0x8A1C12, false);

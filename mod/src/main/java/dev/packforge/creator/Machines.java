@@ -58,6 +58,24 @@ public final class Machines {
         Map.entry("silentgear:alloy_making/gem", "silentgear:alloy_forge"),
         Map.entry("silentgear:pressing", "silentgear:metal_press"),
         Map.entry("silentgear:salvaging", "silentgear:salvager"),
+        Map.entry("create_reclamation:reclaiming", "create_reclamation:.*_reclaimer"),
+        Map.entry("create:crushing", "create:crushing_wheel"),
+        Map.entry("create:milling", "create:millstone"),
+        Map.entry("create:splashing", "create:encased_fan"),
+        Map.entry("create:haunting", "create:encased_fan"),
+        Map.entry("create:cutting", "create:mechanical_saw"),
+        Map.entry("create:pressing", "create:mechanical_press"),
+        Map.entry("create:compacting", "create:mechanical_press"),
+        Map.entry("create:deploying", "create:deployer"),
+        Map.entry("create:item_application", "create:deployer"),
+        Map.entry("create:emptying", "create:item_drain"),
+        Map.entry("create:filling", "create:spout"),
+        Map.entry("create:mechanical_crafting", "create:mechanical_crafter"),
+        Map.entry("create:mixing", "create:mechanical_mixer"),
+        Map.entry("create:sandpaper_polishing", "create:(red_)?sand_paper"),
+        // its steps each name their own machine, so any of these may take part
+        Map.entry("create:sequenced_assembly", "create:(deployer|spout|mechanical_press|mechanical_saw)"),
+        Map.entry("apothic_enchanting:infusion", "minecraft:enchanting_table"),
         Map.entry("silentgear:tool_action", "silentgear:(.*_)?(hammer|knife)"));
 
     /** The items a pattern names, the oak or wooden one first for the picture. */

@@ -40,6 +40,7 @@ final class ClientSide {
         dev.packforge.creator.CreateWorldList.init();
         dev.packforge.creator.client.InventoryKey.register();
         dev.packforge.creator.client.WorkshopScreen.register();
+        dev.packforge.creator.client.Drive.register();
         Exporters.register(new KeybindingsExporter());
         Exporters.register(new TooltipsExporter());
         if (ModList.get().isLoaded("jei")) Exporters.register(new dev.packforge.jei.JeiExporter());
