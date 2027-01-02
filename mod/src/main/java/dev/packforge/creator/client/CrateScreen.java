@@ -329,6 +329,7 @@ public class CrateScreen extends AbstractContainerScreen<CrateMenu> {
             items.mods.render(graphics, font, mouseX, mouseY, partial);
             graphics.pose().popPose();
         } else {
+            Changes.tabled = shown == ITEMS && items.tabled();
             Changes.render(graphics, font, shown, leftPos, topPos, mouseX, mouseY);
             if (shown == INVENTORY) {
                 renderTooltip(graphics, mouseX, mouseY);

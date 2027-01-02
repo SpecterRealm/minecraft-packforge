@@ -28,6 +28,7 @@ import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -77,7 +78,9 @@ final class ItemsTab {
     private List<ItemStack> found = all;
     private Recipes recipes = new Recipes(List.of(), List.of());
     private List<Recipes.Use> runs = List.of();
-    private final SieveView sieve = new SieveView();
+    private final SieveTable sieve = new SieveTable();
+    /** The loot table stands over the list until it is closed or something else is looked for. */
+    private boolean closed;
     /** Every recipe of a sieving kind, read when a view of it is first shown. */
     private final Map<String, List<Recipes.Use>> tables = new HashMap<>();
     private Uses uses = new Uses(List.of(), List.of(), List.of());
@@ -92,7 +95,10 @@ final class ItemsTab {
         this.font = font;
         search = new EditBox(font, 0, 0, WIDTH, 16, Component.literal("Search items"));
         search.setHint(Component.literal("Search items"));
-        search.setResponder(text -> filter());
+        search.setResponder(text -> {
+            closed = true;
+            filter();
+        });
         mods = new ModPicker(font,
             all.stream().collect(Collectors.groupingBy(s -> id(s).getNamespace(), Collectors.counting())),
             modsChosen, this::filter);
@@ -206,7 +212,13 @@ final class ItemsTab {
         tab = 0;
         way = 0;
         sieve.reset();
+        closed = false;
         read();
+        if (sieving()) {
+            var blocks = blocks();
+            // the block that gives the most of the item looked at comes first
+            if (view == MADE) sieve.find(table(), blocks.get(0), chosen.getItem());
+        }
     }
 
     /** Reads the chosen item's recipes: the packs' own, so that the plan shows even while it is applied. */
@@ -256,46 +268,50 @@ final class ItemsTab {
     }
 
     void render(GuiGraphics graphics, int mouseX, int mouseY) {
-        CrateScreen.panel(graphics, x, y + 18, LEFT, 222);
-        CrateScreen.panel(graphics, x + LEFT, y + 18, MIDDLE - LEFT, 222);
-        CrateScreen.panel(graphics, x + MIDDLE, y + 18, WIDTH - MIDDLE, 222);
         List<Component> tip = new ArrayList<>();
-
-        kinds(graphics, mouseX, mouseY, tip);
-        boolean applied = RecipeChanges.applied();
-        CrateScreen.flat(graphics, font, x + 6, y + 198, LEFT - 12, applied ? "Apply again" : "Apply to game",
-            mouseX, mouseY);
-        if (applied) CrateScreen.flat(graphics, font, x + 6, y + 218, LEFT - 12, "Undo", mouseX, mouseY);
-        if (button(mouseX, mouseY, x + 6, y + 198, LEFT - 12)) {
-            tip.add(Component.literal("Takes the flagged items out of the recipes, in game and as files in "
-                + "config/packforge/export/recipes"));
-        }
-        for (int i = 0; i < COLUMNS * ROWS; i++) {
-            int sx = x + LEFT + 5 + i % COLUMNS * 18, sy = y + GRID_Y + i / COLUMNS * 18, at = page * COLUMNS * ROWS + i;
-            CrateScreen.slot(graphics, sx, sy);
-            if (at >= found.size()) continue;
-            ItemStack stack = found.get(at);
-            if (stack.is(chosen.getItem())) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFB676F0);
-            else if (removals.flagged(id(stack).toString())) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFC0504A);
-            else if (machine(stack)) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF6F9FD8);
-            graphics.renderItem(stack, sx + 1, sy + 1);
-            if (over(mouseX, mouseY, sx, sy)) {
-                tip.addAll(Tips.item(stack));
-                if (naming) {
-                    tip.add(Component.literal(machine(stack) ? "Click to take it off the machines"
-                        : "Click to add it as a machine").withColor(0x999999));
-                }
-            }
-        }
-        int left = x + LEFT + 5, right = x + MIDDLE - 5;
-        CrateScreen.flat(graphics, font, left, y + PAGER_Y, 20, "<", mouseX, mouseY);
-        CrateScreen.flat(graphics, font, right - 20, y + PAGER_Y, 20, ">", mouseX, mouseY);
-        String text = (page + 1) + " of " + pages();
-        graphics.drawString(font, text, (left + right - font.width(text)) / 2, y + PAGER_Y + 4, 0x404040, false);
 
         arrow(graphics, x, "<-", here - 1, "Back", mouseX, mouseY, tip);
         arrow(graphics, x + 18, "->", here + 1, "Forward", mouseX, mouseY, tip);
-        details(graphics, mouseX, mouseY, tip);
+        if (tabled()) {
+            loot(graphics, mouseX, mouseY, tip);
+        } else {
+            CrateScreen.panel(graphics, x, y + 18, LEFT, 222);
+            CrateScreen.panel(graphics, x + LEFT, y + 18, MIDDLE - LEFT, 222);
+            CrateScreen.panel(graphics, x + MIDDLE, y + 18, WIDTH - MIDDLE, 222);
+            kinds(graphics, mouseX, mouseY, tip);
+            boolean applied = RecipeChanges.applied();
+            CrateScreen.flat(graphics, font, x + 6, y + 198, LEFT - 12, applied ? "Apply again" : "Apply to game",
+                mouseX, mouseY);
+            if (applied) CrateScreen.flat(graphics, font, x + 6, y + 218, LEFT - 12, "Undo", mouseX, mouseY);
+            if (button(mouseX, mouseY, x + 6, y + 198, LEFT - 12)) {
+                tip.add(Component.literal("Takes the flagged items out of the recipes, in game and as files in "
+                    + "config/packforge/export/recipes"));
+            }
+            for (int i = 0; i < COLUMNS * ROWS; i++) {
+                int sx = x + LEFT + 5 + i % COLUMNS * 18, sy = y + GRID_Y + i / COLUMNS * 18, at = page * COLUMNS * ROWS + i;
+                CrateScreen.slot(graphics, sx, sy);
+                if (at >= found.size()) continue;
+                ItemStack stack = found.get(at);
+                if (stack.is(chosen.getItem())) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFB676F0);
+                else if (removals.flagged(id(stack).toString())) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFFC0504A);
+                else if (machine(stack)) graphics.fill(sx + 1, sy + 1, sx + 17, sy + 17, 0xFF6F9FD8);
+                graphics.renderItem(stack, sx + 1, sy + 1);
+                if (over(mouseX, mouseY, sx, sy)) {
+                    tip.addAll(Tips.item(stack));
+                    if (naming) {
+                        tip.add(Component.literal(machine(stack) ? "Click to take it off the machines"
+                            : "Click to add it as a machine").withColor(0x999999));
+                    }
+                }
+            }
+            int left = x + LEFT + 5, right = x + MIDDLE - 5;
+            CrateScreen.flat(graphics, font, left, y + PAGER_Y, 20, "<", mouseX, mouseY);
+            CrateScreen.flat(graphics, font, right - 20, y + PAGER_Y, 20, ">", mouseX, mouseY);
+            String text = (page + 1) + " of " + pages();
+            graphics.drawString(font, text, (left + right - font.width(text)) / 2, y + PAGER_Y + 4, 0x404040, false);
+
+            details(graphics, mouseX, mouseY, tip);
+        }
         if (!tip.isEmpty()) {
             graphics.renderTooltip(font, tip.stream().flatMap(c -> font.split(c, 190).stream()).toList(), mouseX, mouseY);
         }
@@ -308,7 +324,8 @@ final class ItemsTab {
 
     /** The input blocks of the sieve recipes listed. */
     private List<String> blocks() {
-        return ways().stream().map(SieveView::block).distinct().toList();
+        return ways().stream().sorted(Comparator.comparingDouble((Recipes.Use r) -> view == MADE ? -r.average() : 0))
+            .map(SieveTable::block).distinct().toList();
     }
 
     private List<Recipes.Use> table() {
@@ -316,8 +333,49 @@ final class ItemsTab {
             Minecraft.getInstance().level.registryAccess()));
     }
 
-    /** A flagged item needs the foot of the panel for what to do about it. */
-    private int dropRows() { return removals.flagged(id(chosen).toString()) ? 2 : 4; }
+    boolean tabled() { return !chosen.isEmpty() && !closed && !picking && !naming && sieving(); }
+
+    /** The table's own head: the kinds of sieve, the block, and a way out; the table below it. */
+    private void loot(GuiGraphics graphics, int mouseX, int mouseY, List<Component> tip) {
+        int left = x, top = y + 18;
+        CrateScreen.panel(graphics, left, top, SieveTable.WIDTH, SieveTable.HEIGHT);
+        var tabs = tabs();
+        for (int i = 0; i < tabs.size(); i++) {
+            int sx = left + 5 + i * 19;
+            CrateScreen.slot(graphics, sx, top + 4);
+            if (i == tab) graphics.fill(sx + 1, top + 5, sx + 17, top + 21, 0xFFB676F0);
+            picture(graphics, tabs.get(i).icon(), sx + 1, top + 5);
+            if (over(mouseX, mouseY, sx, top + 4)) tip.add(Component.literal(tabs.get(i).name()));
+        }
+        var blocks = blocks();
+        way = Math.floorMod(way, blocks.size());
+        CrateScreen.flat(graphics, font, left + 170, top + 5, 20, "<", mouseX, mouseY);
+        String count = "Block " + (way + 1) + " of " + blocks.size();
+        graphics.drawString(font, count, left + 251 - font.width(count) / 2, top + 9, 0x404040, false);
+        CrateScreen.flat(graphics, font, left + 312, top + 5, 20, ">", mouseX, mouseY);
+        CrateScreen.flat(graphics, font, left + 336, top + 5, 16, "X", mouseX, mouseY);
+        sieve.render(graphics, font, table(), blocks.get(way), chosen.getItem(), left, top, mouseX, mouseY, tip);
+    }
+
+    private boolean lootClicked(double mouseX, double mouseY, int button) {
+        int left = x, top = y + 18;
+        var tabs = tabs();
+        for (int i = 0; i < tabs.size(); i++) {
+            if (!over(mouseX, mouseY, left + 5 + i * 19, top + 4)) continue;
+            tab = i;
+            way = 0;
+            sieve.reset();
+            return true;
+        }
+        if (button(mouseX, mouseY, left + 170, top + 5, 20)) { way--; sieve.reset(); return true; }
+        if (button(mouseX, mouseY, left + 312, top + 5, 20)) { way++; sieve.reset(); return true; }
+        if (button(mouseX, mouseY, left + 336, top + 5, 16)) { closed = true; return true; }
+        var blocks = blocks();
+        ItemStack picked = sieve.clicked(table(), blocks.get(Math.floorMod(way, blocks.size())), left, top, mouseX,
+            mouseY, button);
+        if (!picked.isEmpty()) open(picked, button == 1 ? USED : MADE);
+        return true;
+    }
 
     private void pager(GuiGraphics graphics, String count, int mouseX, int mouseY) {
         int left = x + MIDDLE + 7, right = x + WIDTH - 7;
@@ -393,11 +451,13 @@ final class ItemsTab {
     /** A click on the left column. */
     private boolean kindClicked(double mouseX, double mouseY) {
         if (button(mouseX, mouseY, x + 6, y + 24, LEFT - 12)) {
+            closed = true;
             mods.show();
             return true;
         }
         if (button(mouseX, mouseY, x + 6, y + 42, LEFT - 12)) {
             flaggedOnly = !flaggedOnly;
+            closed = true;
             filter();
             return true;
         }
@@ -479,11 +539,7 @@ final class ItemsTab {
                 }
             }
             if (sieving()) {
-                var blocks = blocks();
-                way = Math.floorMod(way, blocks.size());
-                pager(graphics, "Block " + (way + 1) + " of " + blocks.size(), mouseX, mouseY);
-                sieve.render(graphics, font, table(), blocks.get(way), chosen.getItem(), left, y + LAYOUT_Y, dropRows(),
-                    mouseX, mouseY, tip);
+                CrateScreen.flat(graphics, font, left, y + LAYOUT_Y, right - left, "Show loot table", mouseX, mouseY);
             } else {
             way = Math.floorMod(way, ways.size());
             var recipe = ways.get(way);
@@ -510,8 +566,7 @@ final class ItemsTab {
         boolean flagged = removals.flagged(key);
         int line = y + FACTS_Y, end = y + (flagged ? 186 : 217);
         for (var part : font.split(Component.literal(String.join(", ", facts)), right - left)) {
-            // a loot table needs the room
-            if (line + 9 > end || sieving()) break;
+            if (line + 9 > end) break;
             graphics.drawString(font, part, left, line, 0x404040, false);
             line += 10;
         }
@@ -580,6 +635,7 @@ final class ItemsTab {
     boolean clicked(double mouseX, double mouseY, int button) {
         if (button(mouseX, mouseY, x, y + 1, 18)) { step(-1); return true; }
         if (button(mouseX, mouseY, x + 18, y + 1, 18)) { step(1); return true; }
+        if (tabled() && mouseY >= y + 18) return lootClicked(mouseX, mouseY, button);
         if (mouseX < x + LEFT && mouseY < y + 198) return kindClicked(mouseX, mouseY);
         if (button(mouseX, mouseY, x + 6, y + 198, LEFT - 12)
                 || RecipeChanges.applied() && button(mouseX, mouseY, x + 6, y + 218, LEFT - 12)) {
@@ -641,11 +697,8 @@ final class ItemsTab {
             if (button(mouseX, mouseY, left, y + WAY_Y, 20)) { way--; return true; }
             if (button(mouseX, mouseY, right - 20, y + WAY_Y, 20)) { way++; return true; }
             if (sieving()) {
-                var blocks = blocks();
-                var click = sieve.clicked(table(), blocks.get(Math.floorMod(way, blocks.size())), chosen.getItem(), left,
-                    y + LAYOUT_Y, dropRows(), mouseX, mouseY, button);
-                if (click != null) {
-                    if (!click.open().isEmpty()) open(click.open(), button == 1 ? USED : MADE);
+                if (button(mouseX, mouseY, left, y + LAYOUT_Y, right - left)) {
+                    closed = false;
                     return true;
                 }
             } else {
@@ -684,8 +737,7 @@ final class ItemsTab {
     void scroll(double mouseX, double mouseY, double amount) {
         int step = -(int) Math.signum(amount);
         if (step == 0) return;
-        // over the drops the wheel turns them, above them it turns the blocks
-        if (mouseX >= x + MIDDLE && sieving() && mouseY >= y + LAYOUT_Y + 20) sieve.scroll(step);
+        if (tabled()) sieve.scroll(step);
         else if (mouseX >= x + MIDDLE) way += step;
         else if (mouseX >= x + LEFT) turn(step);
         else kindTop += step;

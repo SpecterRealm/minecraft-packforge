@@ -40,13 +40,20 @@ final class Changes {
             "Makes lists what a machine makes; tooltips name the mod"),
         new Change("items-sieve-1", CrateScreen.ITEMS, 2, 60, 88, 132,
             "Sieve kinds, with an orange ? where no machine is named"),
-        new Change("items-loot-1", CrateScreen.ITEMS, 210, 104, 144, 100,
-            "A sieve's whole loot table, by block and mesh"),
+        new Change("items-loot-3", CrateScreen.ITEMS, 0, 18, 356, 222,
+            "A sieve's loot table: every drop against every mesh, best in green"),
         new Change("items-history-1", CrateScreen.ITEMS, 0, 0, 38, 18,
             "Back and forward moved up beside the search"));
 
     private static final int ORANGE = 0xFFFF8A00;
     private static SignOffs signOffs;
+    /** Whether the loot table stands over the page, which hides the boxes of what is under it. */
+    static boolean tabled;
+
+    private static boolean shown(Change c, int page) {
+        return c.page() == page && !signOffs().accepted(c.id())
+            && !(tabled && page == CrateScreen.ITEMS && c.y() >= 18 && !c.id().startsWith("items-loot"));
+    }
 
     private Changes() {}
 
@@ -68,7 +75,7 @@ final class Changes {
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 300);
         for (Change c : ALL) {
-            if (c.page() != page || signOffs().accepted(c.id())) continue;
+            if (!shown(c, page)) continue;
             int x = left + c.x(), y = top + c.y(), right = x + c.width() - 1, bottom = y + c.height() - 1;
             for (int i = x; i <= right; i += 6) {
                 graphics.fill(i, y, Math.min(i + 3, right + 1), y + 1, ORANGE);
@@ -97,7 +104,7 @@ final class Changes {
     /** Signs off the change whose tick was clicked. */
     static boolean clicked(int page, int left, int top, double mouseX, double mouseY) {
         for (Change c : ALL) {
-            if (c.page() == page && !signOffs().accepted(c.id()) && tick(c, left, top, mouseX, mouseY)) {
+            if (shown(c, page) && tick(c, left, top, mouseX, mouseY)) {
                 signOffs().accept(c.id());
                 return true;
             }
